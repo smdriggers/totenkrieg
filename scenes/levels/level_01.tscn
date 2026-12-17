@@ -2578,35 +2578,35 @@ SoldierCount = 200
 Ranks = 4
 
 [node name="MG_1" type="Node3D" parent="Units" unique_id=730167262]
-transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, 205, 0, -190)
+transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, -657.9, 0, -190)
 script = ExtResource("17_bfb10")
 Stats = ExtResource("18_154ug")
 UnitName = "MG 1"
 SoldierCount = 4
 
 [node name="MG_2" type="Node3D" parent="Units" unique_id=1207085072]
-transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, 205, 0, -65)
+transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, -613.9, 0, -65)
 script = ExtResource("17_bfb10")
 Stats = ExtResource("18_154ug")
 UnitName = "MG 2"
 SoldierCount = 4
 
 [node name="MG_3" type="Node3D" parent="Units" unique_id=1125495560]
-transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, 205, 0, 60)
+transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, -575.7, 0, 60)
 script = ExtResource("17_bfb10")
 Stats = ExtResource("18_154ug")
 UnitName = "MG 3"
 SoldierCount = 4
 
 [node name="MG_4" type="Node3D" parent="Units" unique_id=328014522]
-transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, 205, 0, 185)
+transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, -543.8, 0, 185)
 script = ExtResource("17_bfb10")
 Stats = ExtResource("18_154ug")
 UnitName = "MG 4"
 SoldierCount = 4
 
 [node name="Battery_A" type="Node3D" parent="Units" unique_id=1994504796]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -70, 0, -120)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -857.6, 0, -120)
 
 [node name="Gun_1" type="Node3D" parent="Units/Battery_A" unique_id=2036202784]
 transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, 0, 0, -30)
@@ -2637,7 +2637,7 @@ UnitName = "A4"
 SoldierCount = 6
 
 [node name="Battery_B" type="Node3D" parent="Units" unique_id=1608750456]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -70, 0, 120)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -784.6, 0, 120)
 
 [node name="Gun_1" type="Node3D" parent="Units/Battery_B" unique_id=1821659575]
 transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, 0, 0, -30)
