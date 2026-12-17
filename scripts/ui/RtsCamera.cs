@@ -24,6 +24,13 @@ public partial class RtsCamera : Node3D
         if (Cam == null) { Cam = new Camera3D { Name = "Camera3D", Far = 30000f, Near = 0.5f, Fov = 60f, Current = true }; AddChild(Cam); }
         Cam.Far = 30000f;
         _dist = StartDistance; _yaw = Mathf.DegToRad(StartYawDeg);
+        foreach (var a in OS.GetCmdlineUserArgs())
+            if (a.StartsWith("--cam="))
+            {
+                var v = a.Substring(6).Split(',');   // x,z,distance,yawDeg,pitchDeg
+                GlobalPosition = new Vector3(float.Parse(v[0]), 0, float.Parse(v[1]));
+                _dist = float.Parse(v[2]); _yaw = Mathf.DegToRad(float.Parse(v[3])); _pitch = Mathf.DegToRad(float.Parse(v[4]));
+            }
         Apply();
     }
 

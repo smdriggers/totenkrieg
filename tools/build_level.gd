@@ -116,16 +116,16 @@ func _make_level(res: Dictionary) -> void:
 	var sky := Sky.new(); sky.sky_material = ProceduralSkyMaterial.new()
 	env.background_mode = Environment.BG_SKY; env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.fog_enabled = true; env.fog_light_color = Color(0.70, 0.76, 0.82); env.fog_density = 0.00006
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC; env.ambient_light_energy = 0.45
+	env.fog_enabled = true; env.fog_light_color = Color(0.70, 0.76, 0.82); env.fog_density = 0.00003
 	we.environment = env
 	_add(lvl, we, "WorldEnvironment")
 	var sun := DirectionalLight3D.new()
-	sun.shadow_enabled = true; sun.directional_shadow_max_distance = 500.0; sun.light_energy = 1.1
+	sun.shadow_enabled = true; sun.directional_shadow_max_distance = 500.0; sun.light_energy = 0.9
 	_add(lvl, sun, "Sun", Vector3(0, 300, 0)); sun.rotation_degrees = Vector3(-48, -35, 0)
 
 	# core nodes (Battle looks these up by name)
-	_add(lvl, _cs("world/Terrain.cs"), "Terrain")
+	var terr: Node = _add(lvl, _cs("world/Terrain.cs"), "Terrain"); terr.set("HillAmplitudeM", 58.0); terr.set("ValleyDepthM", 55.0)
 	var snd: Node = _add(lvl, load(S + "sim/SoundSystem.cs").new(), "SoundSystem")
 	snd.set("Settings", res["sound_settings"])
 	var horde: Node = _add(lvl, load(S + "sim/Horde.cs").new(), "Horde")

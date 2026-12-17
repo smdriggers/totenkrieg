@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using Godot;
 
 public enum OrderKind { Idle, Move, FireAt, Hold, Occupy }
@@ -123,7 +123,7 @@ public partial class Unit : Node3D
         _label = new Label3D
         {
             Name = "Marker", Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, FixedSize = true, NoDepthTest = true,
-            PixelSize = 0.0011f, FontSize = 40, OutlineSize = 10, Position = new Vector3(0, 8f, 0), Text = UnitName,
+            PixelSize = 0.0011f, FontSize = 26, OutlineSize = 8, Position = new Vector3(0, 8f, 0), Text = UnitName,
             Modulate = new Color(0.9f, 0.95f, 0.8f), Visible = !Engine.IsEditorHint()
         };
         AddChild(_label);
@@ -479,7 +479,7 @@ public partial class Unit : Node3D
             else if (d2 < l1) _l1.Add(x, y + 0.875f, z, 1, 1, 1, Heading, c);
             else
             {
-                float s = Mathf.Max(1f, Mathf.Sqrt(d2) / 450f);
+                float s = Mathf.Clamp(Mathf.Sqrt(d2) / 150f, 1f, 14f);   // far soldiers are scaled up so they stay visible, like Total War blobs
                 _l2.Add(x, y + 0.875f * s, z, s, s, s, Heading, c);
             }
         }

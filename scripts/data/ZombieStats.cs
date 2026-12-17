@@ -1,6 +1,6 @@
-using Godot;
+﻿using Godot;
 
-[GlobalClass]
+[Tool, GlobalClass]
 public partial class ZombieStats : Resource
 {
     /// <summary>Doc: ~3 mph = ~1.34 m/s.</summary>

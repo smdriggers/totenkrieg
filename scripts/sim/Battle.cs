@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Diagnostics;
 using Godot;
 
@@ -80,8 +80,12 @@ public partial class Battle : Node3D
         foreach (var a in OS.GetCmdlineUserArgs())
         {
             if (a == "--autotest") _auto = true;
+            if (a.StartsWith("--mode=")) _autoMode = a.Substring(7);
             if (a.StartsWith("--scale=")) TimeScale = float.Parse(a.Substring(8));
             if (a.StartsWith("--limit=")) _autoLimit = double.Parse(a.Substring(8));
+            if (a.StartsWith("--shot=")) _shotPath = a.Substring(7);
+            if (a.StartsWith("--shotframe=")) _shotFrame = int.Parse(a.Substring(12));
+            if (a == "--shotquit") _shotQuit = true;
         }
         GD.Print($"[Battle] ready: {Horde.Alive} zombies, {Soldiers.AliveCount} soldiers, {Units.Count} units, field cell {Sound.Settings?.FieldCellM}");
     }
@@ -123,7 +127,18 @@ public partial class Battle : Node3D
         DrawFx(real);
         LastRenderMs = rs.Elapsed.TotalMilliseconds;
         if (_auto) AutoTest(real);
+        _frame++;
+        if (_shotPath != null && _frame == _shotFrame)
+        {
+            var img = GetViewport().GetTexture().GetImage();
+            img.SavePng(_shotPath);
+            GD.Print($"[Shot] saved {_shotPath} {img.GetWidth()}x{img.GetHeight()} fps={Engine.GetFramesPerSecond():F0} step={LastStepMs:F2}ms prep={LastRenderMs:F2}ms");
+            if (_shotQuit) GetTree().Quit();
+        }
     }
+
+    string _autoMode = "guns";
+    string _shotPath; int _shotFrame = 90, _frame; bool _shotQuit;
 
     void CheckOutcome()
     {
@@ -178,13 +193,14 @@ public partial class Battle : Node3D
             foreach (var sp in GetTree().GetNodesInGroup("zombie_spawners")) { var s = (ZombieSpawner)sp; c += new Vector2(s.GlobalPosition.X, s.GlobalPosition.Z); n++; }
             c /= Mathf.Max(n, 1);
             GD.Print($"[Auto] zombie centroid {c}");
-            foreach (var u in Units)
+            if (_autoMode == "guns")
             {
-                if (u is ArtilleryGun) u.OrderFireAt(c);
+                foreach (var u in Units) if (u is ArtilleryGun) u.OrderFireAt(c);
             }
-            // one MG fires toward the village edge to the north to draw them in
-            foreach (var u in Units) if (u is MgTeam) { u.OrderFireAt(u.Anchor + (c - u.Anchor).Normalized() * 200f); break; }
-            foreach (var u in Units) if (u is RifleSquad) u.OrderHold();
+            // one MG fires toward the zombies to draw them in; squads hold position and fire at will
+            if (_autoMode != "silent")
+                foreach (var u in Units) if (u is MgTeam) { u.OrderFireAt(u.Anchor + (c - u.Anchor).Normalized() * 200f); break; }
+            if (_autoMode != "melee") foreach (var u in Units) if (u is RifleSquad) u.OrderHold();
         }
         if (SimTime >= _autoNextLog)
         {

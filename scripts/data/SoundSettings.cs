@@ -1,7 +1,7 @@
-using Godot;
+﻿using Godot;
 
 /// <summary>Global sound-system constants from the design doc (Section 8). Edit the .tres to tweak.</summary>
-[GlobalClass]
+[Tool, GlobalClass]
 public partial class SoundSettings : Resource
 {
     /// <summary>Anything quieter than this is inaudible to zombies.</summary>

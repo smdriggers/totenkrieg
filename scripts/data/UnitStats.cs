@@ -1,9 +1,9 @@
-using Godot;
+﻿using Godot;
 
 /// <summary>
 /// Editable stats for a kind of unit. Values marked PLACEHOLDER are not in the design doc.
 /// </summary>
-[GlobalClass]
+[Tool, GlobalClass]
 public partial class UnitStats : Resource
 {
     [ExportGroup("General")]

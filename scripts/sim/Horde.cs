@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using Godot;
 
 /// <summary>
@@ -196,7 +196,7 @@ public partial class Horde : Node3D
             if (d2 < n2) _near.Add(x, y + 0.85f, z, 1f, 1f, 1f, 0f, c);
             else
             {
-                float s = Mathf.Max(1f, Mathf.Sqrt(d2) / 260f);
+                float s = Mathf.Clamp(Mathf.Sqrt(d2) / 130f, 1f, 14f);
                 _far.Add(x, y + 0.85f * s, z, s, s, s, 0f, c);
             }
         }

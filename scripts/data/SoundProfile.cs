@@ -1,7 +1,7 @@
-using Godot;
+﻿using Godot;
 
 /// <summary>One kind of sound activity ("MG firing", "squad firing", "gun report"...).</summary>
-[GlobalClass]
+[Tool, GlobalClass]
 public partial class SoundProfile : Resource
 {
     [Export] public string SourceName { get; set; } = "Sound";
