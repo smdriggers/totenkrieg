@@ -3,8 +3,8 @@
 [Tool, GlobalClass]
 public partial class ZombieStats : Resource
 {
-    /// <summary>Doc: ~3 mph = ~1.34 m/s.</summary>
-    [Export] public float SpeedMps { get; set; } = 1.34f;
+    /// <summary>Doc says ~3 mph (1.34 m/s). Raised to 2.5 m/s (~5.6 mph) at the designer's request so the horde arrives in a playable time.</summary>
+    [Export] public float SpeedMps { get; set; } = 2.5f;
     /// <summary>PLACEHOLDER: per-zombie speed spread (+/- fraction) so the horde isn't a rigid block.</summary>
     [Export] public float SpeedVariation { get; set; } = 0.12f;
     /// <summary>PLACEHOLDER</summary>

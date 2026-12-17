@@ -221,7 +221,7 @@ func _make_level(res: Dictionary) -> void:
 
 	# zombie spawners, far from the village
 	var sp_i := 0
-	for s in [[Vector3(-1600, 0, -2450), 2000], [Vector3(-800, 0, -2300), 2000], [Vector3(0, 0, -2500), 2000], [Vector3(800, 0, -2300), 2000], [Vector3(1600, 0, -2450), 2000]]:
+	for s in [[Vector3(2300, 0, -1600), 2000], [Vector3(2400, 0, -800), 2000], [Vector3(2500, 0, 0), 2000], [Vector3(2400, 0, 800), 2000], [Vector3(2300, 0, 1600), 2000]]:
 		var zs: Node = _cs("world/ZombieSpawner.cs")
 		zs.set("Count", s[1]); zs.set("RadiusM", 160.0); zs.set("Seed", 100 + sp_i)
 		_add(spawners, zs, "Spawner_%d" % sp_i, s[0]); sp_i += 1

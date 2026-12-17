@@ -137,7 +137,7 @@ public partial class Battle : Node3D
         }
     }
 
-    string _autoMode = "guns";
+    string _autoMode = "guns"; double _autoNextTrench;
     string _shotPath; int _shotFrame = 90, _frame; bool _shotQuit;
 
     void CheckOutcome()
@@ -200,12 +200,30 @@ public partial class Battle : Node3D
             // one MG fires toward the zombies to draw them in; squads hold position and fire at will
             if (_autoMode != "silent")
                 foreach (var u in Units) if (u is MgTeam) { u.OrderFireAt(u.Anchor + (c - u.Anchor).Normalized() * 200f); break; }
-            if (_autoMode != "melee") foreach (var u in Units) if (u is RifleSquad) u.OrderHold();
+            if (_autoMode != "melee" && _autoMode != "trench") foreach (var u in Units) if (u is RifleSquad) u.OrderHold();
+            if (_autoMode == "trench")
+            {
+                var tr = TrenchRoot.GetNode<Trench>("Trench_East");
+                int i = 0;
+                foreach (var u in Units) if (u is RifleSquad && i < 3) { u.OrderOccupy(tr, tr.LengthM * 0.5f + (i - 1) * 90f); i++; }
+            }
         }
         if (SimTime >= _autoNextLog)
         {
             _autoNextLog += 20;
             GD.Print($"[Auto] t={SimTime:F0}s zombies={Horde.Alive} moving={Horde.Moving} fighting={Horde.Fighting} soldiers={Soldiers.AliveCount} infected={Soldiers.InfectedAlive} rises={Horde.PendingRises} sources={Sound.ActiveCount} audibleCells={Sound.AudibleCells} stepMs={LastStepMs:F2} renderMs={LastRenderMs:F2} fps={Engine.GetFramesPerSecond():F0} result={Result}");
+        }
+        if (_autoMode == "trench" && SimTime >= _autoNextTrench)
+        {
+            _autoNextTrench += 15;
+            int i = 0;
+            foreach (var u in Units)
+            {
+                if (u is not RifleSquad || i++ >= 3) continue;
+                float mnx = 1e9f, mxx = -1e9f, mnz = 1e9f, mxz = -1e9f;
+                foreach (var id in u.Ids) { mnx = Mathf.Min(mnx, Soldiers.X[id]); mxx = Mathf.Max(mxx, Soldiers.X[id]); mnz = Mathf.Min(mnz, Soldiers.Z[id]); mxz = Mathf.Max(mxz, Soldiers.Z[id]); }
+                GD.Print($"[Trench] t={SimTime:F0} {u.UnitName} inTrench={u.InTrench} x[{mnx:F0},{mxx:F0}] z[{mnz:F0},{mxz:F0}] anchor=({u.Anchor.X:F0},{u.Anchor.Y:F0})");
+            }
         }
         if (SimTime >= _autoLimit || Result != Outcome.Running)
         {

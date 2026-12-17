@@ -39,6 +39,19 @@ public partial class Trench : DrapedPath
         return bp;
     }
 
+    /// <summary>Distance along the trench (m) of the point nearest to p.</summary>
+    public float NearestDistanceAlong(Vector2 p)
+    {
+        float best = float.MaxValue, bd = 0f, len = LengthM;
+        for (float d = 0; d <= len + 0.01f; d += 2f)
+        {
+            var q = PointAt(d);
+            float dd = (new Vector2(q.X, q.Z) - p).LengthSquared();
+            if (dd < best) { best = dd; bd = d; }
+        }
+        return bd;
+    }
+
     protected override ArrayMesh BuildMesh()
     {
         float h = 0.45f * _depth;

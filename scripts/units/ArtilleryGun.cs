@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using Godot;
 
 /// <summary>
@@ -27,7 +27,7 @@ public partial class ArtilleryGun : Unit
 
     public override void OrderHold() { LeaveFire(); }
     public override void OrderDigIn() { }                      // guns don't dig in (placeholder)
-    public override void OrderOccupy(Trench t) { }             // nor occupy trenches (placeholder)
+    public override void OrderOccupy(Trench t, float dAlong = -1f) { }             // nor occupy trenches (placeholder)
     void LeaveFire() { Order = OrderKind.Idle; }
 
     protected override void BuildWeapon()

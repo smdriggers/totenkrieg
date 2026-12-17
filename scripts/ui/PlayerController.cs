@@ -224,7 +224,18 @@ public partial class PlayerController : CanvasLayer
         }
         if (tr != null)
         {
-            foreach (var u in _selected) if (u is not ArtilleryGun) u.OrderOccupy(tr);
+            // units take adjacent stretches of the trench, centred on the clicked point and spreading both ways from it
+            float dClick = tr.NearestDistanceAlong(pt);
+            float spacing = 1f / tr.SoldiersPerMetre;
+            var us = _selected.Where(u => u is not ArtilleryGun && u.AliveSoldiers > 0)
+                              .OrderBy(u => tr.NearestDistanceAlong(u.Anchor)).ToList();
+            var widths = us.Select(u => Mathf.Min(u.AliveSoldiers * spacing, tr.LengthM)).ToList();
+            float cur = dClick - widths.Sum() * 0.5f;
+            for (int i = 0; i < us.Count; i++)
+            {
+                us[i].OrderOccupy(tr, cur + widths[i] * 0.5f);
+                cur += widths[i];
+            }
             return;
         }
         var c = Vector2.Zero;

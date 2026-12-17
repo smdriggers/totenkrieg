@@ -12,6 +12,9 @@ public partial class UnitStats : Resource
     /// <summary>PLACEHOLDER: walking speed.</summary>
     [Export] public float MoveSpeedMps { get; set; } = 2.2f;
 
+    /// <summary>PLACEHOLDER: soldiers that fall behind their place run at this multiple of walking speed to catch up.</summary>
+    [Export] public float RunMultiplier { get; set; } = 2.2f;
+
     [ExportGroup("Direct fire (rifles, MGs)")]
     /// <summary>PLACEHOLDER</summary>
     [Export] public float RangeM { get; set; } = 450f;

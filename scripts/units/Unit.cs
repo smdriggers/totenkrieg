@@ -198,14 +198,50 @@ public partial class Unit : Node3D
         Order = OrderKind.Hold; _targetCool = 0f;
     }
 
-    public virtual void OrderOccupy(Trench t)
+    float _occupyD;
+
+    /// <summary>Occupy a trench. dAlong = where along it (metres) to centre the unit; soldiers spread both ways from there.</summary>
+    public virtual void OrderOccupy(Trench t, float dAlong = -1f)
     {
         if (t == null) return;
         Digging = false;
         OccupyTrench = t; Order = OrderKind.Occupy; InTrench = false;
+        _occupyD = dAlong < 0f ? t.LengthM * 0.5f : dAlong;
         ComputeTrenchSlots(t);
-        var mid = t.PointAt(t.LengthM * 0.5f);
+        AssignTrenchSlots(t);
+        var mid = t.PointAt(_occupyD);
         OrderPos = new Vector2(mid.X, mid.Z);
+    }
+
+    /// <summary>Give each soldier the trench slot that keeps ranks and files from crossing.</summary>
+    void AssignTrenchSlots(Trench t)
+    {
+        if (Ids.Length == 0 || Battle.I == null) return;
+        var pool = Battle.I.Soldiers;
+        int perLine = Mathf.Max(1, TrenchPerLine(t));
+        var alive = Ids.Where(i => pool.Alive[i]).ToList();
+        var dead = Ids.Where(i => !pool.Alive[i]);
+        var along = new Dictionary<int, float>(); var off = new Dictionary<int, float>();
+        foreach (var i in alive)
+        {
+            var p = new Vector2(pool.X[i], pool.Z[i]);
+            var np = t.NearestPointXZ(p, out float dist);
+            off[i] = dist; along[i] = t.NearestDistanceAlong(p);
+        }
+        alive.Sort((a, b) => off[a].CompareTo(off[b]));
+        for (int st = 0; st < alive.Count; st += perLine)
+        {
+            int len = Mathf.Min(perLine, alive.Count - st);
+            alive.Sort(st, len, Comparer<int>.Create((a, b) => along[a].CompareTo(along[b])));
+        }
+        Ids = alive.Concat(dead).ToArray();
+    }
+
+    int TrenchPerLine(Trench t)
+    {
+        float s = 1f / t.SoldiersPerMetre;
+        int max = Mathf.Max(1, Mathf.FloorToInt(Mathf.Max(t.LengthM, 1f) / s));
+        return Mathf.Min(_count, max);
     }
 
     public virtual void OrderDigIn()
@@ -235,12 +271,16 @@ public partial class Unit : Node3D
     {
         int n = _count;
         float len = Mathf.Max(t.LengthM, 1f);
-        int perLine = Mathf.Max(1, Mathf.FloorToInt(len * t.SoldiersPerMetre));
+        float spacing = 1f / t.SoldiersPerMetre;
+        int perLine = Mathf.Max(1, TrenchPerLine(t));
+        // one rank of soldiers, centred on the clicked point and spread both ways; extra ranks only if the trench is too short
+        float width = perLine * spacing;
+        float startD = Mathf.Clamp(_occupyD - width * 0.5f, 0f, Mathf.Max(0f, len - width));
         _trenchSlots = new Vector2[n];
         for (int k = 0; k < n; k++)
         {
             int rank = k / perLine, idx = k % perLine;
-            float d = (idx + 0.5f) / perLine * len;
+            float d = startD + (idx + 0.5f) * spacing;
             var p = t.PointAt(d);
             var p2 = t.PointAt(d + 1.5f); var p1 = t.PointAt(d - 1.5f);
             var tan = new Vector2(p2.X - p1.X, p2.Z - p1.Z);
@@ -322,7 +362,7 @@ public partial class Unit : Node3D
         }
 
         // individual soldiers walk toward their slots
-        float speed = _stats.MoveSpeedMps * 1.6f * dt;
+        float walk = _stats.MoveSpeedMps * 1.1f * dt, run = _stats.MoveSpeedMps * _stats.RunMultiplier * dt;
         float lagSum = 0f; int lagN = 0;
         for (int k = 0; k < Ids.Length; k++)
         {
@@ -334,7 +374,7 @@ public partial class Unit : Node3D
             lagSum += Mathf.Sqrt(d2); lagN++;
             if (d2 < 0.01f) continue;
             float d = Mathf.Sqrt(d2);
-            float m = Mathf.Min(speed * (0.92f + 0.16f * ((k * 37) % 17) / 16f), d) / d;
+            float m = Mathf.Min((d > 2.5f ? run : walk) * (0.94f + 0.12f * ((k * 37) % 17) / 16f), d) / d;
             float x = pool.X[id], z = pool.Z[id];
             NavGrid.Move(ref x, ref z, dx * m, dz * m);
             pool.X[id] = x; pool.Z[id] = z;
@@ -346,7 +386,7 @@ public partial class Unit : Node3D
 
     float _lag;
     /// <summary>The anchor slows down when the soldiers are straggling, so the unit keeps together on the march.</summary>
-    float Cohesion() => Mathf.Clamp(1.1f - _lag / 12f, 0.3f, 1f);
+    float Cohesion() => 1f;   // stragglers run to catch up (RunMultiplier) instead of slowing the unit
 
     /// <summary>Hand out formation slots so soldiers don't cross each other when the unit turns.</summary>
     void ReassignSlots()
