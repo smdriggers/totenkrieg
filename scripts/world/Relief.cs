@@ -10,72 +10,83 @@ using Godot;
 /// </summary>
 public static class Relief
 {
-    public const float Cell = 5f;
+    /// <summary>Grid spacing (m). Layers are stored in 240 m chunks that only exist once something has edited them.</summary>
+    public const float Cell = 2f;
+    public const int ChunkCells = 120;
+    public const int LCut = 0, LFill = 1, LCrater = 2, LPile = 3;
     public static int N;            // vertices per side
     public static float Half;
-    public static float[] Cut, Fill, Crater, Pile;
-    public static bool Ready => Cut != null;
+    static int _nc;
+    static float[][][] _L;          // [layer][chunk] -> ChunkCells+1 squared (null = all zero)
+    public static bool Ready => _L != null;
 
-    /// <summary>Raised after any edit with the edited world rectangle (minX, minZ, maxX, maxZ).</summary>
+    /// <summary>Raised (batched, from Flush) for each edited block with its world rectangle (minX, minZ, maxX, maxZ).</summary>
     public static event Action<float, float, float, float> Edited;
 
     public static void Reset(float mapSize)
     {
         Half = mapSize * 0.5f;
         N = Mathf.RoundToInt(mapSize / Cell) + 1;
-        Cut = new float[N * N]; Fill = new float[N * N]; Crater = new float[N * N]; Pile = new float[N * N];
+        _nc = (N - 1 + ChunkCells - 1) / ChunkCells;
+        _L = new float[4][][];
+        for (int l = 0; l < 4; l++) _L[l] = new float[_nc * _nc][];
+        _blocks.Clear();
     }
 
-    public static void Notify(float x0, float z0, float x1, float z1) => Edited?.Invoke(x0, z0, x1, z1);
+    const int CW = ChunkCells + 1;
 
-    // ---------------------------------------------------------------- sampling
+    /// <summary>Layer value at vertex (i,j); 0 where nothing has been edited.</summary>
+    public static float At(int layer, int i, int j)
+    {
+        if (i < 0) i = 0; else if (i >= N) i = N - 1;
+        if (j < 0) j = 0; else if (j >= N) j = N - 1;
+        int ci = Math.Min(i / ChunkCells, _nc - 1), cj = Math.Min(j / ChunkCells, _nc - 1);
+        var c = _L[layer][cj * _nc + ci];
+        return c == null ? 0f : c[(j - cj * ChunkCells) * CW + (i - ci * ChunkCells)];
+    }
 
-    static float Bil(float[] a, float x, float z)
+    static void Put(int layer, int i, int j, float v)
+    {
+        int ci = Math.Min(i / ChunkCells, _nc - 1), cj = Math.Min(j / ChunkCells, _nc - 1);
+        var arr = _L[layer][cj * _nc + ci] ??= new float[CW * CW];
+        arr[(j - cj * ChunkCells) * CW + (i - ci * ChunkCells)] = v;
+        // vertices on a chunk border are shared with the neighbour: keep both copies equal
+        int li = i - ci * ChunkCells, lj = j - cj * ChunkCells;
+        if (li == 0 && ci > 0) PutRaw(layer, ci - 1, cj, ChunkCells, lj, v);
+        if (lj == 0 && cj > 0) PutRaw(layer, ci, cj - 1, li, ChunkCells, v);
+        if (li == 0 && lj == 0 && ci > 0 && cj > 0) PutRaw(layer, ci - 1, cj - 1, ChunkCells, ChunkCells, v);
+    }
+
+    static void PutRaw(int layer, int ci, int cj, int li, int lj, float v)
+    {
+        var arr = _L[layer][cj * _nc + ci] ??= new float[CW * CW];
+        arr[lj * CW + li] = v;
+    }
+
+    static float Bil(int layer, float x, float z)
     {
         float fx = (x + Half) / Cell, fz = (z + Half) / Cell;
         int i = (int)Mathf.Floor(fx), j = (int)Mathf.Floor(fz);
         if (i < 0) { i = 0; fx = 0; } else if (i >= N - 1) { i = N - 2; fx = N - 1; }
         if (j < 0) { j = 0; fz = 0; } else if (j >= N - 1) { j = N - 2; fz = N - 1; }
+        int ci = i / ChunkCells, cj = j / ChunkCells;
+        // fast path: all four corners in one untouched chunk
+        if ((i + 1) / ChunkCells == ci && (j + 1) / ChunkCells == cj && _L[layer][Math.Min(cj, _nc - 1) * _nc + Math.Min(ci, _nc - 1)] == null) return 0f;
         float tx = fx - i, tz = fz - j;
-        int k = j * N + i;
-        return Mathf.Lerp(Mathf.Lerp(a[k], a[k + 1], tx), Mathf.Lerp(a[k + N], a[k + N + 1], tx), tz);
+        return Mathf.Lerp(Mathf.Lerp(At(layer, i, j), At(layer, i + 1, j), tx), Mathf.Lerp(At(layer, i, j + 1), At(layer, i + 1, j + 1), tx), tz);
     }
 
+    // ---------------------------------------------------------------- sampling
+
     /// <summary>Total height change from all layers at world x,z.</summary>
-    public static float Delta(float x, float z) => Cut == null ? 0f : Bil(Cut, x, z) + Bil(Fill, x, z) + Bil(Crater, x, z) + Bil(Pile, x, z);
+    public static float Delta(float x, float z) => _L == null ? 0f : Bil(LCut, x, z) + Bil(LFill, x, z) + Bil(LCrater, x, z) + Bil(LPile, x, z);
 
     /// <summary>Height change excluding built works (the parapet the shooter fires over).</summary>
-    public static float DeltaNoWorks(float x, float z) => Cut == null ? 0f : Bil(Crater, x, z) + Bil(Pile, x, z);
-
-    public static float PileAt(float x, float z) => Cut == null ? 0f : Bil(Pile, x, z);
-    public static float CraterAt(float x, float z) => Cut == null ? 0f : Bil(Crater, x, z);
-    public static float WorksAt(float x, float z) => Cut == null ? 0f : Bil(Cut, x, z) + Bil(Fill, x, z);
+    public static float DeltaNoWorks(float x, float z) => _L == null ? 0f : Bil(LCrater, x, z) + Bil(LPile, x, z);
 
     // ---------------------------------------------------------------- edits
 
-    /// <summary>A shell crater: a bowl with a low raised lip. Cumulative, deepest 5 m.</summary>
-    public static void AddCrater(float cx, float cz, float radius, float depth)
-    {
-        if (Cut == null) return;
-        float r = radius, lip = r * 1.35f;
-        ForVertices(cx, cz, lip, (idx, d) =>
-        {
-            float v = d < r ? -depth * (1f - (d / r) * (d / r)) : depth * 0.12f * (1f - (d - r) / (lip - r));
-            Crater[idx] = Mathf.Clamp(Crater[idx] + v, -5f, 3f);
-        });
-        Edited?.Invoke(cx - lip - Cell, cz - lip - Cell, cx + lip + Cell, cz + lip + Cell);
-    }
-
-    /// <summary>One corpse: adds a low sloped mound (gaussian, sigma ~2 m).</summary>
-    public static void AddPile(float x, float z, float amount = 0.05f)
-    {
-        if (Cut == null) return;
-        const float R = 7f;
-        ForVertices(x, z, R, (idx, d) => { Pile[idx] = Mathf.Min(4f, Pile[idx] + amount * Mathf.Exp(-d * d / 8f)); });
-        Edited?.Invoke(x - R - Cell, z - R - Cell, x + R + Cell, z + R + Cell);
-    }
-
-    static void ForVertices(float cx, float cz, float r, Action<int, float> f)
+    static void ForVertices(float cx, float cz, float r, Action<int, int, float> f)
     {
         int i0 = Mathf.Max(0, Mathf.CeilToInt((cx - r + Half) / Cell)), i1 = Mathf.Min(N - 1, Mathf.FloorToInt((cx + r + Half) / Cell));
         int j0 = Mathf.Max(0, Mathf.CeilToInt((cz - r + Half) / Cell)), j1 = Mathf.Min(N - 1, Mathf.FloorToInt((cz + r + Half) / Cell));
@@ -84,30 +95,88 @@ public static class Relief
             {
                 float dx = -Half + i * Cell - cx, dz = -Half + j * Cell - cz;
                 float d = Mathf.Sqrt(dx * dx + dz * dz);
-                if (d <= r) f(j * N + i, d);
+                if (d <= r) f(i, j, d);
             }
+    }
+
+    // edits are reported in 16 m blocks and flushed in batches
+    const float Block = 16f;
+    static readonly System.Collections.Generic.HashSet<long> _blocks = new();
+
+    public static void Notify(float x0, float z0, float x1, float z1)
+    {
+        int b0 = Mathf.FloorToInt((x0 + Half) / Block), b1 = Mathf.FloorToInt((x1 + Half) / Block);
+        int c0 = Mathf.FloorToInt((z0 + Half) / Block), c1 = Mathf.FloorToInt((z1 + Half) / Block);
+        for (int cz = c0; cz <= c1; cz++) for (int bx = b0; bx <= b1; bx++) _blocks.Add(((long)cz << 32) | (uint)bx);
+    }
+
+    /// <summary>Report all edits since the last flush. Called a few times a second by the terrain.</summary>
+    public static void Flush()
+    {
+        if (_blocks.Count == 0) return;
+        var list = new System.Collections.Generic.List<long>(_blocks);
+        _blocks.Clear();
+        foreach (var k in list)
+        {
+            float x0 = (int)(k & 0xffffffff) * Block - Half, z0 = (int)(k >> 32) * Block - Half;
+            Edited?.Invoke(x0, z0, x0 + Block, z0 + Block);
+        }
+    }
+
+    /// <summary>A shell crater: a bowl with a low raised lip. Cumulative, deepest 5 m.</summary>
+    public static void AddCrater(float cx, float cz, float radius, float depth)
+    {
+        if (_L == null) return;
+        float r = radius, lip = r * 1.35f;
+        ForVertices(cx, cz, lip, (i, j, d) =>
+        {
+            float v = d < r ? -depth * (1f - (d / r) * (d / r)) : depth * 0.12f * (1f - (d - r) / (lip - r));
+            Put(LCrater, i, j, Mathf.Clamp(At(LCrater, i, j) + v, -5f, 3f));
+        });
+        Notify(cx - lip - Cell, cz - lip - Cell, cx + lip + Cell, cz + lip + Cell);
+    }
+
+    /// <summary>One corpse: adds a low sloped mound (gaussian, sigma ~1.7 m).</summary>
+    public static void AddPile(float x, float z, float amount = 0.05f)
+    {
+        if (_L == null) return;
+        const float R = 5.5f;
+        ForVertices(x, z, R, (i, j, d) => Put(LPile, i, j, Mathf.Min(4f, At(LPile, i, j) + amount * Mathf.Exp(-d * d / 6f))));
+        Notify(x - R - Cell, z - R - Cell, x + R + Cell, z + R + Cell);
     }
 
     // ---- built works: the caller clears a rectangle then re-stamps every work that touches it
 
     public static void ClearWorks(float x0, float z0, float x1, float z1)
     {
-        if (Cut == null) return;
+        if (_L == null) return;
         int i0 = Mathf.Max(0, Mathf.FloorToInt((x0 + Half) / Cell)), i1 = Mathf.Min(N - 1, Mathf.CeilToInt((x1 + Half) / Cell));
         int j0 = Mathf.Max(0, Mathf.FloorToInt((z0 + Half) / Cell)), j1 = Mathf.Min(N - 1, Mathf.CeilToInt((z1 + Half) / Cell));
         for (int j = j0; j <= j1; j++)
-            for (int i = i0; i <= i1; i++) { Cut[j * N + i] = 0f; Fill[j * N + i] = 0f; }
+            for (int i = i0; i <= i1; i++)
+            {
+                if (At(LCut, i, j) != 0f) Put(LCut, i, j, 0f);
+                if (At(LFill, i, j) != 0f) Put(LFill, i, j, 0f);
+            }
     }
 
-    /// <summary>Dig: lowers the vertices near (x,z) to at most -depth*falloff. Min-merged, so overlapping cuts don't add.</summary>
-    public static void StampCut(float x, float z, float depth, float reach)
+    /// <summary>Dig: lowers the vertices near (x,z) to at most -depth. Full depth within flat of the centre, sloping out to reach. Min-merged.</summary>
+    public static void StampCut(float x, float z, float depth, float reach, float flat = 1.2f)
     {
-        ForVertices(x, z, reach, (idx, d) => { float v = -depth * Mathf.Min(1f, (1f - d / reach) * 1.8f); if (v < Cut[idx]) Cut[idx] = v; });
+        ForVertices(x, z, reach, (i, j, d) =>
+        {
+            float v = -depth * Mathf.Clamp((reach - d) / (reach - flat), 0f, 1f);
+            if (v < At(LCut, i, j)) Put(LCut, i, j, v);
+        });
     }
 
-    /// <summary>Rampart: raises the vertices near (x,z) to at most height*falloff. Max-merged.</summary>
-    public static void StampFill(float x, float z, float height, float reach)
+    /// <summary>Rampart: raises the vertices near (x,z) to at most height. Max-merged.</summary>
+    public static void StampFill(float x, float z, float height, float reach, float flat = 0.8f)
     {
-        ForVertices(x, z, reach, (idx, d) => { float v = height * (1f - d / reach); if (v > Fill[idx]) Fill[idx] = v; });
+        ForVertices(x, z, reach, (i, j, d) =>
+        {
+            float v = height * Mathf.Clamp((reach - d) / (reach - flat), 0f, 1f);
+            if (v > At(LFill, i, j)) Put(LFill, i, j, v);
+        });
     }
 }

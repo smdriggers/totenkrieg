@@ -180,7 +180,7 @@ public partial class Terrain : Node3D
     // ---------------------------------------------------------------- chunked mesh
     // 240 m chunks. Untouched chunks use the coarse base grid; chunks the relief has changed are rebuilt at 5 m.
 
-    const int ChunkCells = 48;
+    const int ChunkCells = Relief.ChunkCells;
     Node3D _chunks;
     MeshInstance3D[] _chunkMi;
     bool[] _chunkFine;
@@ -200,11 +200,13 @@ public partial class Terrain : Node3D
     double _meshT;
     public override void _Process(double delta)
     {
-        if (_dirty.Count == 0 || Engine.IsEditorHint()) return;
+        if (Engine.IsEditorHint()) return;
         _meshT += delta;
         if (_meshT < 0.2) return;
         _meshT = 0;
-        int budget = 6;
+        Relief.Flush();
+        if (_dirty.Count == 0) return;
+        int budget = 2;
         var done = new System.Collections.Generic.List<int>();
         foreach (var k in _dirty) { if (budget-- <= 0) break; done.Add(k); BuildChunk(k / _nc, k % _nc, true); }
         foreach (var k in done) _dirty.Remove(k);
@@ -242,12 +244,12 @@ public partial class Terrain : Node3D
         float dstream = Mathf.Abs(x - StreamCenterX(z));
         if (dstream < 6f) c = Water;
         else if (dstream < 12f) c = c.Lerp(Water, 0.4f);
-        int k = rj * Relief.N + ri;
-        if (Relief.Cut[k] < -0.1f) c = c.Lerp(Mud, Mathf.Clamp(-Relief.Cut[k], 0f, 1f));
-        if (Relief.Fill[k] > 0.05f) c = c.Lerp(Spoil, Mathf.Clamp(Relief.Fill[k] * 1.5f, 0f, 1f));
-        if (Relief.Crater[k] < -0.1f) c = c.Lerp(Scorch, Mathf.Clamp(-Relief.Crater[k], 0f, 1f));
-        else if (Relief.Crater[k] > 0.05f) c = c.Lerp(Scorch, 0.6f);
-        if (Relief.Pile[k] > 0.05f) c = c.Lerp(Flesh, Mathf.Clamp(Relief.Pile[k] * 1.2f, 0f, 0.9f));
+        float cut = Relief.At(Relief.LCut, ri, rj), fill = Relief.At(Relief.LFill, ri, rj), cr = Relief.At(Relief.LCrater, ri, rj), pile = Relief.At(Relief.LPile, ri, rj);
+        if (cut < -0.1f) c = c.Lerp(Mud, Mathf.Clamp(-cut, 0f, 1f));
+        if (fill > 0.05f) c = c.Lerp(Spoil, Mathf.Clamp(fill * 1.5f, 0f, 1f));
+        if (cr < -0.1f) c = c.Lerp(Scorch, Mathf.Clamp(-cr, 0f, 1f));
+        else if (cr > 0.05f) c = c.Lerp(Scorch, 0.6f);
+        if (pile > 0.05f) c = c.Lerp(Flesh, Mathf.Clamp(pile * 1.2f, 0f, 0.9f));
         return c;
     }
 
@@ -260,16 +262,21 @@ public partial class Terrain : Node3D
         var zs = new System.Collections.Generic.List<int>(); for (int j = j0; j < j1; j += stride) zs.Add(j); zs.Add(j1);
         int nx = xs.Count, nz = zs.Count;
         var verts = new Vector3[nx * nz]; var norms = new Vector3[nx * nz]; var cols = new Color[nx * nz];
+        var hs = new float[nx * nz];
+        for (int b = 0; b < nz; b++)
+            for (int a = 0; a < nx; a++)
+                hs[b * nx + a] = HeightAt(-_half + xs[a] * Relief.Cell, -_half + zs[b] * Relief.Cell);
         for (int b = 0; b < nz; b++)
             for (int a = 0; a < nx; a++)
             {
                 int ri = xs[a], rj = zs[b];
                 float x = -_half + ri * Relief.Cell, z = -_half + rj * Relief.Cell;
-                float e = Relief.Cell * stride;
-                float hx = HeightAt(x + e, z) - HeightAt(x - e, z), hz = HeightAt(x, z + e) - HeightAt(x, z - e);
-                var nrm = new Vector3(-hx / (2f * e), 1f, -hz / (2f * e)).Normalized();
+                int a0 = Math.Max(a - 1, 0), a1 = Math.Min(a + 1, nx - 1), b0 = Math.Max(b - 1, 0), b1 = Math.Min(b + 1, nz - 1);
+                float hx = (hs[b * nx + a1] - hs[b * nx + a0]) / ((xs[a1] - xs[a0]) * Relief.Cell);
+                float hz = (hs[b1 * nx + a] - hs[b0 * nx + a]) / ((zs[b1] - zs[b0]) * Relief.Cell);
+                var nrm = new Vector3(-hx, 1f, -hz).Normalized();
                 int idx = b * nx + a;
-                verts[idx] = new Vector3(x, HeightAt(x, z), z);
+                verts[idx] = new Vector3(x, hs[idx], z);
                 norms[idx] = nrm;
                 cols[idx] = VertexColor(x, z, nrm, ri, rj);
             }
