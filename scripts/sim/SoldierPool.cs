@@ -80,8 +80,8 @@ public class SoldierPool
             if (_head[c] < 0) _usedCells.Add(c);
             _next[i] = _head[c]; _head[c] = i;
             int fx = (int)((X[i] + _half) / GC), fz = (int)((Z[i] + _half) / GC);
-            for (int dz = -1; dz <= 1; dz++)
-                for (int dx = -1; dx <= 1; dx++)
+            for (int dz = -2; dz <= 2; dz++)
+                for (int dx = -2; dx <= 2; dx++)
                 {
                     int cx = fx + dx, cz = fz + dz;
                     if (cx < 0 || cz < 0 || cx >= _gcn || cz >= _gcn) continue;
@@ -100,6 +100,29 @@ public class SoldierPool
         int best = -1; float bd = r * r;
         for (int dz = -1; dz <= 1; dz++)
             for (int dx = -1; dx <= 1; dx++)
+            {
+                int cx = gx + dx, cz = gz + dz;
+                if (cx < 0 || cz < 0 || cx >= _gn || cz >= _gn) continue;
+                for (int i = _head[cz * _gn + cx]; i >= 0; i = _next[i])
+                {
+                    float ddx = X[i] - x, ddz = Z[i] - z;
+                    float d = ddx * ddx + ddz * ddz;
+                    if (d <= bd) { bd = d; best = i; }
+                }
+            }
+        return best;
+    }
+
+    /// <summary>Nearest living soldier within r (up to ~50 m) of (x,z), or -1. Used for sight-based pursuit.</summary>
+    public int NearestWide(float x, float z, float r)
+    {
+        int fx = (int)((x + _half) / GC), fz = (int)((z + _half) / GC);
+        if (fx < 0 || fz < 0 || fx >= _gcn || fz >= _gcn || _flag[fz * _gcn + fx] == 0) return -1;
+        int gx = (int)((x + _half) / G), gz = (int)((z + _half) / G);
+        int k = Mathf.CeilToInt(r / G);
+        int best = -1; float bd = r * r;
+        for (int dz = -k; dz <= k; dz++)
+            for (int dx = -k; dx <= k; dx++)
             {
                 int cx = gx + dx, cz = gz + dz;
                 if (cx < 0 || cz < 0 || cx >= _gn || cz >= _gn) continue;

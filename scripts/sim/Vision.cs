@@ -101,6 +101,21 @@ public class Vision
         return Visible[j * _n + i] != 0;
     }
 
+    /// <summary>True if a forest/building (>= 2 m) lies between two nearby points. Hedges (1.8 m) don't stop a zombie seeing.</summary>
+    public bool Obstructed(float ax, float az, float bx, float bz)
+    {
+        float dx = bx - ax, dz = bz - az, d = Mathf.Sqrt(dx * dx + dz * dz);
+        int steps = (int)(d / 5f);
+        for (int s = 1; s < steps; s++)
+        {
+            float t = (float)s / steps;
+            int i = (int)((ax + dx * t + _half) / Cell), j = (int)((az + dz * t + _half) / Cell);
+            if (i < 0 || j < 0 || i >= _n || j >= _n) return true;
+            if (_obs[j * _n + i] >= 20) return true;
+        }
+        return false;
+    }
+
     struct Viewer { public float X, Z, Range; }
 
     /// <summary>Start a new sweep if the last one has finished (and apply its result). Call a few times a second.</summary>

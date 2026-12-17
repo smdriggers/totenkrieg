@@ -1,4 +1,4 @@
-﻿using Godot;
+using Godot;
 
 [Tool, GlobalClass]
 public partial class ZombieStats : Resource
@@ -15,6 +15,10 @@ public partial class ZombieStats : Resource
     [Export] public float MeleeHitChance { get; set; } = 0.6f;
     /// <summary>PLACEHOLDER: zombies aim at the sound source +/- this much so they don't all stack on one point.</summary>
     [Export] public float TargetJitterM { get; set; } = 12f;
+    /// <summary>PLACEHOLDER: a zombie that can see a soldier within this range pursues that soldier (takes priority over sound).</summary>
+    [Export] public float SightRangeM { get; set; } = 45f;
+    /// <summary>PLACEHOLDER: a pursuing zombie gives up when its target is further than SightRangeM times this.</summary>
+    [Export] public float LoseSightFactor { get; set; } = 1.6f;
     /// <summary>Zombie stops when this close to the sound source point.</summary>
     [Export] public float ArrivalRadiusM { get; set; } = 2f;
 }

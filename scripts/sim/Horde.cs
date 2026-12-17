@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using Godot;
 
 /// <summary>
@@ -17,6 +17,8 @@ public partial class Horde : Node3D
 
     float[] X, Z, Hp, Atk, Jx, Jz, Spd, Lx, Lz;   // Lx,Lz: last sound heard (the spot to keep shambling to)
     bool[] HasLast;
+    int[] Tgt;          // soldier this zombie is pursuing by sight (-1 = none)
+    float[] SeekT;      // time until it next looks for a soldier to chase
     byte[] Mode; // 0 dead, 1 idle, 2 moving, 3 attacking
     int _high;
     readonly Stack<int> _free = new();
@@ -40,6 +42,7 @@ public partial class Horde : Node3D
         X = new float[Capacity]; Z = new float[Capacity]; Hp = new float[Capacity]; Atk = new float[Capacity];
         Jx = new float[Capacity]; Jz = new float[Capacity]; Spd = new float[Capacity]; Mode = new byte[Capacity];
         Lx = new float[Capacity]; Lz = new float[Capacity]; HasLast = new bool[Capacity];
+        Tgt = new int[Capacity]; SeekT = new float[Capacity];
         _half = mapSize * 0.5f;
         _gn = Mathf.CeilToInt(mapSize / GC);
         _head = new int[_gn * _gn]; _next = new int[Capacity];
@@ -59,7 +62,7 @@ public partial class Horde : Node3D
             if (_high >= Capacity) return -1;
             i = _high++;
         }
-        HasLast[i] = false;
+        HasLast[i] = false; Tgt[i] = -1; SeekT[i] = Rng.Randf() * 0.5f;
         X[i] = x; Z[i] = z; Hp[i] = Stats.HitPoints; Atk[i] = Rng.Randf() * Stats.AttackIntervalS; Mode[i] = 1;
         float a = Rng.Randf() * Mathf.Tau, r = Mathf.Sqrt(Rng.Randf()) * Stats.TargetJitterM;
         Jx[i] = Mathf.Cos(a) * r; Jz[i] = Mathf.Sin(a) * r;
@@ -113,6 +116,8 @@ public partial class Horde : Node3D
         }
 
         float meleeR = Stats.MeleeRangeM, arrive2 = Stats.ArrivalRadiusM * Stats.ArrivalRadiusM;
+        float sightR = Stats.SightRangeM, loseR2 = sightR * Stats.LoseSightFactor * sightR * Stats.LoseSightFactor;
+        var vis = Battle.I?.Vision;
         int mv = 0, ft = 0;
         for (int i = 0; i < _high; i++)
         {
@@ -130,6 +135,31 @@ public partial class Horde : Node3D
                     if (Rng.Randf() < Stats.MeleeHitChance) _soldiers.Wound(s, Rng, this);
                 }
                 continue;
+            }
+            // SIGHT-BASED PURSUIT (higher priority than sound): chase a soldier we can see close by
+            {
+                int tg = Tgt[i];
+                if (tg >= 0 && (!_soldiers.Alive[tg] || Dist2(x, z, _soldiers.X[tg], _soldiers.Z[tg]) > loseR2)) { tg = -1; Tgt[i] = -1; }
+                SeekT[i] -= dt;
+                if (tg < 0 && SeekT[i] <= 0f)
+                {
+                    SeekT[i] = 0.4f + Rng.Randf() * 0.2f;
+                    int c = _soldiers.NearestWide(x, z, sightR);
+                    if (c >= 0 && (vis == null || !vis.Obstructed(x, z, _soldiers.X[c], _soldiers.Z[c]))) { tg = c; Tgt[i] = c; }
+                }
+                if (tg >= 0)
+                {
+                    float px = _soldiers.X[tg] - x, pz = _soldiers.Z[tg] - z;
+                    float pd = Mathf.Sqrt(px * px + pz * pz);
+                    if (pd > 0.05f)
+                    {
+                        float m = Mathf.Min(Spd[i] * dt, pd) / pd;
+                        NavGrid.Move(ref x, ref z, px * m, pz * m);
+                        X[i] = x; Z[i] = z;
+                    }
+                    Mode[i] = 2; mv++;
+                    continue;
+                }
             }
             var src = _sound.BestAt(x, z, out _);
             float tx, tz;
@@ -186,6 +216,8 @@ public partial class Horde : Node3D
     // ------------------------------------------------------------------ rendering
 
     static readonly Color Idle = new(0.42f, 0.50f, 0.38f), Moves = new(0.66f, 0.36f, 0.28f), Atks = new(0.85f, 0.12f, 0.10f);
+
+    static float Dist2(float ax, float az, float bx, float bz) { float dx = ax - bx, dz = az - bz; return dx * dx + dz * dz; }
 
     public int VisibleCount;
     public float MeanX() { double s = 0; int n = 0; for (int i = 0; i < _high; i++) if (Mode[i] != 0) { s += X[i]; n++; } return n > 0 ? (float)(s / n) : 0f; }
