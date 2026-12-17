@@ -1,0 +1,28 @@
+# Godot 4
+.godot/
+.import/
+export/
+export.cfg
+export_credentials.cfg
+*.translation
+*.tmp
+
+# Godot C# / .NET
+.mono/
+data_*/
+mono_crash.*.json
+bin/
+obj/
+.vs/
+.idea/
+*.csproj.user
+*.csproj.old*
+
+# Blender backups
+*.blend1
+*.blend2
+
+# OS
+Thumbs.db
+desktop.ini
+.DS_Store
