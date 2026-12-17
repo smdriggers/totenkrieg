@@ -188,6 +188,7 @@ public partial class Horde : Node3D
     static readonly Color Idle = new(0.42f, 0.50f, 0.38f), Moves = new(0.66f, 0.36f, 0.28f), Atks = new(0.85f, 0.12f, 0.10f);
 
     public int VisibleCount;
+    public float MeanX() { double s = 0; int n = 0; for (int i = 0; i < _high; i++) if (Mode[i] != 0) { s += X[i]; n++; } return n > 0 ? (float)(s / n) : 0f; }
 
     public void Render(Vector3 cam, Vision vision)
     {

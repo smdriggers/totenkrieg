@@ -201,14 +201,18 @@ public partial class Battle : Node3D
             foreach (var sp in GetTree().GetNodesInGroup("zombie_spawners")) { var s = (ZombieSpawner)sp; c += new Vector2(s.GlobalPosition.X, s.GlobalPosition.Z); n++; }
             c /= Mathf.Max(n, 1);
             GD.Print($"[Auto] zombie centroid {c}");
+            if (_autoMode == "nearguns")
+            {
+                foreach (var u in Units) if (u is ArtilleryGun) u.OrderFireAt(new Vector2(u.Anchor.X + 700f, u.Anchor.Y));
+            }
             if (_autoMode == "guns")
             {
                 foreach (var u in Units) if (u is ArtilleryGun) u.OrderFireAt(c);
             }
             // one MG fires toward the zombies to draw them in; squads hold position and fire at will
-            if (_autoMode != "silent")
+            if (_autoMode != "silent" && _autoMode != "nearguns")
                 foreach (var u in Units) if (u is MgTeam) { u.OrderFireAt(u.Anchor + (c - u.Anchor).Normalized() * 200f); break; }
-            if (_autoMode != "melee" && _autoMode != "trench") foreach (var u in Units) if (u is RifleSquad) u.OrderHold();
+            if (_autoMode != "melee" && _autoMode != "trench" && _autoMode != "nearguns") foreach (var u in Units) if (u is RifleSquad) u.OrderHold();
             if (_autoMode == "trench")
             {
                 var tr = TrenchRoot.GetNode<Trench>("Trench_East");
@@ -219,6 +223,7 @@ public partial class Battle : Node3D
         if (SimTime >= _autoNextLog)
         {
             _autoNextLog += 20;
+            GD.Print($"[Auto] meanX={Horde.MeanX():F0} visible={Horde.VisibleCount}");
             GD.Print($"[Auto] t={SimTime:F0}s zombies={Horde.Alive} moving={Horde.Moving} fighting={Horde.Fighting} soldiers={Soldiers.AliveCount} infected={Soldiers.InfectedAlive} rises={Horde.PendingRises} sources={Sound.ActiveCount} audibleCells={Sound.AudibleCells} visionMs={LastVisionMs:F1} stepMs={LastStepMs:F2} renderMs={LastRenderMs:F2} fps={Engine.GetFramesPerSecond():F0} result={Result}");
         }
         if (_autoMode == "trench" && SimTime >= _autoNextTrench)
