@@ -60,6 +60,7 @@ public partial class ArtilleryGun : Unit
                 var muzzle = new Vector3(Anchor.X, T.HeightAt(Anchor.X, Anchor.Y) + 1.5f, Anchor.Y);
                 if (s.FireSound != null) sound.Pulse(muzzle, s.FireSound);   // the report, shot for shot
                 _shells.Add((now + s.FlightTimeS, impact));
+                Battle.I.AddShell(muzzle, new Vector3(impact.X, T.HeightAt(impact.X, impact.Y), impact.Y), now, now + s.FlightTimeS);
                 ShotsFired++;
                 var d = OrderPos - Anchor;
                 if (d.LengthSquared() > 1f) Heading = Mathf.Atan2(d.X, d.Y);

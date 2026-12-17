@@ -33,6 +33,18 @@ public partial class Battle : Node3D
     MeshInstance3D _fxMi;
     readonly List<(Vector3 a, Vector3 b, float ttl)> _tracers = new();
     readonly List<(Vector3 p, float r, float ttl)> _flashes = new();
+    readonly List<(Vector3 a, Vector3 b, double t0, double t1)> _shells = new();
+
+    /// <summary>A shell in flight from a to b between sim times t0 and t1: drawn as its ballistic arc with the shell moving along it.</summary>
+    public void AddShell(Vector3 a, Vector3 b, double t0, double t1) { _shells.Add((a, b, t0, t1)); }
+    const float Gravity = 9.8f;
+    static Vector3 ArcPoint(Vector3 a, Vector3 b, float u, float flightS)
+    {
+        float apex = Gravity * flightS * flightS / 8f;            // a drag-free lob that lands after flightS
+        var p = a.Lerp(b, u);
+        p.Y += 4f * apex * u * (1f - u);
+        return p;
+    }
 
     // autotest
     bool _auto; double _autoLimit = 240; double _autoNextLog; int _autoPhase; float _autoRealT;
@@ -181,8 +193,38 @@ public partial class Battle : Node3D
     void DrawFx(float real)
     {
         _fx.ClearSurfaces();
-        if (_tracers.Count == 0 && _flashes.Count == 0) return;
+        if (_tracers.Count == 0 && _flashes.Count == 0 && _shells.Count == 0) return;
         _fx.SurfaceBegin(Mesh.PrimitiveType.Lines);
+        for (int i = _shells.Count - 1; i >= 0; i--)
+        {
+            var sh = _shells[i];
+            if (SimTime >= sh.t1) { _shells.RemoveAt(i); continue; }
+            float flight = (float)(sh.t1 - sh.t0), u = Mathf.Clamp((float)((SimTime - sh.t0) / flight), 0f, 1f);
+            const int seg = 32;
+            Vector3 prev = sh.a;
+            for (int k = 1; k <= seg; k++)
+            {
+                float uk = k / (float)seg;
+                var q = ArcPoint(sh.a, sh.b, uk, flight);
+                var col = uk <= u ? new Color(1f, 0.85f, 0.4f, 1f) : new Color(0.7f, 0.45f, 0.2f, 1f);
+                _fx.SurfaceSetColor(col); _fx.SurfaceAddVertex(prev);
+                _fx.SurfaceSetColor(col); _fx.SurfaceAddVertex(q);
+                prev = q;
+            }
+            var cur = ArcPoint(sh.a, sh.b, u, flight);
+            var hot = new Color(1f, 1f, 0.8f, 1f);
+            foreach (var d in new[] { new Vector3(4, 0, 0), new Vector3(0, 4, 0), new Vector3(0, 0, 4) })
+            {
+                _fx.SurfaceSetColor(hot); _fx.SurfaceAddVertex(cur - d);
+                _fx.SurfaceSetColor(hot); _fx.SurfaceAddVertex(cur + d);
+            }
+            // ground marker where it will land
+            var land = sh.b;
+            _fx.SurfaceSetColor(new Color(1f, 0.3f, 0.2f, 1f)); _fx.SurfaceAddVertex(land + new Vector3(-6, 0.3f, 0));
+            _fx.SurfaceSetColor(new Color(1f, 0.3f, 0.2f, 1f)); _fx.SurfaceAddVertex(land + new Vector3(6, 0.3f, 0));
+            _fx.SurfaceSetColor(new Color(1f, 0.3f, 0.2f, 1f)); _fx.SurfaceAddVertex(land + new Vector3(0, 0.3f, -6));
+            _fx.SurfaceSetColor(new Color(1f, 0.3f, 0.2f, 1f)); _fx.SurfaceAddVertex(land + new Vector3(0, 0.3f, 6));
+        }
         for (int i = _tracers.Count - 1; i >= 0; i--)
         {
             var t = _tracers[i];
