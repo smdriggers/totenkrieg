@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using System.Linq;
 using Godot;
 
@@ -71,11 +71,16 @@ public partial class Unit : Node3D
         _layersDirty = true;
     }
 
-    public float FrontageM => Mathf.Max(8f, Mathf.Ceil(_count / (float)_ranks) * _spacing);
+    public float FrontageM => Mathf.Max(8f, Mathf.Ceil(_count / (float)EffRanks) * _spacing);
+
+    /// <summary>Ranks in use. A drag-formation order overrides the exported Ranks so the unit fills the dragged width.</summary>
+    public int FormationRanks;
+    int EffRanks => FormationRanks > 0 ? FormationRanks : _ranks;
+    public float NaturalWidthM => Mathf.Max(5f, _count * _spacing / Mathf.Max(1, _ranks) * 1f);
 
     protected virtual Vector2[] BuildOffsets()
     {
-        int n = _count, perRank = Mathf.CeilToInt(n / (float)_ranks);
+        int n = _count, perRank = Mathf.CeilToInt(n / (float)EffRanks);
         var o = new Vector2[n];
         for (int k = 0; k < n; k++)
         {
@@ -176,10 +181,23 @@ public partial class Unit : Node3D
     public virtual void OrderMove(Vector2 p)
     {
         LeaveTrench();
+        _hasFinal = false;
         Order = OrderKind.Move; OrderPos = p;
         var d0 = p - Anchor;
         if (d0.LengthSquared() > 4f) Heading = Mathf.Atan2(d0.X, d0.Y);
         ReassignSlots();
+    }
+
+    bool _hasFinal; float _finalHeading;
+
+    /// <summary>Move to center and form up width metres wide, facing heading (forward = (sin h, cos h)). Used by right-drag.</summary>
+    public virtual void OrderMoveFormation(Vector2 center, float heading, float width)
+    {
+        int perRank = Mathf.Max(1, Mathf.FloorToInt(width / Mathf.Max(0.5f, _spacing)));
+        FormationRanks = Mathf.Max(1, Mathf.CeilToInt(_count / (float)perRank));
+        Offsets = BuildOffsets();
+        OrderMove(center);
+        _hasFinal = true; _finalHeading = heading;
     }
 
     public virtual void OrderFireAt(Vector2 p)
@@ -313,7 +331,11 @@ public partial class Unit : Node3D
                     var d = OrderPos - Anchor;
                     float dist = d.Length();
                     float stepLen = _stats.MoveSpeedMps * Cohesion() * dt;
-                    if (dist <= stepLen) { Anchor = OrderPos; Order = OrderKind.Idle; }
+                    if (dist <= stepLen)
+                    {
+                        Anchor = OrderPos; Order = OrderKind.Idle;
+                        if (_hasFinal) { Heading = _finalHeading; _hasFinal = false; ReassignSlots(); }
+                    }
                     else
                     {
                         var dir = d / dist;
@@ -321,7 +343,7 @@ public partial class Unit : Node3D
                         NavGrid.Move(ref ax, ref az, dir.X * stepLen, dir.Y * stepLen);
                         Anchor = new Vector2(ax, az);
                         float target = Mathf.Atan2(dir.X, dir.Y);
-                        Heading = Mathf.LerpAngle(Heading, target, Mathf.Min(1f, dt * 2f));
+                        Heading = Mathf.LerpAngle(Heading, _hasFinal && dist < 30f ? _finalHeading : target, Mathf.Min(1f, dt * 2f));
                     }
                     break;
                 }
@@ -364,10 +386,26 @@ public partial class Unit : Node3D
         // individual soldiers walk toward their slots
         float walk = _stats.MoveSpeedMps * 1.1f * dt, run = _stats.MoveSpeedMps * _stats.RunMultiplier * dt;
         float lagSum = 0f; int lagN = 0;
+        if (_stuckT == null || _stuckT.Length != Ids.Length) { _stuckT = new float[Ids.Length]; _fieldT = new float[Ids.Length]; }
         for (int k = 0; k < Ids.Length; k++)
         {
             int id = Ids[k];
             if (!pool.Alive[id]) continue;
+            if (_fieldT[k] > 0f)
+            {
+                // stuck behind a building: follow the obstacle-aware flow field toward the unit's destination
+                _fieldT[k] -= dt;
+                var goal = Order == OrderKind.Move || Order == OrderKind.Occupy ? OrderPos : Anchor;
+                var nf = NavFields.Get(goal.X, goal.Y);
+                float fx0 = pool.X[id], fz0 = pool.Z[id];
+                if (nf.TryStep(fx0, fz0, out float fx, out float fz))
+                {
+                    float ddx = fx - fx0, ddz = fz - fz0, dl = Mathf.Sqrt(ddx * ddx + ddz * ddz);
+                    if (dl > 0.01f) { NavGrid.Move(ref fx0, ref fz0, ddx / dl * run, ddz / dl * run); pool.X[id] = fx0; pool.Z[id] = fz0; }
+                    continue;
+                }
+                _fieldT[k] = 0f;
+            }
             var s = SlotWorld(k);
             float dx = s.X - pool.X[id], dz = s.Y - pool.Z[id];
             float d2 = dx * dx + dz * dz;
@@ -376,8 +414,12 @@ public partial class Unit : Node3D
             float d = Mathf.Sqrt(d2);
             float m = Mathf.Min((d > 2.5f ? run : walk) * (0.94f + 0.12f * ((k * 37) % 17) / 16f), d) / d;
             float x = pool.X[id], z = pool.Z[id];
+            float ox = x, oz = z;
             NavGrid.Move(ref x, ref z, dx * m, dz * m);
             pool.X[id] = x; pool.Z[id] = z;
+            float mv2 = (x - ox) * (x - ox) + (z - oz) * (z - oz), want2 = (d * m) * (d * m);
+            if (d > 3f && mv2 < 0.05f * want2) { _stuckT[k] += dt; if (_stuckT[k] > 0.4f) { _stuckT[k] = 0f; _fieldT[k] = 6f; } }
+            else _stuckT[k] = 0f;
         }
 
         _lag = lagN > 0 ? lagSum / lagN : 0f;
@@ -385,6 +427,7 @@ public partial class Unit : Node3D
     }
 
     float _lag;
+    float[] _stuckT, _fieldT;
     /// <summary>The anchor slows down when the soldiers are straggling, so the unit keeps together on the march.</summary>
     float Cohesion() => 1f;   // stragglers run to catch up (RunMultiplier) instead of slowing the unit
 
@@ -399,7 +442,7 @@ public partial class Unit : Node3D
         float Fwd(int i) => (pool.X[i] - Anchor.X) * s + (pool.Z[i] - Anchor.Y) * c;
         float Rgt(int i) => (pool.X[i] - Anchor.X) * c - (pool.Z[i] - Anchor.Y) * s;
         alive.Sort((a, b) => Fwd(b).CompareTo(Fwd(a)));
-        int perRank = Mathf.CeilToInt(_count / (float)_ranks);
+        int perRank = Mathf.CeilToInt(_count / (float)EffRanks);
         for (int st = 0; st < alive.Count; st += perRank)
         {
             int len = Mathf.Min(perRank, alive.Count - st);

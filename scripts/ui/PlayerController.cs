@@ -10,6 +10,7 @@ public partial class PlayerController : CanvasLayer
     Control _overlay;
     bool _dragging, _fireArmed;
     Button _fogBtn;
+    bool _rDown; Vector2 _rStart, _rNow;
     Vector2 _dragStart, _dragNow;
     readonly List<Unit> _selected = new();
     string _toast = ""; float _toastT;
@@ -28,7 +29,7 @@ public partial class PlayerController : CanvasLayer
         _help.SetAnchorsPreset(Control.LayoutPreset.BottomLeft);
         _help.Position = new Vector2(12, -150);
         _help.Text =
-            "LMB select (drag a box, Shift adds)   Ctrl+A all units   RMB move  |  RMB on a trench = occupy it\n" +
+            "LMB select (drag a box, Shift adds)   Ctrl+A all units   RMB move (RMB-drag = draw a line to form up along it, facing away from the camera side)  |  RMB on a trench = occupy it\n" +
             "F then LMB = fire at that point   H hold position (fire at will)   X cease fire   G dig in\n" +
             "WASD pan   Q/E rotate   wheel zoom   MMB drag orbit   screen edges scroll   Shift = faster\n" +
             "Space pause   1-5 sim speed (x1 x2 x4 x8 x16)   F4 sound rings   F2 occlusion areas   F3 / button: fog of war on/off   F1 hide this";
@@ -99,6 +100,19 @@ public partial class PlayerController : CanvasLayer
 
     void DrawOverlay()
     {
+        if (_rDown && (_rNow - _rStart).Length() > 14f && GroundAt(_rStart, out var pa) && GroundAt(_rNow, out var pb))
+        {
+            var A = new Vector2(pa.X, pa.Z); var B = new Vector2(pb.X, pb.Z);
+            Vector2 Scr(Vector2 w) { var v = new Vector3(w.X, Terrain.Instance.HeightAt(w.X, w.Y) + 1f, w.Y); return Cam.UnprojectPosition(v); }
+            _overlay.DrawLine(_rStart, _rNow, new Color(0.4f, 0.9f, 1f, 0.5f), 1.5f);
+            var dn = (B - A).Normalized(); var fwd = new Vector2(dn.Y, -dn.X);
+            foreach (var (u, c, h, w) in PlanFormation(A, B))
+            {
+                var s0 = Scr(c - dn * (w * 0.5f)); var s1 = Scr(c + dn * (w * 0.5f)); var tip = Scr(c + fwd * 12f);
+                _overlay.DrawLine(s0, s1, new Color(0.4f, 1f, 0.5f, 0.95f), 5f);
+                _overlay.DrawLine(Scr(c), tip, new Color(0.4f, 1f, 0.5f, 0.8f), 2f);
+            }
+        }
         if (_dragging && (_dragNow - _dragStart).Length() > 6f)
         {
             var r = new Rect2(_dragStart, _dragNow - _dragStart).Abs();
@@ -160,13 +174,26 @@ public partial class PlayerController : CanvasLayer
                     else BoxSelect(new Rect2(_dragStart, mb.Position - _dragStart).Abs(), mb.ShiftPressed);
                 }
             }
-            else if (mb.ButtonIndex == MouseButton.Right && mb.Pressed)
+            else if (mb.ButtonIndex == MouseButton.Right)
             {
-                if (_fireArmed) { _fireArmed = false; return; }
-                MoveOrder(mb.Position);
+                if (mb.Pressed)
+                {
+                    if (_fireArmed) { _fireArmed = false; return; }
+                    _rDown = true; _rStart = _rNow = mb.Position;
+                }
+                else if (_rDown)
+                {
+                    _rDown = false;
+                    if ((mb.Position - _rStart).Length() < 14f) MoveOrder(mb.Position);
+                    else FormationOrder(_rStart, mb.Position);
+                }
             }
         }
-        else if (e is InputEventMouseMotion mm && _dragging) _dragNow = mm.Position;
+        else if (e is InputEventMouseMotion mm)
+        {
+            if (_dragging) _dragNow = mm.Position;
+            if (_rDown) _rNow = mm.Position;
+        }
     }
 
     Camera3D Cam => _rig.Cam;
@@ -225,6 +252,35 @@ public partial class PlayerController : CanvasLayer
             u.OrderFireAt(pt); ok++;
         }
         if (far > 0) Toast($"{far} unit(s) out of range for that point");
+    }
+
+    /// <summary>Spread the selected units along the dragged line A->B; they face away from the camera side of the line.</summary>
+    List<(Unit u, Vector2 centre, float heading, float width)> PlanFormation(Vector2 a, Vector2 b)
+    {
+        var res = new List<(Unit, Vector2, float, float)>();
+        var us = _selected.Where(u => u.AliveSoldiers > 0).ToList();
+        var d = b - a; float len = d.Length();
+        if (us.Count == 0 || len < 4f) return res;
+        var dn = d / len;
+        us = us.OrderBy(u => (u.Anchor - a).Dot(dn)).ToList();
+        var wts = us.Select(u => (float)Mathf.Max(u.AliveSoldiers, 10)).ToList();
+        float tot = wts.Sum(), cum = 0f;
+        var fwd = new Vector2(dn.Y, -dn.X);
+        float heading = Mathf.Atan2(fwd.X, fwd.Y);
+        for (int i = 0; i < us.Count; i++)
+        {
+            float w = Mathf.Max(5f, len * wts[i] / tot);
+            res.Add((us[i], a + dn * (cum + w * 0.5f), heading, w));
+            cum += w;
+        }
+        return res;
+    }
+
+    void FormationOrder(Vector2 sa, Vector2 sb)
+    {
+        if (_selected.Count == 0 || !GroundAt(sa, out var ha) || !GroundAt(sb, out var hb)) return;
+        var plan = PlanFormation(new Vector2(ha.X, ha.Z), new Vector2(hb.X, hb.Z));
+        foreach (var (u, c, h, w) in plan) u.OrderMoveFormation(c, h, w);
     }
 
     void MoveOrder(Vector2 p)

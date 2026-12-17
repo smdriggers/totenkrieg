@@ -61,3 +61,19 @@ public class NavField
         return true;
     }
 }
+
+/// <summary>Shared cache of flow fields keyed by goal cell.</summary>
+public static class NavFields
+{
+    static readonly Dictionary<long, NavField> _c = new();
+    public static NavField Get(float gx, float gz)
+    {
+        int gi = NavGrid.ToCell(gx), gj = NavGrid.ToCell(gz);
+        long key = ((long)gi << 20) | (uint)gj;
+        if (_c.TryGetValue(key, out var f)) return f;
+        if (_c.Count > 60) _c.Clear();
+        f = NavField.Build(gi, gj);
+        _c[key] = f;
+        return f;
+    }
+}

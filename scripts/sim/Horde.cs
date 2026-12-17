@@ -265,13 +265,7 @@ public partial class Horde : Node3D
 
     NavField FieldFor(float gx, float gz)
     {
-        int gi = NavGrid.ToCell(gx), gj = NavGrid.ToCell(gz);
-        long key = ((long)gi << 20) | (uint)gj;
-        if (_fields.TryGetValue(key, out var f)) return f;
-        if (_fields.Count > 40) _fields.Clear();
-        f = NavField.Build(gi, gj);
-        _fields[key] = f;
-        return f;
+        return NavFields.Get(gx, gz);
     }
 
     static float Dist2(float ax, float az, float bx, float bz) { float dx = ax - bx, dz = az - bz; return dx * dx + dz * dz; }

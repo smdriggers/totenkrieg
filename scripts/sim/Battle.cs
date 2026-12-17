@@ -213,7 +213,12 @@ public partial class Battle : Node3D
             // one MG fires toward the zombies to draw them in; squads hold position and fire at will
             if (_autoMode != "silent" && _autoMode != "nearguns")
                 foreach (var u in Units) if (u is MgTeam) { u.OrderFireAt(u.Anchor + (c - u.Anchor).Normalized() * 200f); break; }
-            if (_autoMode != "melee" && _autoMode != "trench" && _autoMode != "nearguns") foreach (var u in Units) if (u is RifleSquad) u.OrderHold();
+            if (_autoMode != "melee" && _autoMode != "trench" && _autoMode != "form" && _autoMode != "nearguns") foreach (var u in Units) if (u is RifleSquad) u.OrderHold();
+            if (_autoMode == "form")
+            {
+                int k = 0;
+                foreach (var u in Units) if (u is RifleSquad && k < 3) { u.OrderMoveFormation(new Vector2(-480f, -200f + k * 160f), Mathf.Pi * 0.5f, 140f); k++; }
+            }
             if (_autoMode == "trench")
             {
                 var tr = TrenchRoot.GetNode<Trench>("Trench_East");
@@ -228,7 +233,7 @@ public partial class Battle : Node3D
             GD.Print($"[Auto] meanX={Horde.MeanX():F0} visible={Horde.VisibleCount}");
             GD.Print($"[Auto] t={SimTime:F0}s zombies={Horde.Alive} moving={Horde.Moving} fighting={Horde.Fighting} soldiers={Soldiers.AliveCount} infected={Soldiers.InfectedAlive} rises={Horde.PendingRises} sources={Sound.ActiveCount} audibleCells={Sound.AudibleCells} visionMs={LastVisionMs:F1} stepMs={LastStepMs:F2} renderMs={LastRenderMs:F2} fps={Engine.GetFramesPerSecond():F0} result={Result}");
         }
-        if (_autoMode == "trench" && SimTime >= _autoNextTrench)
+        if ((_autoMode == "trench" || _autoMode == "form") && SimTime >= _autoNextTrench)
         {
             _autoNextTrench += 15;
             int i = 0;
