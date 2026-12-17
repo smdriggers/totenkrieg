@@ -68,6 +68,7 @@ public partial class ArtilleryGun : Unit
             horde.InRadius(p, s.BlastRadiusM, _blast);
             foreach (var z in _blast) if (rng.Randf() < s.BlastKillChance) horde.Damage(z, 9999f);
             Battle.I.Flash(pos, s.BlastRadiusM);
+            Battle.I.Devastate(p, s.BlastRadiusM);
         }
     }
 }

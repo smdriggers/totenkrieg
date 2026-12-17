@@ -16,6 +16,18 @@ public partial class Building : Node3D
     /// <summary>Drop the building onto the terrain when the scene loads.</summary>
     [Export] public bool SnapToGround { get; set; } = true;
 
+    public bool Destroyed { get; private set; }
+
+    /// <summary>Shelled flat: becomes a low heap of rubble (still in the way of movement for now).</summary>
+    public void Destroy()
+    {
+        if (Destroyed) return;
+        Destroyed = true;
+        _size = new Vector3(_size.X, 0.9f, _size.Z); _roof = 0.15f;
+        _wall = new Color(0.34f, 0.31f, 0.28f); _roofCol = new Color(0.27f, 0.22f, 0.19f);
+        Build();
+    }
+
     void Queue() { if (IsInsideTree()) CallDeferred(nameof(Build)); }
 
     public override void _EnterTree() { AddToGroup("buildings"); }

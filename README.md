@@ -52,3 +52,7 @@ Everything marked PLACEHOLDER in `UnitStats`/`ZombieStats`: weapon ranges, rates
 ## Not in milestone 1
 
 Fog of war, miasma, supply lines, strategic map, special zombies, friendly fire, line of sight, heavy artillery, trucks, tanks, zeppelins, flamethrowers, Blender assets/animation.
+
+## Relief (topography)
+
+`scripts/world/Relief.cs` is a 5 m grid of height layers on top of the base terrain: trench cuts, ramparts (about 1 m, on the zombie side), shell craters and corpse piles. `Terrain.HeightAt` includes them, so units, tracers, camera and the terrain mesh all follow. Vision and direct fire (`Vision.ShotClear`) read the same numbers: relief, ramparts, piles, trees and buildings block shots; trenches do not, and a shooter fires over his own trench's works (first 8 m). Shells dig craters and destroy buildings and trees in the blast. Tuning constants are marked PLACEHOLDER in `TrenchNet`, `Vision` and `Battle.Devastate`.

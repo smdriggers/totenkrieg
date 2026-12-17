@@ -74,7 +74,7 @@ public class Vision
     }
 
     /// <summary>Remove forest/building obstruction (trees felled, house flattened) within r of (x,z); rubbleM stays behind.</summary>
-    public void ClearObstacles(float x, float z, float r, float rubbleM = 0f)
+    public void ClearObstacles(float x, float z, float r, float rubbleM = 0f, bool forestOnly = false)
     {
         int i0 = Mathf.Max(0, (int)((x - r + _half) / Cell)), i1 = Mathf.Min(_n - 1, (int)((x + r + _half) / Cell));
         int j0 = Mathf.Max(0, (int)((z - r + _half) / Cell)), j1 = Mathf.Min(_n - 1, (int)((z + r + _half) / Cell));
@@ -83,7 +83,7 @@ public class Vision
             for (int i = i0; i <= i1; i++)
             {
                 float dx = -_half + (i + 0.5f) * Cell - x, dz = -_half + (j + 0.5f) * Cell - z;
-                if (dx * dx + dz * dz <= r * r && _obs[j * _n + i] > v) _obs[j * _n + i] = v;
+                if (dx * dx + dz * dz <= r * r && _obs[j * _n + i] > v && (!forestOnly || _obs[j * _n + i] == (byte)(ForestHeightM * 10f))) _obs[j * _n + i] = v;
             }
     }
 

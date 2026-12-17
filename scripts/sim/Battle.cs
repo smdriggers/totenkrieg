@@ -100,6 +100,27 @@ public partial class Battle : Node3D
     }
 
     public void AddTracer(Vector3 a, Vector3 b) { if (_tracers.Count < 120) _tracers.Add((a, b, 0.12f)); }
+    /// <summary>A shell burst at p: digs a crater, flattens buildings and fells trees inside the blast.</summary>
+    public void Devastate(Vector2 p, float blastR)
+    {
+        Relief.AddCrater(p.X, p.Y, blastR * 0.5f, 2.5f);
+        foreach (var n in GetTree().GetNodesInGroup("buildings"))
+        {
+            var b = (Building)n;
+            if (b.Destroyed) continue;
+            var g = b.GlobalPosition;
+            float dx = g.X - p.X, dz = g.Z - p.Y;
+            if (dx * dx + dz * dz > blastR * blastR) continue;
+            b.Destroy();
+            Vision.ClearObstacles(g.X, g.Z, Mathf.Sqrt(b.SizeM.X * b.SizeM.X + b.SizeM.Z * b.SizeM.Z) * 0.5f, 0.9f);
+        }
+        foreach (var a in OcclusionArea.All)
+        {
+            if (a is not Forest f || !f.Overlaps(p.X, p.Y, blastR)) continue;
+            if (f.Fell(p.X, p.Y, blastR) > 0) Vision.ClearObstacles(p.X, p.Y, blastR, 0f, true);
+        }
+    }
+
     public void Flash(Vector3 p, float r) { _flashes.Add((p, r, 0.6f)); }
 
     void Step(float dt)

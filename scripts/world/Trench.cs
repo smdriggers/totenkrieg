@@ -8,7 +8,10 @@ using Godot;
 public partial class Trench : DrapedPath
 {
     float _depth = 1f, _w = 2.4f, _maxProt = 0.6f;
-    [Export(PropertyHint.Range, "0,1,0.01")] public float Depth { get => _depth; set { _depth = value; QueueBuild(); } }
+    [Export(PropertyHint.Range, "0,1,0.01")] public float Depth { get => _depth; set { _depth = value; QueueBuild(); TrenchNet.Restamp(this); } }
+
+    /// <summary>World rectangle this trench last wrote into the relief grid (cut + rampart).</summary>
+    public Rect2 StampBox; public bool Stamped;
     [Export] public float WidthM { get => _w; set { _w = value; QueueBuild(); } }
     /// <summary>PLACEHOLDER: chance a zombie hit is negated at Depth 1.</summary>
     [Export] public float MaxProtection { get => _maxProt; set { _maxProt = value; } }
@@ -60,20 +63,27 @@ public partial class Trench : DrapedPath
 
     protected override ArrayMesh BuildMesh()
     {
-        float h = 0.45f * _depth;
-        var mound = Drape.Wall(this, _w + 1.6f, h, 0f, new Color(0.33f, 0.25f, 0.16f));
-        var slot = Drape.Ribbon(this, _w * 0.55f, h + 0.03f, new Color(0.10f, 0.08f, 0.06f));
-        if (mound == null || slot == null) return slot ?? mound;
-        var st = new SurfaceTool();
-        st.Begin(Mesh.PrimitiveType.Triangles);
-        st.AppendFrom(mound, 0, Transform3D.Identity);
-        st.AppendFrom(slot, 0, Transform3D.Identity);
-        return st.Commit();
+        // The trench and its rampart are real terrain now (Relief); this is just the dark floor of the cut.
+        return Drape.Ribbon(this, _w * 0.55f, 0.05f, new Color(0.10f, 0.08f, 0.06f));
     }
 
     public override void _EnterTree()
     {
         base._EnterTree();
         AddToGroup("trenches");
+    }
+
+    public override void _Ready()
+    {
+        base._Ready();
+        if (!Engine.IsEditorHint()) CallDeferred(nameof(StampNow));
+    }
+
+    void StampNow() => TrenchNet.Restamp(this);
+
+    public override void _ExitTree()
+    {
+        base._ExitTree();
+        if (!Engine.IsEditorHint()) TrenchNet.Unstamp(this);
     }
 }

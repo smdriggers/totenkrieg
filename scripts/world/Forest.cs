@@ -25,6 +25,34 @@ public partial class Forest : OcclusionArea
 
     void OnTerrain() => OnChanged();
 
+    /// <summary>Does the circle (x,z,r) overlap this forest's rectangle?</summary>
+    public bool Overlaps(float x, float z, float r)
+    {
+        var l = GlobalTransform.AffineInverse() * new Vector3(x, 0, z);
+        return Mathf.Abs(l.X) <= Size.X * 0.5f + r && Mathf.Abs(l.Z) <= Size.Y * 0.5f + r;
+    }
+
+    /// <summary>Fell every tree within r of (x,z). Returns how many went.</summary>
+    public int Fell(float x, float z, float r)
+    {
+        if (_trunks == null || _crowns == null) return 0;
+        var gt = GlobalTransform; int n = 0;
+        var tm = _trunks.Multimesh; var cm = _crowns.Multimesh;
+        for (int i = 0; i < tm.InstanceCount; i++)
+        {
+            var t = tm.GetInstanceTransform(i);
+            if (t.Basis.Scale.X < 0.01f) continue;
+            var w = gt * t.Origin;
+            float dx = w.X - x, dz = w.Z - z;
+            if (dx * dx + dz * dz > r * r) continue;
+            var dead = new Transform3D(Basis.FromScale(Vector3.One * 0.001f), t.Origin);
+            tm.SetInstanceTransform(i, dead);
+            cm.SetInstanceTransform(i, new Transform3D(Basis.FromScale(Vector3.One * 0.001f), cm.GetInstanceTransform(i).Origin));
+            n++;
+        }
+        return n;
+    }
+
     protected override void RebuildContent()
     {
         _trunks?.QueueFree();

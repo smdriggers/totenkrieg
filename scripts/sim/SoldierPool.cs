@@ -63,6 +63,7 @@ public class SoldierPool
         if (!Alive[i]) return;
         Alive[i] = false; AliveCount--;
         if (Infected[i]) InfectedAlive--;
+        Relief.AddPile(X[i], Z[i]);
     }
 
     void RebuildGrid()

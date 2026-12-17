@@ -96,6 +96,7 @@ public partial class Horde : Node3D
         Hp[i] -= dmg;
         if (Hp[i] > 0f) return false;
         Mode[i] = 0; Alive--; _free.Push(i);
+        Relief.AddPile(X[i], Z[i]);
         return true;
     }
 
