@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using Godot;
 
 /// <summary>
@@ -20,7 +20,7 @@ public partial class Terrain : Node3D
     [Export] public float MapSizeM { get => _mapSize; set { _mapSize = value; Queue(); } }
     [Export] public float CellM { get => _cell; set { _cell = Mathf.Max(5f, value); Queue(); } }
     [Export] public int NoiseSeed { get => _seed; set { _seed = value; Queue(); } }
-    /// <summary>Base elevation (m) â€” the Ardennes plateau sits around 350-600 m.</summary>
+    /// <summary>Base elevation (m) — the Ardennes plateau sits around 350-600 m.</summary>
     [Export] public float PlateauElevationM { get => _plateau; set { _plateau = value; Queue(); } }
     [Export] public float HillAmplitudeM { get => _hillAmp; set { _hillAmp = value; Queue(); } }
     [Export] public float HillWavelengthM { get => _hillWave; set { _hillWave = value; Queue(); } }

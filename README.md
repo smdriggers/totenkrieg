@@ -1,6 +1,6 @@
-﻿# Totenkrieg â€” Milestone 1 (greybox)
+# Totenkrieg — Milestone 1 (greybox)
 
-Godot 4.7.2 **.NET** build + C# (.NET 8 SDK). Spec: `Totenkrieg â€” Design Document.md`.
+Godot 4.7.2 **.NET** build + C# (.NET 8 SDK). Spec: `Totenkrieg — Design Document.md`.
 
 ## Open it
 
@@ -25,7 +25,7 @@ From a terminal: `dotnet build` then `Godot_..._mono_win64.exe --path .`
 | Wheel | zoom |
 | MMB drag | orbit |
 | Space, 1-5 | pause, sim speed x1 x2 x4 x8 x16 |
-| F1 / F2 / F4 | hide help / show occlusion areas / toggle sound-wavefront rings |
+| F1 / F2 / F3 / F4 | hide help / show occlusion areas / debug: reveal everything (fog off) / toggle sound-wavefront rings |
 
 Units start holding fire and zombies stand still until they hear something. There are no prepared trenches: dig in (G) or occupy a trench you dug.
 
@@ -33,19 +33,19 @@ Units start holding fire and zombies stand still until they hear something. Ther
 
 ## What's where (everything is a normal node or Resource)
 
-* `scenes/levels/level_01.tscn` â€” the level. Terrain, roads (Path3D), hedgerows (Path3D), trenches (Path3D), houses, forests, field patches, occlusion areas, 5 `ZombieSpawner` nodes, 6 squads, 4 MG teams, 2 batteries (4 guns each). Move, resize and reshape any of it in the 3D editor; the Path3D curve points drag like normal.
-* `data/*.tres` â€” editable stats: `stats_*.tres` (units), `zombie_stats.tres`, `sound_settings.tres` (45 dB floor, 343 m/s, 1 s fade, flow-field cell size) and one `sound_*.tres` per sound source with its dB at 1 m and a note on where the number came from.
-* `scripts/sim` â€” `SoundSystem` (combined flow field), `Horde` (10,000 individuals, MultiMesh, two levels of detail), `SoldierPool`, `Battle`.
-* `scripts/units` â€” `Unit` base + `RifleSquad`, `MgTeam`, `ArtilleryGun`.
-* `scripts/world` â€” terrain and level furniture.
-* `tools/build_level.gd` â€” regenerates the level scene and the .tres files from scratch. **Running it overwrites hand edits to the scene and data files.**
+* `scenes/levels/level_01.tscn` — the level. Terrain, roads (Path3D), hedgerows (Path3D), trenches (Path3D), houses, forests, field patches, occlusion areas, 5 `ZombieSpawner` nodes, 6 squads, 4 MG teams, 2 batteries (4 guns each). Move, resize and reshape any of it in the 3D editor; the Path3D curve points drag like normal.
+* `data/*.tres` — editable stats: `stats_*.tres` (units), `zombie_stats.tres`, `sound_settings.tres` (45 dB floor, 343 m/s, 1 s fade, flow-field cell size) and one `sound_*.tres` per sound source with its dB at 1 m and a note on where the number came from.
+* `scripts/sim` — `SoundSystem` (combined flow field), `Horde` (10,000 individuals, MultiMesh, two levels of detail), `SoldierPool`, `Battle`.
+* `scripts/units` — `Unit` base + `RifleSquad`, `MgTeam`, `ArtilleryGun`.
+* `scripts/world` — terrain and level furniture.
+* `tools/build_level.gd` — regenerates the level scene and the .tres files from scratch. **Running it overwrites hand edits to the scene and data files.**
 
 ## Testing without a window
 
 `Godot..._console.exe --headless --path . -- --autotest --scale=16 --limit=3000 --mode=guns|melee|silent`
 prints a status line every 20 sim-seconds. `--shot=path.png --shotframe=120 --shotquit --cam=x,z,dist,yawDeg,pitchDeg` takes a screenshot.
 
-## Placeholders (not in the design doc â€” all editable)
+## Placeholders (not in the design doc — all editable)
 
 Everything marked PLACEHOLDER in `UnitStats`/`ZombieStats`: weapon ranges, rates of fire, hit chances, soldier wounds-to-down (3), chance a first wound infects (35%) and delay before rising (12 s), dig time (300 s) and trench protection, artillery range/reload/flight/blast, crew sizes (MG 4, gun 6), forest/village occlusion (-12 / -8 dB), per-zombie speed spread and target scatter. Dug-in/trench protection is "chance a zombie hit is negated".
 
