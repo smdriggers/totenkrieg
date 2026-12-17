@@ -53,7 +53,7 @@ public partial class Horde : Node3D
         Rng.Seed = 12345;
         var capsule = new CapsuleMesh { Radius = 0.3f, Height = 1.7f, RadialSegments = 6, Rings = 2 };
         var box = new BoxMesh { Size = new Vector3(0.6f, 1.7f, 0.6f) };
-        _near = new MmLayer(this, "ZombiesNear", capsule, 12000);
+        _near = new MmLayer(this, "ZombiesNear", capsule, 20000);
         _far = new MmLayer(this, "ZombiesFar", box, Capacity);
     }
 
@@ -295,6 +295,7 @@ public partial class Horde : Node3D
         return sb.ToString();
     }
 
+    float _nearR2;
     public int VisibleCount;
     public float MeanX() { double s = 0; int n = 0; for (int i = 0; i < _high; i++) if (Mode[i] != 0) { s += X[i]; n++; } return n > 0 ? (float)(s / n) : 0f; }
 
@@ -304,7 +305,9 @@ public partial class Horde : Node3D
         var T = Terrain.Instance;
         VisibleCount = 0;
         _near.Begin(); _far.Begin();
-        float n2 = NearLodM * NearLodM;
+        float nFull = NearLodM * NearLodM;
+        if (_nearR2 <= 0f || _nearR2 > nFull) _nearR2 = nFull;
+        float n2 = _nearR2;     // shrinks automatically when too many zombies are close, so the closest always get the detailed shape
         for (int i = 0; i < _high; i++)
         {
             byte m = Mode[i];
@@ -323,6 +326,9 @@ public partial class Horde : Node3D
                 _far.Add(x, y + 0.85f * s, z, s, s, s, 0f, c);
             }
         }
+        // adapt the detailed-LOD radius: if the capsule layer filled up, pull the radius in; if it has room, ease it back out
+        if (_near.N >= _near.Cap * 0.97f) _nearR2 *= 0.75f;
+        else if (_near.N < _near.Cap * 0.6f && _nearR2 < nFull) _nearR2 = Mathf.Min(nFull, _nearR2 * 1.08f);
         _near.Commit(); _far.Commit();
     }
 }
