@@ -499,6 +499,7 @@ public partial class Unit : Node3D
 
     // ---------------------------------------------------------------- direct fire (rifles, MGs)
 
+    float _areaStop = -1f;          // >= 0: area fire is blocked this far along the line to OrderPos
     protected bool CanFireNow => Order == OrderKind.FireAt || Order == OrderKind.Hold || (Order == OrderKind.Occupy && InTrench);
 
     protected virtual void TickFire(float dt, double now, int alive)
@@ -523,6 +524,10 @@ public partial class Unit : Node3D
                 // line of sight: units only engage zombies somebody can see (fog of war)
                 var vis = Battle.I.Vision;
                 Targets.RemoveAll(i => { var p = horde.PosOf(i); return !vis.IsVisible(p.X, p.Y); });
+                // direct fire: relief, ramparts, piles, trees and buildings between us and the target stop the bullet
+                Targets.RemoveAll(i => { var p = horde.PosOf(i); return !vis.ShotClear(Anchor.X, Anchor.Y, p.X, p.Y, out _); });
+                _areaStop = -1f;
+                if (Order == OrderKind.FireAt && !vis.ShotClear(Anchor.X, Anchor.Y, OrderPos.X, OrderPos.Y, out _areaStop)) { }
             }
             // "Fire" at a point shoots at that area whether or not anything is in it (suppressive / bait fire).
             // "Hold position" only fires when a zombie is in range.
@@ -551,7 +556,9 @@ public partial class Unit : Node3D
                     if (tracers < 2 && rng.Randf() < 0.15f)
                     {
                         tracers++;
-                        Battle.I.AddTracer(new Vector3(Anchor.X, T.HeightAt(Anchor.X, Anchor.Y) + 1.4f, Anchor.Y), new Vector3(aim.X, T.HeightAt(aim.X, aim.Y) + 1f, aim.Y));
+                        var tip = aim;
+                        if (z < 0 && _areaStop >= 0f) { var dd = aim - Anchor; tip = Anchor + dd.Normalized() * _areaStop; }
+                        Battle.I.AddTracer(new Vector3(Anchor.X, T.HeightAt(Anchor.X, Anchor.Y) + 1.4f, Anchor.Y), new Vector3(tip.X, T.HeightAt(tip.X, tip.Y) + 1f, tip.Y));
                     }
                     if (z >= 0)
                     {

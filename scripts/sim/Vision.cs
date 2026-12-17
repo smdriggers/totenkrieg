@@ -21,6 +21,8 @@ public class Vision
     public float SeeThroughNearM = 40f;    // a viewer standing in forest/houses sees this far through it
 
     int _n, _tn; float _half;
+    Terrain _terrain;
+    System.Action<float, float, float, float> _reliefCb;
     float[] _ground;
     byte[] _obs;                 // obstacle height in decimetres per cell
     public byte[] Visible;       // read by the main thread only; replaced when a sweep finishes
@@ -35,10 +37,13 @@ public class Vision
         _n = Mathf.CeilToInt(size / Cell); _half = size * 0.5f; _tn = _n / 2;
         _ground = new float[_n * _n]; _obs = new byte[_n * _n];
         Visible = new byte[_n * _n]; _back = new byte[_n * _n]; Explored = new byte[_n * _n];
+        _terrain = t;
         for (int j = 0; j < _n; j++)
             for (int i = 0; i < _n; i++)
                 _ground[j * _n + i] = t.HeightAt(-_half + (i + 0.5f) * Cell, -_half + (j + 0.5f) * Cell);
         Rasterize(tree);
+        _reliefCb = (x0, z0, x1, z1) => RefreshGround(x0, z0, x1, z1);
+        Relief.Edited += _reliefCb;
 
         _rgba = new byte[_tn * _tn * 4]; _rgbaBack = new byte[_tn * _tn * 4];
         _img = Image.CreateFromData(_tn, _tn, false, Image.Format.Rgba8, _rgba);
@@ -49,6 +54,77 @@ public class Vision
             TextureAlbedo = _tex, AlbedoMix = 1f, UpperFade = 0.01f, LowerFade = 0.01f, NormalFade = 0f,
         };
         parent.AddChild(_decal);
+    }
+
+    /// <summary>Relief changed (trench, rampart, crater, corpse pile): refresh the ground heights vision sweeps over.
+    /// A cell blocks at the highest of a few samples across it, so a one-metre rampart in a 10 m cell still counts.</summary>
+    void RefreshGround(float x0, float z0, float x1, float z1)
+    {
+        int i0 = Mathf.Max(0, (int)((x0 + _half) / Cell)), i1 = Mathf.Min(_n - 1, (int)((x1 + _half) / Cell));
+        int j0 = Mathf.Max(0, (int)((z0 + _half) / Cell)), j1 = Mathf.Min(_n - 1, (int)((z1 + _half) / Cell));
+        for (int j = j0; j <= j1; j++)
+            for (int i = i0; i <= i1; i++)
+            {
+                float best = float.MinValue;
+                for (int sj = 0; sj < 3; sj++)
+                    for (int si = 0; si < 3; si++)
+                        best = Mathf.Max(best, _terrain.HeightAt(-_half + (i + 0.17f + si * 0.33f) * Cell, -_half + (j + 0.17f + sj * 0.33f) * Cell));
+                _ground[j * _n + i] = best;
+            }
+    }
+
+    /// <summary>Remove forest/building obstruction (trees felled, house flattened) within r of (x,z); rubbleM stays behind.</summary>
+    public void ClearObstacles(float x, float z, float r, float rubbleM = 0f)
+    {
+        int i0 = Mathf.Max(0, (int)((x - r + _half) / Cell)), i1 = Mathf.Min(_n - 1, (int)((x + r + _half) / Cell));
+        int j0 = Mathf.Max(0, (int)((z - r + _half) / Cell)), j1 = Mathf.Min(_n - 1, (int)((z + r + _half) / Cell));
+        byte v = (byte)(rubbleM * 10f);
+        for (int j = j0; j <= j1; j++)
+            for (int i = i0; i <= i1; i++)
+            {
+                float dx = -_half + (i + 0.5f) * Cell - x, dz = -_half + (j + 0.5f) * Cell - z;
+                if (dx * dx + dz * dz <= r * r && _obs[j * _n + i] > v) _obs[j * _n + i] = v;
+            }
+    }
+
+    /// <summary>Height (m) of forest/building/hedge standing on the ground at x,z.</summary>
+    public float ObstacleAt(float x, float z)
+    {
+        int i = (int)((x + _half) / Cell), j = (int)((z + _half) / Cell);
+        if (i < 0 || j < 0 || i >= _n || j >= _n) return 0f;
+        return _obs[j * _n + i] * 0.1f;
+    }
+
+    // PLACEHOLDERS: heights of the firing point and of a zombie's body as seen by a shot
+    public float ShooterHeightM = 1.5f, TargetBodyM = 1.0f;
+    public float ParapetM = 8f;        // within this range of the shooter his own trench works don't block (he fires over the lip)
+    public float ForestClearM = 15f;   // a shooter/target standing in trees shoots through the nearest few metres
+
+    /// <summary>
+    /// Direct-fire line of sight: the bullet flies from the shooter's firing point to the target's body. Ground
+    /// relief (hills, craters' lips, ramparts, corpse piles), forests, buildings and hedges all block it; trenches do not.
+    /// Returns false if blocked; stopDist is then how far along the line the bullet is stopped.
+    /// </summary>
+    public bool ShotClear(float ax, float az, float bx, float bz, out float stopDist)
+    {
+        stopDist = -1f;
+        var T = _terrain;
+        float dx = bx - ax, dz = bz - az, d = Mathf.Sqrt(dx * dx + dz * dz);
+        if (d < 3f) return true;
+        float eyeA = T.HeightNoWorks(ax, az) + ShooterHeightM, eyeB = T.HeightAt(bx, bz) + TargetBodyM;
+        int steps = Mathf.Max(2, (int)(d / 2.5f));
+        for (int s = 1; s < steps; s++)
+        {
+            float t = (float)s / steps, dist = d * t;
+            if (d - dist < 2f) break;
+            float x = ax + dx * t, z = az + dz * t;
+            float line = eyeA + (eyeB - eyeA) * t;
+            float ground = dist < ParapetM ? T.HeightNoWorks(x, z) : T.HeightAt(x, z);
+            float top = ground;
+            if (dist > ForestClearM && d - dist > ForestClearM) top += ObstacleAt(x, z);
+            if (top > line) { stopDist = dist; return false; }
+        }
+        return true;
     }
 
     void Rasterize(SceneTree tree)
@@ -225,6 +301,8 @@ public class Vision
             }
         }
     }
+
+    public void Dispose() { if (_reliefCb != null) Relief.Edited -= _reliefCb; _reliefCb = null; }
 
     public void SetEnabled(bool on)
     {

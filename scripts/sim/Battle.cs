@@ -43,6 +43,8 @@ public partial class Battle : Node3D
         NavGrid.Reset(10000f);
     }
 
+    public override void _ExitTree() { Vision?.Dispose(); }
+
     public override void _Ready()
     {
         Rng.Seed = 4242;

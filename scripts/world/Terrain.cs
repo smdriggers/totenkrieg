@@ -40,7 +40,6 @@ public partial class Terrain : Node3D
     float[] _h;
     int _n;
     float _half;
-    MeshInstance3D _mesh;
     bool _pending;
 
     public float Half => _half;
@@ -109,13 +108,20 @@ public partial class Terrain : Node3D
         _half = _mapSize * 0.5f;
         _n = Mathf.RoundToInt(_mapSize / _cell) + 1;
         _h = new float[_n * _n];
+        if (!Relief.Ready || Relief.Half != _half) Relief.Reset(_mapSize);
         for (int j = 0; j < _n; j++)
             for (int i = 0; i < _n; i++)
                 _h[j * _n + i] = Raw(-_half + i * _cell, -_half + j * _cell);
     }
 
-    /// <summary>Bilinear ground height in metres at world x,z.</summary>
-    public float HeightAt(float x, float z)
+    /// <summary>Ground height in metres at world x,z: analytic base plus all relief layers (trenches, craters, piles).</summary>
+    public float HeightAt(float x, float z) => BaseHeightAt(x, z) + Relief.Delta(x, z);
+
+    /// <summary>Ground height without built works (trench cuts and ramparts) - what a soldier in a trench fires over.</summary>
+    public float HeightNoWorks(float x, float z) => BaseHeightAt(x, z) + Relief.DeltaNoWorks(x, z);
+
+    /// <summary>Bilinear base ground height (no relief) in metres at world x,z.</summary>
+    public float BaseHeightAt(float x, float z)
     {
         if (_h == null) return 0f;
         float fx = (x + _half) / _cell, fz = (z + _half) / _cell;
@@ -171,42 +177,110 @@ public partial class Terrain : Node3D
         return new Vector3(-dx, 1f, -dz).Normalized();
     }
 
+    // ---------------------------------------------------------------- chunked mesh
+    // 240 m chunks. Untouched chunks use the coarse base grid; chunks the relief has changed are rebuilt at 5 m.
+
+    const int ChunkCells = 48;
+    Node3D _chunks;
+    MeshInstance3D[] _chunkMi;
+    bool[] _chunkFine;
+    readonly System.Collections.Generic.HashSet<int> _dirty = new();
+    int _nc;
+    StandardMaterial3D _mat;
+    bool _hooked;
+
+    void OnReliefEdited(float x0, float z0, float x1, float z1)
+    {
+        if (_chunkMi == null) return;
+        int c0 = Mathf.Clamp((int)((x0 + _half) / Relief.Cell / ChunkCells), 0, _nc - 1), c1 = Mathf.Clamp((int)((x1 + _half) / Relief.Cell / ChunkCells), 0, _nc - 1);
+        int r0 = Mathf.Clamp((int)((z0 + _half) / Relief.Cell / ChunkCells), 0, _nc - 1), r1 = Mathf.Clamp((int)((z1 + _half) / Relief.Cell / ChunkCells), 0, _nc - 1);
+        for (int r = r0; r <= r1; r++) for (int c = c0; c <= c1; c++) _dirty.Add(r * _nc + c);
+    }
+
+    double _meshT;
+    public override void _Process(double delta)
+    {
+        if (_dirty.Count == 0 || Engine.IsEditorHint()) return;
+        _meshT += delta;
+        if (_meshT < 0.2) return;
+        _meshT = 0;
+        int budget = 6;
+        var done = new System.Collections.Generic.List<int>();
+        foreach (var k in _dirty) { if (budget-- <= 0) break; done.Add(k); BuildChunk(k / _nc, k % _nc, true); }
+        foreach (var k in done) _dirty.Remove(k);
+    }
+
     void BuildMesh()
     {
         if (_h == null) BuildHeights();
-        _mesh?.QueueFree();
-        int n = _n;
-        var verts = new Vector3[n * n];
-        var norms = new Vector3[n * n];
-        var cols = new Color[n * n];
-        var grass = new Color(0.30f, 0.42f, 0.17f);
-        var grass2 = new Color(0.36f, 0.46f, 0.19f);
-        var steep = new Color(0.33f, 0.30f, 0.20f);
-        var water = new Color(0.20f, 0.38f, 0.55f);
-        for (int j = 0; j < n; j++)
-            for (int i = 0; i < n; i++)
+        _chunks?.QueueFree();
+        _chunks = new Node3D { Name = "TerrainChunks" };
+        AddChild(_chunks);
+        int N = Relief.N;
+        _nc = (N - 1 + ChunkCells - 1) / ChunkCells;
+        _chunkMi = new MeshInstance3D[_nc * _nc];
+        _chunkFine = new bool[_nc * _nc];
+        _dirty.Clear();
+        _mat = new StandardMaterial3D { VertexColorUseAsAlbedo = true, VertexColorIsSrgb = true, Roughness = 1f };
+        for (int r = 0; r < _nc; r++) for (int c = 0; c < _nc; c++) BuildChunk(r, c, false);
+        if (!_hooked) { Relief.Edited += OnReliefEdited; _hooked = true; }
+    }
+
+    public override void _Notification(int what)
+    {
+        if (what == NotificationPredelete && _hooked) { Relief.Edited -= OnReliefEdited; _hooked = false; }
+    }
+
+    static readonly Color Grass = new(0.30f, 0.42f, 0.17f), Grass2 = new(0.36f, 0.46f, 0.19f), Steep = new(0.33f, 0.30f, 0.20f), Water = new(0.20f, 0.38f, 0.55f);
+    static readonly Color Mud = new(0.24f, 0.18f, 0.12f), Spoil = new(0.38f, 0.29f, 0.19f), Scorch = new(0.17f, 0.14f, 0.11f), Flesh = new(0.44f, 0.40f, 0.36f);
+
+    Color VertexColor(float x, float z, Vector3 nrm, int ri, int rj)
+    {
+        float p = _patch.GetNoise2D(x, z) * 0.5f + 0.5f;
+        var c = Grass.Lerp(Grass2, p);
+        c = c.Lerp(Steep, Mathf.Clamp((0.88f - nrm.Y) * 6f, 0f, 1f));
+        float dstream = Mathf.Abs(x - StreamCenterX(z));
+        if (dstream < 6f) c = Water;
+        else if (dstream < 12f) c = c.Lerp(Water, 0.4f);
+        int k = rj * Relief.N + ri;
+        if (Relief.Cut[k] < -0.1f) c = c.Lerp(Mud, Mathf.Clamp(-Relief.Cut[k], 0f, 1f));
+        if (Relief.Fill[k] > 0.05f) c = c.Lerp(Spoil, Mathf.Clamp(Relief.Fill[k] * 1.5f, 0f, 1f));
+        if (Relief.Crater[k] < -0.1f) c = c.Lerp(Scorch, Mathf.Clamp(-Relief.Crater[k], 0f, 1f));
+        else if (Relief.Crater[k] > 0.05f) c = c.Lerp(Scorch, 0.6f);
+        if (Relief.Pile[k] > 0.05f) c = c.Lerp(Flesh, Mathf.Clamp(Relief.Pile[k] * 1.2f, 0f, 0.9f));
+        return c;
+    }
+
+    void BuildChunk(int cr, int cc, bool fine)
+    {
+        int N = Relief.N, key = cr * _nc + cc;
+        int i0 = cc * ChunkCells, i1 = Math.Min(N - 1, i0 + ChunkCells), j0 = cr * ChunkCells, j1 = Math.Min(N - 1, j0 + ChunkCells);
+        int stride = fine ? 1 : Math.Max(1, Mathf.RoundToInt(_cell / Relief.Cell));
+        var xs = new System.Collections.Generic.List<int>(); for (int i = i0; i < i1; i += stride) xs.Add(i); xs.Add(i1);
+        var zs = new System.Collections.Generic.List<int>(); for (int j = j0; j < j1; j += stride) zs.Add(j); zs.Add(j1);
+        int nx = xs.Count, nz = zs.Count;
+        var verts = new Vector3[nx * nz]; var norms = new Vector3[nx * nz]; var cols = new Color[nx * nz];
+        for (int b = 0; b < nz; b++)
+            for (int a = 0; a < nx; a++)
             {
-                int idx = j * n + i;
-                float x = -_half + i * _cell, z = -_half + j * _cell;
-                verts[idx] = new Vector3(x, _h[idx], z);
-                var nrm = NormalAt(i, j);
+                int ri = xs[a], rj = zs[b];
+                float x = -_half + ri * Relief.Cell, z = -_half + rj * Relief.Cell;
+                float e = Relief.Cell * stride;
+                float hx = HeightAt(x + e, z) - HeightAt(x - e, z), hz = HeightAt(x, z + e) - HeightAt(x, z - e);
+                var nrm = new Vector3(-hx / (2f * e), 1f, -hz / (2f * e)).Normalized();
+                int idx = b * nx + a;
+                verts[idx] = new Vector3(x, HeightAt(x, z), z);
                 norms[idx] = nrm;
-                float p = _patch.GetNoise2D(x, z) * 0.5f + 0.5f;
-                var c = grass.Lerp(grass2, p);
-                c = c.Lerp(steep, Mathf.Clamp((0.88f - nrm.Y) * 6f, 0f, 1f));
-                float dstream = Mathf.Abs(x - StreamCenterX(z));
-                if (dstream < 6f) c = water;
-                else if (dstream < 12f) c = c.Lerp(water, 0.4f);
-                cols[idx] = c;
+                cols[idx] = VertexColor(x, z, nrm, ri, rj);
             }
-        var idxs = new int[(n - 1) * (n - 1) * 6];
-        int k2 = 0;
-        for (int j = 0; j < n - 1; j++)
-            for (int i = 0; i < n - 1; i++)
+        var idxs = new int[(nx - 1) * (nz - 1) * 6];
+        int q = 0;
+        for (int b = 0; b < nz - 1; b++)
+            for (int a = 0; a < nx - 1; a++)
             {
-                int a = j * n + i, b = a + 1, c2 = a + n, d = c2 + 1;
-                idxs[k2++] = a; idxs[k2++] = b; idxs[k2++] = c2;
-                idxs[k2++] = b; idxs[k2++] = d; idxs[k2++] = c2;
+                int v0 = b * nx + a, v1 = v0 + 1, v2 = v0 + nx, v3 = v2 + 1;
+                idxs[q++] = v0; idxs[q++] = v1; idxs[q++] = v2;
+                idxs[q++] = v1; idxs[q++] = v3; idxs[q++] = v2;
             }
         var arr = new Godot.Collections.Array();
         arr.Resize((int)Mesh.ArrayType.Max);
@@ -216,8 +290,13 @@ public partial class Terrain : Node3D
         arr[(int)Mesh.ArrayType.Index] = idxs;
         var am = new ArrayMesh();
         am.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arr);
-        am.SurfaceSetMaterial(0, new StandardMaterial3D { VertexColorUseAsAlbedo = true, VertexColorIsSrgb = true, Roughness = 1f });
-        _mesh = new MeshInstance3D { Name = "TerrainMesh", Mesh = am, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
-        AddChild(_mesh);
+        am.SurfaceSetMaterial(0, _mat);
+        if (_chunkMi[key] != null) _chunkMi[key].Mesh = am;
+        else
+        {
+            _chunkMi[key] = new MeshInstance3D { Name = $"Chunk_{cr}_{cc}", Mesh = am, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+            _chunks.AddChild(_chunkMi[key]);
+        }
+        _chunkFine[key] = fine;
     }
 }
