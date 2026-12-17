@@ -1,0 +1,73 @@
+using System.Collections.Generic;
+using Godot;
+
+/// <summary>
+/// One light field gun and its crew. Fires shot-for-shot: every report and every shell burst is its own sound event,
+/// so each shell visibly ripples through the horde. Select several guns to fire them as a group.
+/// </summary>
+[Tool, GlobalClass]
+public partial class ArtilleryGun : Unit
+{
+    float _reload;
+    readonly List<(double t, Vector2 p)> _shells = new();
+    readonly List<int> _blast = new();
+    public int ShotsFired;
+
+    protected override Vector2[] BuildOffsets()
+    {
+        int n = SoldierCount;
+        var o = new Vector2[n];
+        for (int k = 0; k < n; k++)
+        {
+            float a = Mathf.Tau * k / n;
+            o[k] = new Vector2(Mathf.Cos(a) * 2.8f, Mathf.Sin(a) * 2.8f - 1f);
+        }
+        return o;
+    }
+
+    public override void OrderHold() { LeaveFire(); }
+    public override void OrderDigIn() { }                      // guns don't dig in (placeholder)
+    public override void OrderOccupy(Trench t) { }             // nor occupy trenches (placeholder)
+    void LeaveFire() { Order = OrderKind.Idle; }
+
+    protected override void BuildWeapon()
+    {
+        var mat = new StandardMaterial3D { AlbedoColor = new Color(0.20f, 0.22f, 0.20f) };
+        var carriage = new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(2.2f, 0.9f, 2.6f) }, Position = new Vector3(0, 0.6f, 0), MaterialOverride = mat };
+        var barrel = new MeshInstance3D { Mesh = new CylinderMesh { TopRadius = 0.11f, BottomRadius = 0.16f, Height = 3.4f, RadialSegments = 8 }, MaterialOverride = mat, RotationDegrees = new Vector3(-90, 0, 0), Position = new Vector3(0, 1.2f, -1.7f) };
+        WeaponRoot.AddChild(carriage); WeaponRoot.AddChild(barrel);
+    }
+
+    protected override void TickFire(float dt, double now, int alive)
+    {
+        var T = Terrain.Instance; var sound = Battle.I.Sound; var horde = Battle.I.Horde; var rng = Battle.I.Rng;
+        var s = Stats;
+        _reload -= dt;
+        if (Order == OrderKind.FireAt && alive > 0)
+        {
+            float dist = (OrderPos - Anchor).Length();
+            if (dist >= s.MinRangeM && dist <= s.MaxRangeM && _reload <= 0f)
+            {
+                _reload = s.ReloadS;
+                float a = rng.Randf() * Mathf.Tau, r = Mathf.Sqrt(rng.Randf()) * s.ScatterM * Mathf.Clamp(dist / s.MaxRangeM, 0.2f, 1f);
+                var impact = OrderPos + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * r;
+                var muzzle = new Vector3(Anchor.X, T.HeightAt(Anchor.X, Anchor.Y) + 1.5f, Anchor.Y);
+                if (s.FireSound != null) sound.Pulse(muzzle, s.FireSound);   // the report, shot for shot
+                _shells.Add((now + s.FlightTimeS, impact));
+                ShotsFired++;
+                var d = OrderPos - Anchor;
+                if (d.LengthSquared() > 1f) Heading = Mathf.Atan2(d.X, d.Y);
+            }
+        }
+        for (int i = _shells.Count - 1; i >= 0; i--)
+        {
+            if (_shells[i].t > now) continue;
+            var p = _shells[i].p; _shells.RemoveAt(i);
+            var pos = new Vector3(p.X, T.HeightAt(p.X, p.Y) + 0.5f, p.Y);
+            if (s.BurstSound != null) sound.Pulse(pos, s.BurstSound);
+            horde.InRadius(p, s.BlastRadiusM, _blast);
+            foreach (var z in _blast) if (rng.Randf() < s.BlastKillChance) horde.Damage(z, 9999f);
+            Battle.I.Flash(pos, s.BlastRadiusM);
+        }
+    }
+}

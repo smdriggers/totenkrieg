@@ -1,0 +1,9 @@
+[gd_resource type="Resource" script_class="SoundProfile" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/SoundProfile.cs" id="1_7odvo"]
+
+[resource]
+script = ExtResource("1_7odvo")
+SourceName = "MG08 firing"
+LevelDb = 158.0
+Note = "Modern MGs measure 153-160 dB at the gunner (M60 155, M249 159.5). Whole-activity source while firing."

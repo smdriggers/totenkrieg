@@ -1,0 +1,205 @@
+using System.Collections.Generic;
+using Godot;
+
+/// <summary>
+/// The undead. Flat arrays, one MultiMesh per level of detail. Zombies stand still until the combined sound field
+/// says something is audible at their cell, then shuffle (~3 mph) toward the loudest, closest source.
+/// </summary>
+public partial class Horde : Node3D
+{
+    [Export] public ZombieStats Stats { get; set; }
+    [Export] public int Capacity { get; set; } = 16000;
+    [Export] public float NearLodM { get; set; } = 220f;
+
+    public int Alive;
+    public int Moving, Fighting;
+    public int PendingRises => _rises.Count;
+
+    float[] X, Z, Hp, Atk, Jx, Jz, Spd;
+    byte[] Mode; // 0 dead, 1 idle, 2 moving, 3 attacking
+    int _high;
+    readonly Stack<int> _free = new();
+    readonly List<(double t, float x, float z)> _rises = new();
+    public RandomNumberGenerator Rng = new();
+
+    // zombie grid (for being shot at)
+    const float GC = 25f;
+    int _gn; float _half;
+    int[] _head, _next;
+
+    MmLayer _near, _far;
+    SoundSystem _sound;
+    SoldierPool _soldiers;
+    double _now;
+
+    public void Init(SoundSystem sound, SoldierPool soldiers, float mapSize)
+    {
+        Stats ??= new ZombieStats();
+        _sound = sound; _soldiers = soldiers;
+        X = new float[Capacity]; Z = new float[Capacity]; Hp = new float[Capacity]; Atk = new float[Capacity];
+        Jx = new float[Capacity]; Jz = new float[Capacity]; Spd = new float[Capacity]; Mode = new byte[Capacity];
+        _half = mapSize * 0.5f;
+        _gn = Mathf.CeilToInt(mapSize / GC);
+        _head = new int[_gn * _gn]; _next = new int[Capacity];
+        Rng.Seed = 12345;
+        var capsule = new CapsuleMesh { Radius = 0.3f, Height = 1.7f, RadialSegments = 6, Rings = 2 };
+        var box = new BoxMesh { Size = new Vector3(0.6f, 1.7f, 0.6f) };
+        _near = new MmLayer(this, "ZombiesNear", capsule, Capacity);
+        _far = new MmLayer(this, "ZombiesFar", box, Capacity);
+    }
+
+    public int Spawn(float x, float z)
+    {
+        int i;
+        if (_free.Count > 0) i = _free.Pop();
+        else
+        {
+            if (_high >= Capacity) return -1;
+            i = _high++;
+        }
+        X[i] = x; Z[i] = z; Hp[i] = Stats.HitPoints; Atk[i] = Rng.Randf() * Stats.AttackIntervalS; Mode[i] = 1;
+        float a = Rng.Randf() * Mathf.Tau, r = Mathf.Sqrt(Rng.Randf()) * Stats.TargetJitterM;
+        Jx[i] = Mathf.Cos(a) * r; Jz[i] = Mathf.Sin(a) * r;
+        Spd[i] = Stats.SpeedMps * (1f + Rng.RandfRange(-Stats.SpeedVariation, Stats.SpeedVariation));
+        Alive++;
+        return i;
+    }
+
+    public void SpawnDisc(Vector3 c, float radius, int count)
+    {
+        for (int k = 0; k < count; k++)
+        {
+            float a = Rng.Randf() * Mathf.Tau, r = Mathf.Sqrt(Rng.Randf()) * radius;
+            Spawn(c.X + Mathf.Cos(a) * r, c.Z + Mathf.Sin(a) * r);
+        }
+    }
+
+    public void QueueRise(float x, float z, float delay) => _rises.Add((_now + delay, x, z));
+
+    public bool IsAlive(int i) => i >= 0 && i < _high && Mode[i] != 0;
+    public Vector2 PosOf(int i) => new(X[i], Z[i]);
+
+    /// <summary>Apply damage; returns true if the zombie died.</summary>
+    public bool Damage(int i, float dmg)
+    {
+        if (Mode[i] == 0) return false;
+        Hp[i] -= dmg;
+        if (Hp[i] > 0f) return false;
+        Mode[i] = 0; Alive--; _free.Push(i);
+        return true;
+    }
+
+    // ------------------------------------------------------------------ simulation
+
+    public void Step(float dt, double now)
+    {
+        _now = now;
+        // rises
+        for (int k = _rises.Count - 1; k >= 0; k--)
+            if (_rises[k].t <= now) { Spawn(_rises[k].x, _rises[k].z); _rises.RemoveAt(k); }
+
+        // grid for being shot at
+        System.Array.Fill(_head, -1);
+        for (int i = 0; i < _high; i++)
+        {
+            if (Mode[i] == 0) continue;
+            int cx = (int)((X[i] + _half) / GC), cz = (int)((Z[i] + _half) / GC);
+            if (cx < 0 || cz < 0 || cx >= _gn || cz >= _gn) continue;
+            int c = cz * _gn + cx;
+            _next[i] = _head[c]; _head[c] = i;
+        }
+
+        float meleeR = Stats.MeleeRangeM, arrive2 = Stats.ArrivalRadiusM * Stats.ArrivalRadiusM;
+        int mv = 0, ft = 0;
+        for (int i = 0; i < _high; i++)
+        {
+            if (Mode[i] == 0) continue;
+            float x = X[i], z = Z[i];
+            // melee
+            int s = _soldiers.Nearest(x, z, meleeR);
+            if (s >= 0)
+            {
+                Mode[i] = 3; ft++;
+                Atk[i] -= dt;
+                if (Atk[i] <= 0f)
+                {
+                    Atk[i] = Stats.AttackIntervalS;
+                    if (Rng.Randf() < Stats.MeleeHitChance) _soldiers.Wound(s, Rng, this);
+                }
+                continue;
+            }
+            var src = _sound.BestAt(x, z, out _);
+            if (src == null) { Mode[i] = 1; continue; }
+            float tx = src.Pos.X + Jx[i], tz = src.Pos.Z + Jz[i];
+            float dx = tx - x, dz = tz - z;
+            float d2 = dx * dx + dz * dz;
+            if (d2 < arrive2) { Mode[i] = 1; continue; }
+            float inv = Spd[i] * dt / Mathf.Sqrt(d2);
+            if (inv > 1f) inv = 1f;
+            NavGrid.Move(ref x, ref z, dx * inv, dz * inv);
+            X[i] = x; Z[i] = z;
+            Mode[i] = 2; mv++;
+        }
+        Moving = mv; Fighting = ft;
+    }
+
+    /// <summary>Collect up to max zombie slots nearest to c within range (ring-by-ring over the grid).</summary>
+    public void GatherNear(Vector2 c, float range, int max, List<int> output)
+    {
+        output.Clear();
+        int cx = (int)((c.X + _half) / GC), cz = (int)((c.Y + _half) / GC);
+        int rc = Mathf.CeilToInt(range / GC);
+        float r2 = range * range;
+        for (int r = 0; r <= rc; r++)
+        {
+            for (int dz = -r; dz <= r; dz++)
+            {
+                bool edgeRow = (dz == -r || dz == r);
+                int step = edgeRow ? 1 : Mathf.Max(2 * r, 1);
+                for (int dx = -r; dx <= r; dx += step)
+                {
+                    int x = cx + dx, z = cz + dz;
+                    if (x < 0 || z < 0 || x >= _gn || z >= _gn) continue;
+                    for (int i = _head[z * _gn + x]; i >= 0; i = _next[i])
+                    {
+                        float ddx = X[i] - c.X, ddz = Z[i] - c.Y;
+                        if (ddx * ddx + ddz * ddz <= r2) output.Add(i);
+                    }
+                }
+            }
+            if (output.Count >= max) return;
+        }
+    }
+
+    /// <summary>All zombie slots within radius of a point (for blasts).</summary>
+    public void InRadius(Vector2 c, float radius, List<int> output) => GatherNear(c, radius, int.MaxValue, output);
+
+    // ------------------------------------------------------------------ rendering
+
+    static readonly Color Idle = new(0.42f, 0.50f, 0.38f), Moves = new(0.66f, 0.36f, 0.28f), Atks = new(0.85f, 0.12f, 0.10f);
+
+    public void Render(Vector3 cam)
+    {
+        if (_near == null) return;
+        var T = Terrain.Instance;
+        _near.Begin(); _far.Begin();
+        float n2 = NearLodM * NearLodM;
+        for (int i = 0; i < _high; i++)
+        {
+            byte m = Mode[i];
+            if (m == 0) continue;
+            float x = X[i], z = Z[i];
+            float y = T.HeightAt(x, z);
+            float dx = x - cam.X, dz = z - cam.Z, dy = y - cam.Y;
+            float d2 = dx * dx + dy * dy + dz * dz;
+            var c = m == 1 ? Idle : (m == 2 ? Moves : Atks);
+            if (d2 < n2) _near.Add(x, y + 0.85f, z, 1f, 1f, 1f, 0f, c);
+            else
+            {
+                float s = Mathf.Max(1f, Mathf.Sqrt(d2) / 260f);
+                _far.Add(x, y + 0.85f * s, z, s, s, s, 0f, c);
+            }
+        }
+        _near.Commit(); _far.Commit();
+    }
+}

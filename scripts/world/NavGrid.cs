@@ -1,0 +1,51 @@
+using Godot;
+
+/// <summary>Static 5 m obstacle grid (doc: 5 m cells -> 2000x2000 for a 10 km section). Buildings block movement.</summary>
+public static class NavGrid
+{
+    public const float Cell = 5f;
+    static int _n;
+    static float _half;
+    static byte[] _b;
+
+    public static void Reset(float mapSize = 10000f)
+    {
+        _n = Mathf.CeilToInt(mapSize / Cell);
+        _half = mapSize * 0.5f;
+        _b = new byte[_n * _n];
+    }
+
+    static void Ensure() { if (_b == null) Reset(); }
+
+    public static void AddBox(Vector3 center, Vector2 halfExt, float yaw)
+    {
+        Ensure();
+        float c = Mathf.Cos(yaw), s = Mathf.Sin(yaw);
+        float r = Mathf.Sqrt(halfExt.X * halfExt.X + halfExt.Y * halfExt.Y);
+        int i0 = Mathf.Max(0, Mathf.FloorToInt((center.X - r + _half) / Cell)), i1 = Mathf.Min(_n - 1, Mathf.FloorToInt((center.X + r + _half) / Cell));
+        int j0 = Mathf.Max(0, Mathf.FloorToInt((center.Z - r + _half) / Cell)), j1 = Mathf.Min(_n - 1, Mathf.FloorToInt((center.Z + r + _half) / Cell));
+        for (int j = j0; j <= j1; j++)
+            for (int i = i0; i <= i1; i++)
+            {
+                float wx = -_half + (i + 0.5f) * Cell - center.X, wz = -_half + (j + 0.5f) * Cell - center.Z;
+                float lx = c * wx - s * wz, lz = s * wx + c * wz;
+                if (Mathf.Abs(lx) <= halfExt.X + Cell * 0.4f && Mathf.Abs(lz) <= halfExt.Y + Cell * 0.4f) _b[j * _n + i] = 1;
+            }
+    }
+
+    public static bool Blocked(float x, float z)
+    {
+        if (_b == null) return false;
+        int i = (int)((x + _half) / Cell), j = (int)((z + _half) / Cell);
+        if (i < 0 || j < 0 || i >= _n || j >= _n) return true;
+        return _b[j * _n + i] != 0;
+    }
+
+    /// <summary>Move with simple wall sliding.</summary>
+    public static void Move(ref float x, ref float z, float dx, float dz)
+    {
+        if (!Blocked(x + dx, z + dz)) { x += dx; z += dz; return; }
+        if (!Blocked(x + dx, z)) { x += dx; return; }
+        if (!Blocked(x, z + dz)) { z += dz; return; }
+    }
+}

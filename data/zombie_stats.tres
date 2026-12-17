@@ -1,0 +1,6 @@
+[gd_resource type="Resource" script_class="ZombieStats" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/ZombieStats.cs" id="1_fktoq"]
+
+[resource]
+script = ExtResource("1_fktoq")

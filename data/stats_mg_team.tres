@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="UnitStats" format=3]
+
+[ext_resource type="Resource" path="res://data/sound_mg08_firing.tres" id="1_f1xj6"]
+[ext_resource type="Script" path="res://scripts/data/UnitStats.cs" id="2_hvxqo"]
+
+[resource]
+script = ExtResource("2_hvxqo")
+DisplayName = "MG08 team"
+Tint = Color(0.3, 0.33, 0.3, 1)
+RangeM = 1200.0
+ShotsPerMinute = 500.0
+RatePerSoldier = false
+HitChanceNear = 0.28
+HitChanceFar = 0.05
+FireSound = ExtResource("1_f1xj6")
+FireAreaRadiusM = 60.0

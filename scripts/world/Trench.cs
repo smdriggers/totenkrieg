@@ -1,0 +1,60 @@
+using Godot;
+
+/// <summary>
+/// A trench line. Infantry that occupy it (move order onto a trench) take its protection against melee hits.
+/// Depth runs 0..1; digging in raises it over time ("the more time they have, the further they dig in").
+/// </summary>
+[Tool, GlobalClass]
+public partial class Trench : DrapedPath
+{
+    float _depth = 1f, _w = 2.4f, _maxProt = 0.6f;
+    [Export(PropertyHint.Range, "0,1,0.01")] public float Depth { get => _depth; set { _depth = value; QueueBuild(); } }
+    [Export] public float WidthM { get => _w; set { _w = value; QueueBuild(); } }
+    /// <summary>PLACEHOLDER: chance a zombie hit is negated at Depth 1.</summary>
+    [Export] public float MaxProtection { get => _maxProt; set { _maxProt = value; } }
+    /// <summary>PLACEHOLDER: soldiers per metre of trench.</summary>
+    [Export] public float SoldiersPerMetre { get; set; } = 1.2f;
+
+    public float Protection => _depth * _maxProt;
+    public float LengthM => Curve != null ? Curve.GetBakedLength() : 0f;
+
+    /// <summary>World position at distance d along the trench.</summary>
+    public Vector3 PointAt(float d)
+    {
+        var l = Curve.SampleBaked(Mathf.Clamp(d, 0f, LengthM));
+        var w = GlobalTransform * l;
+        return new Vector3(w.X, Drape.Ground(w.X, w.Z), w.Z);
+    }
+
+    public Vector2 NearestPointXZ(Vector2 p, out float dist)
+    {
+        float best = float.MaxValue; Vector2 bp = p; float len = LengthM;
+        for (float d = 0; d <= len; d += 4f)
+        {
+            var q = PointAt(d);
+            float dd = (new Vector2(q.X, q.Z) - p).LengthSquared();
+            if (dd < best) { best = dd; bp = new Vector2(q.X, q.Z); }
+        }
+        dist = Mathf.Sqrt(best);
+        return bp;
+    }
+
+    protected override ArrayMesh BuildMesh()
+    {
+        float h = 0.45f * _depth;
+        var mound = Drape.Wall(this, _w + 1.6f, h, 0f, new Color(0.33f, 0.25f, 0.16f));
+        var slot = Drape.Ribbon(this, _w * 0.55f, h + 0.03f, new Color(0.10f, 0.08f, 0.06f));
+        if (mound == null || slot == null) return slot ?? mound;
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+        st.AppendFrom(mound, 0, Transform3D.Identity);
+        st.AppendFrom(slot, 0, Transform3D.Identity);
+        return st.Commit();
+    }
+
+    public override void _EnterTree()
+    {
+        base._EnterTree();
+        AddToGroup("trenches");
+    }
+}

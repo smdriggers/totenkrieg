@@ -1,0 +1,200 @@
+using System.Collections.Generic;
+using System.Diagnostics;
+using Godot;
+
+public enum Outcome { Running, Won, Lost }
+
+/// <summary>Root of a battle scene. Owns time, the soldier pool, win/loss, tracers and the main sim step.</summary>
+public partial class Battle : Node3D
+{
+    public static Battle I;
+
+    [Export] public int SoldierCapacity { get; set; } = 4000;
+    [Export] public float TimeScale { get; set; } = 1f;
+    [Export] public bool Paused { get; set; }
+    [Export] public SoundSettings SoundSettingsRes { get; set; }
+
+    public Terrain Terrain;
+    public SoundSystem Sound;
+    public Horde Horde;
+    public Node3D TrenchRoot;
+    public SoldierPool Soldiers;
+    public RandomNumberGenerator Rng = new();
+    public double SimTime;
+    public Outcome Result = Outcome.Running;
+    public List<Unit> Units = new();
+    public double LastStepMs, LastRenderMs;
+    public int TotalZombiesStart;
+
+    // tracers / blast flashes (visual only)
+    ImmediateMesh _fx;
+    MeshInstance3D _fxMi;
+    readonly List<(Vector3 a, Vector3 b, float ttl)> _tracers = new();
+    readonly List<(Vector3 p, float r, float ttl)> _flashes = new();
+
+    // autotest
+    bool _auto; double _autoLimit = 240; double _autoNextLog; int _autoPhase; float _autoRealT;
+
+    public override void _EnterTree()
+    {
+        I = this;
+        NavGrid.Reset(10000f);
+    }
+
+    public override void _Ready()
+    {
+        Rng.Seed = 4242;
+        Terrain = GetNode<Terrain>("Terrain");
+        Sound = GetNode<SoundSystem>("SoundSystem");
+        Horde = GetNode<Horde>("Horde");
+        TrenchRoot = GetNode<Node3D>("Trenches");
+        float size = Terrain.Size;
+        Soldiers = new SoldierPool(SoldierCapacity, size);
+        Horde.Init(Sound, Soldiers, size);
+
+        foreach (var n in GetTree().GetNodesInGroup("zombie_spawners"))
+        {
+            var sp = (ZombieSpawner)n;
+            Horde.Rng.Seed = (ulong)sp.Seed;
+            Horde.SpawnDisc(sp.GlobalPosition, sp.RadiusM, sp.Count);
+        }
+        Horde.Rng.Seed = 777;
+        TotalZombiesStart = Horde.Alive;
+
+        foreach (var n in GetTree().GetNodesInGroup("units"))
+        {
+            var u = (Unit)n;
+            Units.Add(u);
+            u.Activate();
+        }
+
+        _fx = new ImmediateMesh();
+        _fxMi = new MeshInstance3D
+        {
+            Mesh = _fx, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            CustomAabb = new Aabb(new Vector3(-6000, -200, -6000), new Vector3(12000, 3000, 12000)),
+            MaterialOverride = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, VertexColorUseAsAlbedo = true }
+        };
+        AddChild(_fxMi);
+
+        foreach (var a in OS.GetCmdlineUserArgs())
+        {
+            if (a == "--autotest") _auto = true;
+            if (a.StartsWith("--scale=")) TimeScale = float.Parse(a.Substring(8));
+            if (a.StartsWith("--limit=")) _autoLimit = double.Parse(a.Substring(8));
+        }
+        GD.Print($"[Battle] ready: {Horde.Alive} zombies, {Soldiers.AliveCount} soldiers, {Units.Count} units, field cell {Sound.Settings?.FieldCellM}");
+    }
+
+    public void AddTracer(Vector3 a, Vector3 b) { if (_tracers.Count < 120) _tracers.Add((a, b, 0.12f)); }
+    public void Flash(Vector3 p, float r) { _flashes.Add((p, r, 0.6f)); }
+
+    void Step(float dt)
+    {
+        SimTime += dt;
+        Sound.Tick(SimTime);
+        Horde.Step(dt, SimTime);
+        Soldiers.Step(dt, Horde);
+        foreach (var u in Units) u.Step(dt, SimTime);
+    }
+
+    public override void _Process(double delta)
+    {
+        float real = (float)Mathf.Min(delta, 0.1);
+        var sw = Stopwatch.StartNew();
+        if (!Paused && Result == Outcome.Running)
+        {
+            float rem = real * TimeScale;
+            int steps = 0;
+            while (rem > 1e-5f && steps < 40)
+            {
+                float dt = Mathf.Min(rem, 0.1f);
+                Step(dt);
+                rem -= dt; steps++;
+            }
+            if (steps > 0) LastStepMs = sw.Elapsed.TotalMilliseconds / steps;
+            CheckOutcome();
+        }
+        var rs = Stopwatch.StartNew();
+        var cam = GetViewport().GetCamera3D();
+        Vector3 cp = cam != null ? cam.GlobalPosition : Vector3.Zero;
+        Horde.Render(cp);
+        foreach (var u in Units) u.Render(cp);
+        DrawFx(real);
+        LastRenderMs = rs.Elapsed.TotalMilliseconds;
+        if (_auto) AutoTest(real);
+    }
+
+    void CheckOutcome()
+    {
+        if (Soldiers.AliveCount == 0) Result = Outcome.Lost;
+        else if (Horde.Alive == 0 && Horde.PendingRises == 0 && Soldiers.InfectedAlive == 0) Result = Outcome.Won;
+    }
+
+    void DrawFx(float real)
+    {
+        _fx.ClearSurfaces();
+        if (_tracers.Count == 0 && _flashes.Count == 0) return;
+        _fx.SurfaceBegin(Mesh.PrimitiveType.Lines);
+        for (int i = _tracers.Count - 1; i >= 0; i--)
+        {
+            var t = _tracers[i];
+            _fx.SurfaceSetColor(new Color(1f, 0.9f, 0.4f, 1f)); _fx.SurfaceAddVertex(t.a);
+            _fx.SurfaceSetColor(new Color(1f, 0.6f, 0.2f, 1f)); _fx.SurfaceAddVertex(t.b);
+            float ttl = t.ttl - real;
+            if (ttl <= 0f) _tracers.RemoveAt(i); else _tracers[i] = (t.a, t.b, ttl);
+        }
+        for (int i = _flashes.Count - 1; i >= 0; i--)
+        {
+            var f = _flashes[i];
+            float k = 1f - f.ttl / 0.6f;
+            float r = f.r * (0.4f + 0.6f * k);
+            var col = new Color(1f, 0.55f, 0.15f, 1f);
+            Vector3 prev = default;
+            for (int s = 0; s <= 24; s++)
+            {
+                float a = s * Mathf.Tau / 24f;
+                var p = new Vector3(f.p.X + Mathf.Cos(a) * r, Terrain.HeightAt(f.p.X + Mathf.Cos(a) * r, f.p.Z + Mathf.Sin(a) * r) + 1f, f.p.Z + Mathf.Sin(a) * r);
+                if (s > 0) { _fx.SurfaceSetColor(col); _fx.SurfaceAddVertex(prev); _fx.SurfaceSetColor(col); _fx.SurfaceAddVertex(p); }
+                prev = p;
+            }
+            _fx.SurfaceSetColor(col); _fx.SurfaceAddVertex(f.p);
+            _fx.SurfaceSetColor(col); _fx.SurfaceAddVertex(f.p + new Vector3(0, 25f * (1f - k), 0));
+            float ttl = f.ttl - real;
+            if (ttl <= 0f) _flashes.RemoveAt(i); else _flashes[i] = (f.p, f.r, ttl);
+        }
+        _fx.SurfaceEnd();
+    }
+
+    // -------------------------------------------------------------- headless/windowed smoke test: --autotest
+    void AutoTest(float real)
+    {
+        _autoRealT += real;
+        if (_autoPhase == 0 && _autoRealT > 1f)
+        {
+            _autoPhase = 1;
+            // aim the guns and an MG at the middle of the zombie mass, a few km away
+            var c = Vector2.Zero; int n = 0;
+            foreach (var sp in GetTree().GetNodesInGroup("zombie_spawners")) { var s = (ZombieSpawner)sp; c += new Vector2(s.GlobalPosition.X, s.GlobalPosition.Z); n++; }
+            c /= Mathf.Max(n, 1);
+            GD.Print($"[Auto] zombie centroid {c}");
+            foreach (var u in Units)
+            {
+                if (u is ArtilleryGun) u.OrderFireAt(c);
+            }
+            // one MG fires toward the village edge to the north to draw them in
+            foreach (var u in Units) if (u is MgTeam) { u.OrderFireAt(u.Anchor + (c - u.Anchor).Normalized() * 200f); break; }
+            foreach (var u in Units) if (u is RifleSquad) u.OrderHold();
+        }
+        if (SimTime >= _autoNextLog)
+        {
+            _autoNextLog += 20;
+            GD.Print($"[Auto] t={SimTime:F0}s zombies={Horde.Alive} moving={Horde.Moving} fighting={Horde.Fighting} soldiers={Soldiers.AliveCount} infected={Soldiers.InfectedAlive} rises={Horde.PendingRises} sources={Sound.ActiveCount} audibleCells={Sound.AudibleCells} stepMs={LastStepMs:F2} renderMs={LastRenderMs:F2} fps={Engine.GetFramesPerSecond():F0} result={Result}");
+        }
+        if (SimTime >= _autoLimit || Result != Outcome.Running)
+        {
+            GD.Print($"[Auto] done. result={Result} t={SimTime:F0}");
+            GetTree().Quit();
+        }
+    }
+}

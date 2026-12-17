@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="SoundProfile" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/SoundProfile.cs" id="1_ujmoo"]
+
+[resource]
+script = ExtResource("1_ujmoo")
+SourceName = "7.7 cm field gun report"
+LevelDb = 175.0
+DurationS = 2.0
+Note = "PLACEHOLDER. 105 mm howitzer measures ~183 dB at crew position, 155 mm ~178; a light 77 mm gun set a little lower. Shot-for-shot event."

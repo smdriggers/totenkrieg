@@ -1,0 +1,20 @@
+using Godot;
+
+[GlobalClass]
+public partial class ZombieStats : Resource
+{
+    /// <summary>Doc: ~3 mph = ~1.34 m/s.</summary>
+    [Export] public float SpeedMps { get; set; } = 1.34f;
+    /// <summary>PLACEHOLDER: per-zombie speed spread (+/- fraction) so the horde isn't a rigid block.</summary>
+    [Export] public float SpeedVariation { get; set; } = 0.12f;
+    /// <summary>PLACEHOLDER</summary>
+    [Export] public float HitPoints { get; set; } = 1f;
+    [Export] public float MeleeRangeM { get; set; } = 1.1f;
+    [Export] public float AttackIntervalS { get; set; } = 1.5f;
+    /// <summary>PLACEHOLDER: chance an attack wounds (before trench protection).</summary>
+    [Export] public float MeleeHitChance { get; set; } = 0.6f;
+    /// <summary>PLACEHOLDER: zombies aim at the sound source +/- this much so they don't all stack on one point.</summary>
+    [Export] public float TargetJitterM { get; set; } = 12f;
+    /// <summary>Zombie stops when this close to the sound source point.</summary>
+    [Export] public float ArrivalRadiusM { get; set; } = 2f;
+}

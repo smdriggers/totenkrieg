@@ -1,0 +1,9 @@
+[gd_resource type="Resource" script_class="SoundProfile" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/SoundProfile.cs" id="1_rmv5i"]
+
+[resource]
+script = ExtResource("1_rmv5i")
+SourceName = "Squad firing (Gewehr 98)"
+AddCountDb = true
+Note = "Per-rifle peak ~160 dB at 1 m (firearms span 150-165 dB at the shooter). A squad adds 10*log10(N shooters) as a whole activity."

@@ -1,0 +1,57 @@
+using Godot;
+
+/// <summary>A small forest: scatter of tree blobs (MultiMesh) over a rectangle, also a sound occlusion area.</summary>
+[Tool, GlobalClass]
+public partial class Forest : OcclusionArea
+{
+    float _density = 1.4f;
+    int _seed = 1;
+    [Export] public float TreesPer100m2 { get => _density; set { _density = value; OnChanged(); } }
+    [Export] public int Seed { get => _seed; set { _seed = value; OnChanged(); } }
+
+    MultiMeshInstance3D _trunks, _crowns;
+
+    public override void _EnterTree()
+    {
+        base._EnterTree();
+        Terrain.Rebuilt += OnTerrain;
+    }
+
+    public override void _ExitTree()
+    {
+        Terrain.Rebuilt -= OnTerrain;
+        base._ExitTree();
+    }
+
+    void OnTerrain() => OnChanged();
+
+    protected override void RebuildContent()
+    {
+        _trunks?.QueueFree();
+        _crowns?.QueueFree();
+        int count = Mathf.Max(1, Mathf.RoundToInt(Size.X * Size.Y / 100f * _density));
+        var rng = new RandomNumberGenerator { Seed = (ulong)_seed };
+        var inv = GlobalTransform.AffineInverse();
+        var gt = GlobalTransform;
+        var trunkMesh = new CylinderMesh { TopRadius = 0.18f, BottomRadius = 0.28f, Height = 4f, RadialSegments = 5, Rings = 1 };
+        var crownMesh = new CylinderMesh { TopRadius = 0f, BottomRadius = 2.6f, Height = 8f, RadialSegments = 6, Rings = 1 };
+        var trunks = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = trunkMesh, InstanceCount = count };
+        var crowns = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = crownMesh, InstanceCount = count };
+        for (int i = 0; i < count; i++)
+        {
+            float lx = rng.RandfRange(-Size.X * 0.5f, Size.X * 0.5f), lz = rng.RandfRange(-Size.Y * 0.5f, Size.Y * 0.5f);
+            var w = gt * new Vector3(lx, 0, lz);
+            float gy = Drape.Ground(w.X, w.Z);
+            var local = inv * new Vector3(w.X, gy, w.Z);
+            float s = rng.RandfRange(0.75f, 1.4f);
+            var b = Basis.FromScale(new Vector3(s, s, s)).Rotated(Vector3.Up, rng.Randf() * Mathf.Tau);
+            trunks.SetInstanceTransform(i, new Transform3D(b, local + new Vector3(0, 2f * s, 0)));
+            crowns.SetInstanceTransform(i, new Transform3D(b, local + new Vector3(0, (4f + 4f) * s - 0.5f * s, 0)));
+        }
+        var tm = new MultiMeshInstance3D { Name = "Trunks", Multimesh = trunks, MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.32f, 0.22f, 0.14f) }, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+        var cm = new MultiMeshInstance3D { Name = "Crowns", Multimesh = crowns, MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.12f, 0.30f, 0.14f) }, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+        _trunks = tm; _crowns = cm;
+        AddChild(tm);
+        AddChild(cm);
+    }
+}

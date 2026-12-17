@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="SoundProfile" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/SoundProfile.cs" id="1_7wkfv"]
+
+[resource]
+script = ExtResource("1_7wkfv")
+SourceName = "HE shell burst"
+LevelDb = 165.0
+DurationS = 2.5
+Note = "PLACEHOLDER level for a light HE shell detonating, 1 m reference. Shot-for-shot event at the impact point."

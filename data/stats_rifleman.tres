@@ -1,0 +1,11 @@
+[gd_resource type="Resource" script_class="UnitStats" format=3]
+
+[ext_resource type="Resource" path="res://data/sound_squad_firing.tres" id="1_yh13h"]
+[ext_resource type="Script" path="res://scripts/data/UnitStats.cs" id="2_cmebj"]
+
+[resource]
+script = ExtResource("2_cmebj")
+DisplayName = "Rifleman (Gewehr 98)"
+Tint = Color(0.42, 0.45, 0.36, 1)
+ShotsPerMinute = 12.0
+FireSound = ExtResource("1_yh13h")

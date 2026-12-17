@@ -1,0 +1,54 @@
+using Godot;
+
+/// <summary>
+/// Editable stats for a kind of unit. Values marked PLACEHOLDER are not in the design doc.
+/// </summary>
+[GlobalClass]
+public partial class UnitStats : Resource
+{
+    [ExportGroup("General")]
+    [Export] public string DisplayName { get; set; } = "Unit";
+    [Export] public Color Tint { get; set; } = new Color(0.35f, 0.42f, 0.30f);
+    /// <summary>PLACEHOLDER: walking speed.</summary>
+    [Export] public float MoveSpeedMps { get; set; } = 1.8f;
+
+    [ExportGroup("Direct fire (rifles, MGs)")]
+    /// <summary>PLACEHOLDER</summary>
+    [Export] public float RangeM { get; set; } = 450f;
+    /// <summary>PLACEHOLDER. Per soldier if RatePerSoldier, otherwise per unit (an MG team).</summary>
+    [Export] public float ShotsPerMinute { get; set; } = 15f;
+    [Export] public bool RatePerSoldier { get; set; } = true;
+    /// <summary>PLACEHOLDER hit chance at point blank and at max range.</summary>
+    [Export] public float HitChanceNear { get; set; } = 0.30f;
+    [Export] public float HitChanceFar { get; set; } = 0.03f;
+    [Export] public float Damage { get; set; } = 1f;
+    [Export] public SoundProfile FireSound { get; set; }
+    /// <summary>Radius around a Fire-at point that a unit will shoot zombies in.</summary>
+    [Export] public float FireAreaRadiusM { get; set; } = 40f;
+
+    [ExportGroup("Indirect fire (artillery)")]
+    /// <summary>PLACEHOLDER</summary>
+    [Export] public float MinRangeM { get; set; } = 300f;
+    [Export] public float MaxRangeM { get; set; } = 5500f;
+    [Export] public float ReloadS { get; set; } = 6f;
+    [Export] public float FlightTimeS { get; set; } = 8f;
+    [Export] public float ScatterM { get; set; } = 25f;
+    [Export] public float BlastRadiusM { get; set; } = 12f;
+    /// <summary>Chance each zombie inside the blast radius is killed.</summary>
+    [Export] public float BlastKillChance { get; set; } = 0.85f;
+    [Export] public SoundProfile BurstSound { get; set; }
+
+    [ExportGroup("Survivability (melee wounds)")]
+    /// <summary>PLACEHOLDER: zombie hits needed to put a soldier down.</summary>
+    [Export] public int WoundsToDown { get; set; } = 3;
+    /// <summary>PLACEHOLDER: chance the first wound infects the soldier (doc: "may turn into a zombie").</summary>
+    [Export] public float TurnChanceOnWound { get; set; } = 0.35f;
+    /// <summary>PLACEHOLDER: seconds from infection until the soldier rises as a zombie.</summary>
+    [Export] public float TurnDelayS { get; set; } = 12f;
+
+    [ExportGroup("Digging in")]
+    /// <summary>PLACEHOLDER: seconds to fully dig in.</summary>
+    [Export] public float DigTimeS { get; set; } = 300f;
+    /// <summary>PLACEHOLDER: chance a zombie hit is negated at full dig-in depth.</summary>
+    [Export] public float MaxDigProtection { get; set; } = 0.6f;
+}
