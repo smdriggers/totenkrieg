@@ -1,4 +1,4 @@
-﻿extends SceneTree
+extends SceneTree
 # One-off generator for scenes/levels/level_01.tscn and data/*.tres.
 # Run (after `dotnet build`):
 #   Godot_..._mono_win64_console.exe --headless --path . --script res://tools/build_level.gd
@@ -219,7 +219,7 @@ func _make_level(res: Dictionary) -> void:
 	var sp_i := 0
 	for s in [[Vector3(2300, 0, -1600), 2000], [Vector3(2400, 0, -800), 2000], [Vector3(2500, 0, 0), 2000], [Vector3(2400, 0, 800), 2000], [Vector3(2300, 0, 1600), 2000]]:
 		var zs: Node = _cs("world/ZombieSpawner.cs")
-		zs.set("Count", 4000); zs.set("RadiusM", 160.0); zs.set("Seed", 100 + sp_i)
+		zs.set("Count", 10000); zs.set("RadiusM", 300.0); zs.set("Seed", 100 + sp_i)
 		_add(spawners, zs, "Spawner_%d" % sp_i, s[0]); sp_i += 1
 
 	# player units. Facing east: yaw -90 degrees.

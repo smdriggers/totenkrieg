@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using System.Diagnostics;
 using Godot;
 
@@ -9,7 +9,7 @@ public partial class Battle : Node3D
 {
     public static Battle I;
 
-    [Export] public int SoldierCapacity { get; set; } = 4000;
+    [Export] public int SoldierCapacity { get; set; } = 8000;
     [Export] public float TimeScale { get; set; } = 1f;
     [Export] public bool Paused { get; set; }
     [Export] public SoundSettings SoundSettingsRes { get; set; }
@@ -92,6 +92,7 @@ public partial class Battle : Node3D
             if (a.StartsWith("--shot=")) _shotPath = a.Substring(7);
             if (a.StartsWith("--shotframe=")) _shotFrame = int.Parse(a.Substring(12));
             if (a == "--shotquit") _shotQuit = true;
+            if (a == "--nofog") Vision.SetEnabled(false);
         }
         GD.Print($"[Battle] ready: {Horde.Alive} zombies, {Soldiers.AliveCount} soldiers, {Units.Count} units, field cell {Sound.Settings?.FieldCellM}");
     }
@@ -223,6 +224,7 @@ public partial class Battle : Node3D
         if (SimTime >= _autoNextLog)
         {
             _autoNextLog += 20;
+            GD.Print("[Auto] sample:" + Horde.DebugSample());
             GD.Print($"[Auto] meanX={Horde.MeanX():F0} visible={Horde.VisibleCount}");
             GD.Print($"[Auto] t={SimTime:F0}s zombies={Horde.Alive} moving={Horde.Moving} fighting={Horde.Fighting} soldiers={Soldiers.AliveCount} infected={Soldiers.InfectedAlive} rises={Horde.PendingRises} sources={Sound.ActiveCount} audibleCells={Sound.AudibleCells} visionMs={LastVisionMs:F1} stepMs={LastStepMs:F2} renderMs={LastRenderMs:F2} fps={Engine.GetFramesPerSecond():F0} result={Result}");
         }

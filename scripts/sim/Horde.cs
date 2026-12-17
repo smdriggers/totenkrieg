@@ -8,7 +8,7 @@ using Godot;
 public partial class Horde : Node3D
 {
     [Export] public ZombieStats Stats { get; set; }
-    [Export] public int Capacity { get; set; } = 30000;
+    [Export] public int Capacity { get; set; } = 80000;
     [Export] public float NearLodM { get; set; } = 220f;
 
     public int Alive;
@@ -17,6 +17,8 @@ public partial class Horde : Node3D
 
     float[] X, Z, Hp, Atk, Jx, Jz, Spd, Lx, Lz;   // Lx,Lz: last sound heard (the spot to keep shambling to)
     bool[] HasLast;
+    float[] StuckT, DetourT, DetX, DetZ, Gx, Gz, FieldT;
+    readonly Dictionary<long, NavField> _fields = new();   // wall-pocket escape: sidestep along the wall when blocked
     int[] Tgt;          // soldier this zombie is pursuing by sight (-1 = none)
     float[] SeekT;      // time until it next looks for a soldier to chase
     byte[] Mode; // 0 dead, 1 idle, 2 moving, 3 attacking
@@ -43,6 +45,8 @@ public partial class Horde : Node3D
         Jx = new float[Capacity]; Jz = new float[Capacity]; Spd = new float[Capacity]; Mode = new byte[Capacity];
         Lx = new float[Capacity]; Lz = new float[Capacity]; HasLast = new bool[Capacity];
         Tgt = new int[Capacity]; SeekT = new float[Capacity];
+        Gx = new float[Capacity]; Gz = new float[Capacity]; FieldT = new float[Capacity];
+        StuckT = new float[Capacity]; DetourT = new float[Capacity]; DetX = new float[Capacity]; DetZ = new float[Capacity];
         _half = mapSize * 0.5f;
         _gn = Mathf.CeilToInt(mapSize / GC);
         _head = new int[_gn * _gn]; _next = new int[Capacity];
@@ -62,7 +66,7 @@ public partial class Horde : Node3D
             if (_high >= Capacity) return -1;
             i = _high++;
         }
-        HasLast[i] = false; Tgt[i] = -1; SeekT[i] = Rng.Randf() * 0.5f;
+        HasLast[i] = false; Tgt[i] = -1; SeekT[i] = Rng.Randf() * 0.5f; StuckT[i] = 0f; DetourT[i] = 0f; FieldT[i] = 0f;
         X[i] = x; Z[i] = z; Hp[i] = Stats.HitPoints; Atk[i] = Rng.Randf() * Stats.AttackIntervalS; Mode[i] = 1;
         float a = Rng.Randf() * Mathf.Tau, r = Mathf.Sqrt(Rng.Randf()) * Stats.TargetJitterM;
         Jx[i] = Mathf.Cos(a) * r; Jz[i] = Mathf.Sin(a) * r;
@@ -153,9 +157,7 @@ public partial class Horde : Node3D
                     float pd = Mathf.Sqrt(px * px + pz * pz);
                     if (pd > 0.05f)
                     {
-                        float m = Mathf.Min(Spd[i] * dt, pd) / pd;
-                        NavGrid.Move(ref x, ref z, px * m, pz * m);
-                        X[i] = x; Z[i] = z;
+                        Advance(i, px / pd, pz / pd, Mathf.Min(Spd[i] * dt, pd), dt);
                     }
                     Mode[i] = 2; mv++;
                     continue;
@@ -166,17 +168,15 @@ public partial class Horde : Node3D
             if (src != null)
             {
                 tx = src.Pos.X + Jx[i]; tz = src.Pos.Z + Jz[i];
-                Lx[i] = tx; Lz[i] = tz; HasLast[i] = true;          // remember where the last sound was
+                Lx[i] = tx; Lz[i] = tz; HasLast[i] = true; Gx[i] = src.Pos.X; Gz[i] = src.Pos.Z;          // remember where the last sound was
             }
             else if (HasLast[i]) { tx = Lx[i]; tz = Lz[i]; }      // nothing audible now: keep shambling to the last sound
             else { Mode[i] = 1; continue; }
             float dx = tx - x, dz = tz - z;
             float d2 = dx * dx + dz * dz;
             if (d2 < arrive2) { Mode[i] = 1; if (src == null) HasLast[i] = false; continue; }
-            float inv = Spd[i] * dt / Mathf.Sqrt(d2);
-            if (inv > 1f) inv = 1f;
-            NavGrid.Move(ref x, ref z, dx * inv, dz * inv);
-            X[i] = x; Z[i] = z;
+            float dd = Mathf.Sqrt(d2);
+            Advance(i, dx / dd, dz / dd, Mathf.Min(Spd[i] * dt, dd), dt, true);
             Mode[i] = 2; mv++;
         }
         Moving = mv; Fighting = ft;
@@ -217,7 +217,89 @@ public partial class Horde : Node3D
 
     static readonly Color Idle = new(0.42f, 0.50f, 0.38f), Moves = new(0.66f, 0.36f, 0.28f), Atks = new(0.85f, 0.12f, 0.10f);
 
+    /// <summary>Walk toward a goal with wall sliding. If blocked, sidestep along the wall for a while (random side) to get out of pockets between buildings.</summary>
+    void Advance(int i, float dirx, float dirz, float stepLen, float dt, bool useField = false)
+    {
+        float x = X[i], z = Z[i], ox = x, oz = z;
+        // stuck behind a building: follow the obstacle-aware flow field toward the goal for a while
+        if (useField && FieldT[i] > 0f)
+        {
+            FieldT[i] -= dt;
+            var nf = FieldFor(Gx[i], Gz[i]);
+            if (nf != null && nf.TryStep(x, z, out float fx, out float fz))
+            {
+                float ddx = fx - x, ddz = fz - z, dl = Mathf.Sqrt(ddx * ddx + ddz * ddz);
+                if (dl > 0.01f) NavGrid.Move(ref x, ref z, ddx / dl * stepLen, ddz / dl * stepLen);
+                X[i] = x; Z[i] = z;
+                return;
+            }
+            FieldT[i] = 0f;
+        }
+        if (DetourT[i] > 0f)
+        {
+            DetourT[i] -= dt;
+            NavGrid.Move(ref x, ref z, DetX[i] * stepLen, DetZ[i] * stepLen);
+            if ((x - ox) * (x - ox) + (z - oz) * (z - oz) < 0.04f * stepLen * stepLen) { DetX[i] = -DetX[i]; DetZ[i] = -DetZ[i]; }
+            X[i] = x; Z[i] = z;
+            return;
+        }
+        NavGrid.Move(ref x, ref z, dirx * stepLen, dirz * stepLen);
+        float moved2 = (x - ox) * (x - ox) + (z - oz) * (z - oz);
+        if (moved2 < 0.06f * stepLen * stepLen)
+        {
+            StuckT[i] += dt;
+            if (StuckT[i] > 0.3f && useField && FieldFor(Gx[i], Gz[i]) is NavField sf && sf.TryStep(ox, oz, out _, out _))
+            {
+                StuckT[i] = 0f; FieldT[i] = 14f;
+            }
+            else if (StuckT[i] > 0.4f)
+            {
+                StuckT[i] = 0f;
+                float sgn = Rng.Randf() < 0.5f ? -1f : 1f;
+                DetX[i] = -dirz * sgn; DetZ[i] = dirx * sgn; DetourT[i] = 3f;
+            }
+        }
+        else StuckT[i] = 0f;
+        X[i] = x; Z[i] = z;
+    }
+
+    NavField FieldFor(float gx, float gz)
+    {
+        int gi = NavGrid.ToCell(gx), gj = NavGrid.ToCell(gz);
+        long key = ((long)gi << 20) | (uint)gj;
+        if (_fields.TryGetValue(key, out var f)) return f;
+        if (_fields.Count > 40) _fields.Clear();
+        f = NavField.Build(gi, gj);
+        _fields[key] = f;
+        return f;
+    }
+
     static float Dist2(float ax, float az, float bx, float bz) { float dx = ax - bx, dz = az - bz; return dx * dx + dz * dz; }
+
+    public string DebugSample()
+    {
+        var sb = new System.Text.StringBuilder(); int shown = 0, blockedHere = 0;
+        for (int i = 0; i < _high && shown < 6; i += 997)
+            for (int k = i; k < _high && k < i + 997; k++)
+                if (Mode[k] == 2) { sb.Append($" [{k}: pos=({X[k]:F0},{Z[k]:F0}) tgt={Tgt[k]} last={HasLast[k]}({Lx[k]:F0},{Lz[k]:F0}) blocked={NavGrid.Blocked(X[k], Z[k])}]"); shown++; break; }
+        int nStuck = 0, nDet = 0, nField = 0, nNoField = 0;
+        for (int k = 0; k < _high; k++)
+        {
+            if (Mode[k] != 2) continue;
+            if (DetourT[k] > 0f) nDet++;
+            if (FieldT[k] > 0f) nField++;
+            if (StuckT[k] > 0f) nStuck++;
+        }
+        sb.Append($" | stuckT>0:{nStuck} detour:{nDet} onField:{nField}");
+        for (int k = 0; k < _high; k++)
+            if (Mode[k] == 2 && (DetourT[k] > 0f || FieldT[k] > 0f || StuckT[k] > 0f))
+            {
+                var f = FieldFor(Gx[k], Gz[k]); bool ok = f != null && f.TryStep(X[k], Z[k], out _, out _);
+                sb.Append($" || STUCK-SAMPLE pos=({X[k]:F0},{Z[k]:F0}) goal=({Gx[k]:F0},{Gz[k]:F0}) fieldStep={ok} detour={DetourT[k]:F1} fieldT={FieldT[k]:F1}");
+                sb.Append(NavGrid.Dump(X[k], Z[k], 8)); break;
+            }
+        return sb.ToString();
+    }
 
     public int VisibleCount;
     public float MeanX() { double s = 0; int n = 0; for (int i = 0; i < _high; i++) if (Mode[i] != 0) { s += X[i]; n++; } return n > 0 ? (float)(s / n) : 0f; }

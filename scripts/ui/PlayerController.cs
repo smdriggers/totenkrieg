@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using System.Linq;
 using Godot;
 
@@ -8,7 +8,8 @@ public partial class PlayerController : CanvasLayer
     RtsCamera _rig;
     Label _stats, _help, _banner, _sel;
     Control _overlay;
-    bool _dragging, _fireArmed, _debug;
+    bool _dragging, _fireArmed;
+    Button _fogBtn;
     Vector2 _dragStart, _dragNow;
     readonly List<Unit> _selected = new();
     string _toast = ""; float _toastT;
@@ -30,7 +31,13 @@ public partial class PlayerController : CanvasLayer
             "LMB select (drag a box, Shift adds)   Ctrl+A all units   RMB move  |  RMB on a trench = occupy it\n" +
             "F then LMB = fire at that point   H hold position (fire at will)   X cease fire   G dig in\n" +
             "WASD pan   Q/E rotate   wheel zoom   MMB drag orbit   screen edges scroll   Shift = faster\n" +
-            "Space pause   1-5 sim speed (x1 x2 x4 x8 x16)   F4 sound rings   F2 occlusion areas   F3 debug: reveal everything   F1 hide this";
+            "Space pause   1-5 sim speed (x1 x2 x4 x8 x16)   F4 sound rings   F2 occlusion areas   F3 / button: fog of war on/off   F1 hide this";
+        _fogBtn = new Button { Text = "Fog of war: ON", FocusMode = Control.FocusModeEnum.None };
+        _fogBtn.SetAnchorsPreset(Control.LayoutPreset.TopRight);
+        _fogBtn.OffsetLeft = -210; _fogBtn.OffsetRight = -12; _fogBtn.OffsetTop = 10; _fogBtn.OffsetBottom = 46;
+        _fogBtn.Pressed += ToggleFog;
+        AddChild(_fogBtn);
+
         _banner = MakeLabel(Vector2.Zero, 56);
         _banner.SetAnchorsPreset(Control.LayoutPreset.CenterTop);
         _banner.Position = new Vector2(-380, 120);
@@ -55,10 +62,11 @@ public partial class PlayerController : CanvasLayer
         if (b == null) return;
         int t = (int)b.SimTime;
         _stats.Text =
-            $"T+{t / 60:00}:{t % 60:00}  x{b.TimeScale:0.#}{(b.Paused ? "  PAUSED" : "")}   |   {(_debug ? $"Zombies {b.Horde.Alive} (shuffling {b.Horde.Moving}, in melee {b.Horde.Fighting})  [DEBUG: fog off]" : $"Zombies in sight {b.Horde.VisibleCount}")}   |   Soldiers {b.Soldiers.AliveCount}/{b.Soldiers.Count}  (infected {b.Soldiers.InfectedAlive}, turned/rising {b.Soldiers.TurnedTotal})\n" +
+            $"T+{t / 60:00}:{t % 60:00}  x{b.TimeScale:0.#}{(b.Paused ? "  PAUSED" : "")}   |   {(!b.Vision.Enabled ? $"Zombies {b.Horde.Alive} (shuffling {b.Horde.Moving}, in melee {b.Horde.Fighting})  [fog off]" : $"Zombies in sight {b.Horde.VisibleCount}")}   |   Soldiers {b.Soldiers.AliveCount}/{b.Soldiers.Count}  (infected {b.Soldiers.InfectedAlive}, turned/rising {b.Soldiers.TurnedTotal})\n" +
             $"Sound sources {b.Sound.ActiveCount}   |   sim {b.LastStepMs:0.0} ms/step  render-prep {b.LastRenderMs:0.0} ms   {Engine.GetFramesPerSecond():0} fps" +
             (_fireArmed ? "\nFIRE: click a point on the map (Esc cancels)" : "");
         if (_toastT > 0) { _toastT -= (float)delta; _stats.Text += "\n" + _toast; }
+        _fogBtn.Text = b.Vision.Enabled ? "Fog of war: ON" : "Fog of war: OFF";
         _sel.Text = SelectionText();
         if (b.Result != Outcome.Running)
         {
@@ -99,6 +107,13 @@ public partial class PlayerController : CanvasLayer
         }
     }
 
+    void ToggleFog()
+    {
+        var v = Battle.I.Vision;
+        v.SetEnabled(!v.Enabled);
+        _fogBtn.Text = v.Enabled ? "Fog of war: ON" : "Fog of war: OFF";
+    }
+
     void Toast(string s) { _toast = s; _toastT = 3f; }
 
     // ------------------------------------------------------------------ input
@@ -113,7 +128,7 @@ public partial class PlayerController : CanvasLayer
             {
                 case Key.F1: _help.Visible = !_help.Visible; break;
                 case Key.F2: OcclusionArea.ShowAtRuntime = !OcclusionArea.ShowAtRuntime; break;
-                case Key.F3: _debug = !_debug; b.Vision.SetEnabled(!_debug); break;
+                case Key.F3: ToggleFog(); break;
                 case Key.F4: b.Sound.ShowRings = !b.Sound.ShowRings; break;
                 case Key.Space: b.Paused = !b.Paused; break;
                 case Key.Key1: b.TimeScale = 1; break;
@@ -133,6 +148,7 @@ public partial class PlayerController : CanvasLayer
         }
         else if (e is InputEventMouseButton mb)
         {
+            if (mb.ButtonIndex == MouseButton.Left && mb.Pressed && _fogBtn.GetGlobalRect().HasPoint(mb.Position)) return;
             if (mb.ButtonIndex == MouseButton.Left)
             {
                 if (mb.Pressed) { _dragging = true; _dragStart = _dragNow = mb.Position; }

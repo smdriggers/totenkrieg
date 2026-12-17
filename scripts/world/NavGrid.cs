@@ -33,6 +33,22 @@ public static class NavGrid
             }
     }
 
+    public static string Dump(float x, float z, int rc)
+    {
+        var sb = new System.Text.StringBuilder("\n");
+        int ci = (int)((x + _half) / Cell), cj = (int)((z + _half) / Cell);
+        for (int j = cj - rc; j <= cj + rc; j++)
+        {
+            for (int i = ci - rc; i <= ci + rc; i++) sb.Append(i == ci && j == cj ? 'Z' : (_b[j * _n + i] != 0 ? '#' : '.'));
+            sb.Append('\n');
+        }
+        return sb.ToString();
+    }
+
+    public static int ToCell(float v) => (int)((v + _half) / Cell);
+    public static float CenterOf(int cell) => -_half + (cell + 0.5f) * Cell;
+    public static bool BlockedCell(int i, int j) => _b == null || i < 0 || j < 0 || i >= _n || j >= _n || _b[j * _n + i] != 0;
+
     public static bool Blocked(float x, float z)
     {
         if (_b == null) return false;
