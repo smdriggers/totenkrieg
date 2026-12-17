@@ -1,4 +1,5 @@
 ﻿using System.Collections.Generic;
+using System.Linq;
 using Godot;
 
 public enum OrderKind { Idle, Move, FireAt, Hold, Occupy }
@@ -176,6 +177,9 @@ public partial class Unit : Node3D
     {
         LeaveTrench();
         Order = OrderKind.Move; OrderPos = p;
+        var d0 = p - Anchor;
+        if (d0.LengthSquared() > 4f) Heading = Mathf.Atan2(d0.X, d0.Y);
+        ReassignSlots();
     }
 
     public virtual void OrderFireAt(Vector2 p)
@@ -184,6 +188,7 @@ public partial class Unit : Node3D
         Order = OrderKind.FireAt; OrderPos = p;
         var d = p - Anchor;
         if (d.LengthSquared() > 1f) Heading = Mathf.Atan2(d.X, d.Y);
+        ReassignSlots();
         _targetCool = 0f;
     }
 
@@ -267,7 +272,7 @@ public partial class Unit : Node3D
                 {
                     var d = OrderPos - Anchor;
                     float dist = d.Length();
-                    float stepLen = _stats.MoveSpeedMps * dt;
+                    float stepLen = _stats.MoveSpeedMps * Cohesion() * dt;
                     if (dist <= stepLen) { Anchor = OrderPos; Order = OrderKind.Idle; }
                     else
                     {
@@ -317,7 +322,8 @@ public partial class Unit : Node3D
         }
 
         // individual soldiers walk toward their slots
-        float speed = _stats.MoveSpeedMps * 1.25f * dt;
+        float speed = _stats.MoveSpeedMps * 1.6f * dt;
+        float lagSum = 0f; int lagN = 0;
         for (int k = 0; k < Ids.Length; k++)
         {
             int id = Ids[k];
@@ -325,15 +331,41 @@ public partial class Unit : Node3D
             var s = SlotWorld(k);
             float dx = s.X - pool.X[id], dz = s.Y - pool.Z[id];
             float d2 = dx * dx + dz * dz;
+            lagSum += Mathf.Sqrt(d2); lagN++;
             if (d2 < 0.01f) continue;
             float d = Mathf.Sqrt(d2);
-            float m = Mathf.Min(speed, d) / d;
+            float m = Mathf.Min(speed * (0.92f + 0.16f * ((k * 37) % 17) / 16f), d) / d;
             float x = pool.X[id], z = pool.Z[id];
             NavGrid.Move(ref x, ref z, dx * m, dz * m);
             pool.X[id] = x; pool.Z[id] = z;
         }
 
+        _lag = lagN > 0 ? lagSum / lagN : 0f;
         TickFire(dt, now, alive);
+    }
+
+    float _lag;
+    /// <summary>The anchor slows down when the soldiers are straggling, so the unit keeps together on the march.</summary>
+    float Cohesion() => Mathf.Clamp(1.1f - _lag / 12f, 0.3f, 1f);
+
+    /// <summary>Hand out formation slots so soldiers don't cross each other when the unit turns.</summary>
+    void ReassignSlots()
+    {
+        if (Ids.Length == 0 || Battle.I == null) return;
+        var pool = Battle.I.Soldiers;
+        float s = Mathf.Sin(Heading), c = Mathf.Cos(Heading);
+        var alive = Ids.Where(i => pool.Alive[i]).ToList();
+        var dead = Ids.Where(i => !pool.Alive[i]);
+        float Fwd(int i) => (pool.X[i] - Anchor.X) * s + (pool.Z[i] - Anchor.Y) * c;
+        float Rgt(int i) => (pool.X[i] - Anchor.X) * c - (pool.Z[i] - Anchor.Y) * s;
+        alive.Sort((a, b) => Fwd(b).CompareTo(Fwd(a)));
+        int perRank = Mathf.CeilToInt(_count / (float)_ranks);
+        for (int st = 0; st < alive.Count; st += perRank)
+        {
+            int len = Mathf.Min(perRank, alive.Count - st);
+            alive.Sort(st, len, Comparer<int>.Create((a, b) => Rgt(a).CompareTo(Rgt(b))));
+        }
+        Ids = alive.Concat(dead).ToArray();
     }
 
     // ---------------------------------------------------------------- direct fire (rifles, MGs)

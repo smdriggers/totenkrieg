@@ -10,7 +10,7 @@ public partial class UnitStats : Resource
     [Export] public string DisplayName { get; set; } = "Unit";
     [Export] public Color Tint { get; set; } = new Color(0.35f, 0.42f, 0.30f);
     /// <summary>PLACEHOLDER: walking speed.</summary>
-    [Export] public float MoveSpeedMps { get; set; } = 1.8f;
+    [Export] public float MoveSpeedMps { get; set; } = 2.2f;
 
     [ExportGroup("Direct fire (rifles, MGs)")]
     /// <summary>PLACEHOLDER</summary>

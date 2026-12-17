@@ -72,10 +72,10 @@ func _make_resources() -> Dictionary:
 	d["stats_mg"] = _save(u, "res://data/stats_mg_team.tres")
 
 	u = _cs("data/UnitStats.cs")
-	u.set("DisplayName", "Light field gun"); u.set("Tint", Color(0.34, 0.34, 0.30)); u.set("MoveSpeedMps", 1.0)
+	u.set("DisplayName", "Light field gun"); u.set("Tint", Color(0.34, 0.34, 0.30)); u.set("MoveSpeedMps", 1.3)
 	u.set("MinRangeM", 300.0); u.set("MaxRangeM", 5500.0); u.set("ReloadS", 6.0); u.set("FlightTimeS", 8.0)
 	u.set("ScatterM", 25.0); u.set("BlastRadiusM", 12.0); u.set("BlastKillChance", 0.85)
-	u.set("FireSound", d["snd_gun"]); u.set("BurstSound", d["snd_burst"])
+	u.set("FireSound", d["snd_gun"])   # BurstSound left empty: shell bursts no longer lure zombies (set it to re-enable)
 	d["stats_gun"] = _save(u, "res://data/stats_light_gun.tres")
 	return d
 
@@ -221,7 +221,7 @@ func _make_level(res: Dictionary) -> void:
 
 	# zombie spawners, far from the village
 	var sp_i := 0
-	for s in [[Vector3(0, 0, -2300), 2000], [Vector3(1700, 0, -1700), 2000], [Vector3(2400, 0, 300), 2000], [Vector3(500, 0, 2300), 2000], [Vector3(-2000, 0, 200), 2000]]:
+	for s in [[Vector3(-1600, 0, -2450), 2000], [Vector3(-800, 0, -2300), 2000], [Vector3(0, 0, -2500), 2000], [Vector3(800, 0, -2300), 2000], [Vector3(1600, 0, -2450), 2000]]:
 		var zs: Node = _cs("world/ZombieSpawner.cs")
 		zs.set("Count", s[1]); zs.set("RadiusM", 160.0); zs.set("Seed", 100 + sp_i)
 		_add(spawners, zs, "Spawner_%d" % sp_i, s[0]); sp_i += 1
