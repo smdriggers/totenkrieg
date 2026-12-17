@@ -15,7 +15,8 @@ public partial class Horde : Node3D
     public int Moving, Fighting;
     public int PendingRises => _rises.Count;
 
-    float[] X, Z, Hp, Atk, Jx, Jz, Spd;
+    float[] X, Z, Hp, Atk, Jx, Jz, Spd, Lx, Lz;   // Lx,Lz: last sound heard (the spot to keep shambling to)
+    bool[] HasLast;
     byte[] Mode; // 0 dead, 1 idle, 2 moving, 3 attacking
     int _high;
     readonly Stack<int> _free = new();
@@ -38,6 +39,7 @@ public partial class Horde : Node3D
         _sound = sound; _soldiers = soldiers;
         X = new float[Capacity]; Z = new float[Capacity]; Hp = new float[Capacity]; Atk = new float[Capacity];
         Jx = new float[Capacity]; Jz = new float[Capacity]; Spd = new float[Capacity]; Mode = new byte[Capacity];
+        Lx = new float[Capacity]; Lz = new float[Capacity]; HasLast = new bool[Capacity];
         _half = mapSize * 0.5f;
         _gn = Mathf.CeilToInt(mapSize / GC);
         _head = new int[_gn * _gn]; _next = new int[Capacity];
@@ -57,6 +59,7 @@ public partial class Horde : Node3D
             if (_high >= Capacity) return -1;
             i = _high++;
         }
+        HasLast[i] = false;
         X[i] = x; Z[i] = z; Hp[i] = Stats.HitPoints; Atk[i] = Rng.Randf() * Stats.AttackIntervalS; Mode[i] = 1;
         float a = Rng.Randf() * Mathf.Tau, r = Mathf.Sqrt(Rng.Randf()) * Stats.TargetJitterM;
         Jx[i] = Mathf.Cos(a) * r; Jz[i] = Mathf.Sin(a) * r;
@@ -129,11 +132,17 @@ public partial class Horde : Node3D
                 continue;
             }
             var src = _sound.BestAt(x, z, out _);
-            if (src == null) { Mode[i] = 1; continue; }
-            float tx = src.Pos.X + Jx[i], tz = src.Pos.Z + Jz[i];
+            float tx, tz;
+            if (src != null)
+            {
+                tx = src.Pos.X + Jx[i]; tz = src.Pos.Z + Jz[i];
+                Lx[i] = tx; Lz[i] = tz; HasLast[i] = true;          // remember where the last sound was
+            }
+            else if (HasLast[i]) { tx = Lx[i]; tz = Lz[i]; }      // nothing audible now: keep shambling to the last sound
+            else { Mode[i] = 1; continue; }
             float dx = tx - x, dz = tz - z;
             float d2 = dx * dx + dz * dz;
-            if (d2 < arrive2) { Mode[i] = 1; continue; }
+            if (d2 < arrive2) { Mode[i] = 1; if (src == null) HasLast[i] = false; continue; }
             float inv = Spd[i] * dt / Mathf.Sqrt(d2);
             if (inv > 1f) inv = 1f;
             NavGrid.Move(ref x, ref z, dx * inv, dz * inv);
