@@ -15,6 +15,12 @@ public partial class Trench : DrapedPath
     /// <summary>PLACEHOLDER: soldiers per metre of trench.</summary>
     [Export] public float SoldiersPerMetre { get; set; } = 1.2f;
 
+    /// <summary>Last known direction (unit vector) from this trench toward the zombies; ThreatKnown once any have been seen.</summary>
+    public Vector2 ThreatDir; public bool ThreatKnown;
+
+    /// <summary>XZ position of the trench's start (false) or end (true).</summary>
+    public Vector2 EndXZ(bool end) { var p = PointAt(end ? LengthM : 0f); return new Vector2(p.X, p.Z); }
+
     public float Protection => _depth * _maxProt;
     public float LengthM => Curve != null ? Curve.GetBakedLength() : 0f;
 

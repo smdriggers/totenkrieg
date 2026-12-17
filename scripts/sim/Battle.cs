@@ -146,7 +146,7 @@ public partial class Battle : Node3D
         }
     }
 
-    string _autoMode = "guns"; double _autoNextTrench;
+    Trench _tnet; string _autoMode = "guns"; double _autoNextTrench;
     string _shotPath; int _shotFrame = 90, _frame; bool _shotQuit;
 
     void CheckOutcome()
@@ -219,6 +219,21 @@ public partial class Battle : Node3D
                 int k = 0;
                 foreach (var u in Units) if (u is RifleSquad && k < 3) { u.OrderMoveFormation(new Vector2(-480f, -200f + k * 160f), Mathf.Pi * 0.5f, 140f); k++; }
             }
+            if (_autoMode == "trenchnet")
+            {
+                var sq = Units.FindAll(u => u is RifleSquad);
+                var o = sq[0].Anchor;
+                GD.Print($"[TNet] connect distance {TrenchNet.ConnectDistance():F0} m");
+                var t1 = TrenchNet.Create("T1", new[] { o, o + new Vector2(100, 0) }, 0.6f);
+                var t2 = TrenchNet.Create("T2", new[] { o + new Vector2(124, 5), o + new Vector2(224, 5) }, 0.6f);
+                var t3 = TrenchNet.Create("T3", new[] { o + new Vector2(0, 90), o + new Vector2(100, 90) }, 0.6f);
+                t1 = TrenchNet.Connect(t1, 20f);
+                GD.Print($"[TNet] gap 24 with 20m reach: trenches={GetTree().GetNodesInGroup("trenches").Count} len={t1.LengthM:F0}");
+                t1 = TrenchNet.Connect(t1, TrenchNet.ConnectDistance());
+                GD.Print($"[TNet] with auto reach: trenches={GetTree().GetNodesInGroup("trenches").Count} len={t1.LengthM:F0} (expect 2, ~230)");
+                sq[0].OrderDigOn(t1, 60f); sq[1].OrderDigOn(t1, 170f);
+                _tnet = t1;
+            }
             if (_autoMode == "trench")
             {
                 var tr = TrenchRoot.GetNode<Trench>("Trench_East");
@@ -232,6 +247,20 @@ public partial class Battle : Node3D
             GD.Print("[Auto] sample:" + Horde.DebugSample());
             GD.Print($"[Auto] meanX={Horde.MeanX():F0} visible={Horde.VisibleCount}");
             GD.Print($"[Auto] t={SimTime:F0}s zombies={Horde.Alive} moving={Horde.Moving} fighting={Horde.Fighting} soldiers={Soldiers.AliveCount} infected={Soldiers.InfectedAlive} rises={Horde.PendingRises} sources={Sound.ActiveCount} audibleCells={Sound.AudibleCells} visionMs={LastVisionMs:F1} stepMs={LastStepMs:F2} renderMs={LastRenderMs:F2} fps={Engine.GetFramesPerSecond():F0} result={Result}");
+        }
+        if (_autoMode == "trenchnet" && _tnet != null && SimTime >= _autoNextTrench)
+        {
+            _autoNextTrench += 15;
+            foreach (var u in Units)
+            {
+                if (u.OccupyTrench == null) continue;
+                var c = Vector2.Zero; int n = 0;
+                foreach (var id in u.Ids) { c += new Vector2(Soldiers.X[id], Soldiers.Z[id]); n++; }
+                c /= Mathf.Max(n, 1);
+                var th = TrenchNet.ThreatDir(u.OccupyTrench, c);
+                var line = u.OccupyTrench.NearestPointXZ(c, out float off);
+                GD.Print($"[TNet] t={SimTime:F0} {u.UnitName} inTrench={u.InTrench} depth={u.OccupyTrench.Depth:F2} centroid-minus-line·threat={(c - line).Dot(th):F2} (negative = behind)");
+            }
         }
         if ((_autoMode == "trench" || _autoMode == "form") && SimTime >= _autoNextTrench)
         {

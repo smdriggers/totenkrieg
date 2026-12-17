@@ -8,7 +8,7 @@ public partial class PlayerController : CanvasLayer
     RtsCamera _rig;
     Label _stats, _help, _banner, _sel;
     Control _overlay;
-    bool _dragging, _fireArmed;
+    bool _dragging, _fireArmed, _digArmed;
     Button _fogBtn;
     bool _rDown; Vector2 _rStart, _rNow;
     Vector2 _dragStart, _dragNow;
@@ -30,7 +30,8 @@ public partial class PlayerController : CanvasLayer
         _help.Position = new Vector2(12, -150);
         _help.Text =
             "LMB select (drag a box, Shift adds)   Ctrl+A all units   RMB move (RMB-drag = draw a line to form up along it, facing away from the camera side)  |  RMB on a trench = occupy it\n" +
-            "F then LMB = fire at that point   H hold position (fire at will)   X cease fire   G dig in\n" +
+            "F then LMB = fire at that point   H hold position (fire at will)   X cease fire   G dig in (joins nearby trench ends)\n" +
+            "T then LMB-drag = dig a trench along that line (snaps to / connects with trench ends over a larger gap; hold Shift to not connect)\n" +
             "WASD pan   Q/E rotate   wheel zoom   MMB drag orbit   screen edges scroll   Shift = faster\n" +
             "Space pause   1-5 sim speed (x1 x2 x4 x8 x16)   F4 sound rings   F2 occlusion areas   F3 / button: fog of war on/off   F1 hide this";
         _fogBtn = new Button { Text = "Fog of war: ON", FocusMode = Control.FocusModeEnum.None };
@@ -65,7 +66,7 @@ public partial class PlayerController : CanvasLayer
         _stats.Text =
             $"T+{t / 60:00}:{t % 60:00}  x{b.TimeScale:0.#}{(b.Paused ? "  PAUSED" : "")}   |   {(!b.Vision.Enabled ? $"Zombies {b.Horde.Alive} (shuffling {b.Horde.Moving}, in melee {b.Horde.Fighting})  [fog off]" : $"Zombies in sight {b.Horde.VisibleCount}")}   |   Soldiers {b.Soldiers.AliveCount}/{b.Soldiers.Count}  (infected {b.Soldiers.InfectedAlive}, turned/rising {b.Soldiers.TurnedTotal})\n" +
             $"Sound sources {b.Sound.ActiveCount}   |   sim {b.LastStepMs:0.0} ms/step  render-prep {b.LastRenderMs:0.0} ms   {Engine.GetFramesPerSecond():0} fps" +
-            (_fireArmed ? "\nFIRE: click a point on the map (Esc cancels)" : "");
+            (_fireArmed ? "\nFIRE: click a point on the map (Esc cancels)" : "") + (_digArmed ? "\nDIG TRENCH: drag a line on the map (Esc cancels)" : "");
         if (_toastT > 0) { _toastT -= (float)delta; _stats.Text += "\n" + _toast; }
         _fogBtn.Text = b.Vision.Enabled ? "Fog of war: ON" : "Fog of war: OFF";
         _sel.Text = SelectionText();
@@ -113,7 +114,8 @@ public partial class PlayerController : CanvasLayer
                 _overlay.DrawLine(Scr(c), tip, new Color(0.4f, 1f, 0.5f, 0.8f), 2f);
             }
         }
-        if (_dragging && (_dragNow - _dragStart).Length() > 6f)
+        if (_dragging && _digArmed) _overlay.DrawLine(_dragStart, _dragNow, new Color(1f, 0.7f, 0.2f, 0.95f), 4f);
+        else if (_dragging && (_dragNow - _dragStart).Length() > 6f)
         {
             var r = new Rect2(_dragStart, _dragNow - _dragStart).Abs();
             _overlay.DrawRect(r, new Color(0.3f, 1f, 0.3f, 0.12f));
@@ -150,7 +152,8 @@ public partial class PlayerController : CanvasLayer
                 case Key.Key3: b.TimeScale = 4; break;
                 case Key.Key4: b.TimeScale = 8; break;
                 case Key.Key5: b.TimeScale = 16; break;
-                case Key.Escape: _fireArmed = false; break;
+                case Key.Escape: _fireArmed = false; _digArmed = false; break;
+                case Key.T: if (_selected.Count > 0) { _digArmed = true; _fireArmed = false; } break;
                 case Key.F: if (_selected.Count > 0) _fireArmed = true; break;
                 case Key.H: foreach (var u in _selected) u.OrderHold(); break;
                 case Key.X: foreach (var u in _selected) u.CeaseFire(); break;
@@ -169,7 +172,8 @@ public partial class PlayerController : CanvasLayer
                 else if (_dragging)
                 {
                     _dragging = false;
-                    if (_fireArmed) { FireAtScreen(mb.Position); _fireArmed = false; }
+                    if (_digArmed) { DigTrenchOrder(_dragStart, mb.Position, mb.ShiftPressed); _digArmed = false; }
+                    else if (_fireArmed) { FireAtScreen(mb.Position); _fireArmed = false; }
                     else if ((mb.Position - _dragStart).Length() < 6f) ClickSelect(mb.Position, mb.ShiftPressed);
                     else BoxSelect(new Rect2(_dragStart, mb.Position - _dragStart).Abs(), mb.ShiftPressed);
                 }
@@ -178,7 +182,7 @@ public partial class PlayerController : CanvasLayer
             {
                 if (mb.Pressed)
                 {
-                    if (_fireArmed) { _fireArmed = false; return; }
+                    if (_fireArmed || _digArmed) { _fireArmed = false; _digArmed = false; return; }
                     _rDown = true; _rStart = _rNow = mb.Position;
                 }
                 else if (_rDown)
@@ -281,6 +285,37 @@ public partial class PlayerController : CanvasLayer
         if (_selected.Count == 0 || !GroundAt(sa, out var ha) || !GroundAt(sb, out var hb)) return;
         var plan = PlanFormation(new Vector2(ha.X, ha.Z), new Vector2(hb.X, hb.Z));
         foreach (var (u, c, h, w) in plan) u.OrderMoveFormation(c, h, w);
+    }
+
+    /// <summary>Dig a new trench along the dragged line with the selected infantry, each on its own stretch. Ends snap to nearby trench ends (up to 3x the auto-connect distance) unless Shift is held.</summary>
+    void DigTrenchOrder(Vector2 sa, Vector2 sb, bool noConnect)
+    {
+        var us = _selected.Where(u => u is not ArtilleryGun && u.AliveSoldiers > 0).ToList();
+        if (us.Count == 0 || (sb - sa).Length() < 10f) { Toast("Dig trench: drag a line on the map"); return; }
+        if (!GroundAt(sa, out var ha) || !GroundAt(sb, out var hb)) return;
+        var A = new Vector2(ha.X, ha.Z); var B = new Vector2(hb.X, hb.Z);
+        float cd = TrenchNet.ConnectDistance();
+        if (!noConnect)
+        {
+            if (TrenchNet.NearestEnd(A, cd * TrenchNet.SnapMultiplier, null, out var sA)) A = sA;
+            if (TrenchNet.NearestEnd(B, cd * TrenchNet.SnapMultiplier, null, out var sB)) B = sB;
+        }
+        if ((B - A).Length() < 6f) return;
+        var pts = new List<Vector2>(); int seg = Mathf.Max(2, Mathf.CeilToInt((B - A).Length() / 20f));
+        for (int i = 0; i <= seg; i++) pts.Add(A.Lerp(B, i / (float)seg));
+        var t = TrenchNet.Create("Dug_" + (int)(Battle.I.SimTime * 10) + "_" + A.X.ToString("F0"), pts, us[0].Stats.MaxDigProtection);
+        if (!noConnect) t = TrenchNet.Connect(t, cd);
+        // each unit digs the stretch around its share of the line, nearest-first so they don't cross
+        var dn = (B - A).Normalized(); float len = (B - A).Length();
+        us = us.OrderBy(u => (u.Anchor - A).Dot(dn)).ToList();
+        float tot = us.Sum(u => (float)Mathf.Max(u.AliveSoldiers, 10)), cum = 0f;
+        foreach (var u in us)
+        {
+            float w = Mathf.Max(u.AliveSoldiers, 10) / tot;
+            var centre = A + dn * (len * (cum + w * 0.5f)); cum += w;
+            u.OrderDigOn(t, t.NearestDistanceAlong(centre));
+        }
+        Toast($"Digging a {t.LengthM:0} m trench" + (noConnect ? " (not connected)" : ""));
     }
 
     void MoveOrder(Vector2 p)

@@ -39,7 +39,9 @@ public partial class Unit : Node3D
     public int AliveSoldiers;
     protected Vector2[] Offsets = System.Array.Empty<Vector2>();
     Vector2[] _trenchSlots;
-    float _digProgress;
+    float _digAcc;                      // dig progress not yet applied to the trench depth
+    float _side;                        // +1/-1: which side of the trench line the rear ranks stand on (away from the zombies)
+    float _threatT;
 
     // ---- visuals
     MmLayer _l0, _l1, _l2;
@@ -223,7 +225,7 @@ public partial class Unit : Node3D
     {
         if (t == null) return;
         Digging = false;
-        OccupyTrench = t; Order = OrderKind.Occupy; InTrench = false;
+        OccupyTrench = t; Order = OrderKind.Occupy; InTrench = false; _side = 0f;
         _occupyD = dAlong < 0f ? t.LengthM * 0.5f : dAlong;
         ComputeTrenchSlots(t);
         AssignTrenchSlots(t);
@@ -255,6 +257,8 @@ public partial class Unit : Node3D
         Ids = alive.Concat(dead).ToArray();
     }
 
+    float t_Soldiers(Trench t) => Mathf.Max(1f, t.LengthM * t.SoldiersPerMetre);
+
     int TrenchPerLine(Trench t)
     {
         float s = 1f / t.SoldiersPerMetre;
@@ -265,29 +269,61 @@ public partial class Unit : Node3D
     public virtual void OrderDigIn()
     {
         LeaveTrench();
-        // new trench across the unit's front, in front of the anchor
+        // new trench across the unit's front, in front of the anchor; it joins any trench whose end is close by
         float len = FrontageM;
-        float s = Mathf.Sin(Heading), c = Mathf.Cos(Heading);
-        var fwd = new Vector2(s, c); var right = new Vector2(c, -s);
+        float sn = Mathf.Sin(Heading), c = Mathf.Cos(Heading);
+        var fwd = new Vector2(sn, c); var right = new Vector2(c, -sn);
         var centre = Anchor + fwd * 3f;
         var a = centre - right * (len * 0.5f); var b = centre + right * (len * 0.5f);
-        var curve = new Curve3D();
-        curve.AddPoint(new Vector3(a.X, 0, a.Y)); curve.AddPoint(new Vector3((a.X + b.X) * 0.5f, 0, (a.Y + b.Y) * 0.5f)); curve.AddPoint(new Vector3(b.X, 0, b.Y));
-        var t = new Trench { Name = UnitName + "_Dug", Curve = curve, Depth = 0.03f, MaxProtection = _stats.MaxDigProtection };
-        Battle.I.TrenchRoot.AddChild(t);
-        _digProgress = 0.03f;
-        OrderOccupy(t);
-        Digging = true;
+        var t = TrenchNet.Create(UnitName + "_Dug", new[] { a, (a + b) * 0.5f, b }, _stats.MaxDigProtection);
+        t = TrenchNet.Connect(t, TrenchNet.ConnectDistance());
+        OrderDigOn(t, t.NearestDistanceAlong(centre));
+    }
+
+    /// <summary>Walk to a trench and dig it deeper, standing on the stretch centred dAlong metres along it.</summary>
+    public virtual void OrderDigOn(Trench t, float dAlong)
+    {
+        LeaveTrench();
+        OrderOccupy(t, dAlong);
+        Digging = true; _digAcc = 0f;
+    }
+
+    /// <summary>The trench this unit occupies was merged into t: keep the same stretch of ground.</summary>
+    public void RebindTrench(Trench t)
+    {
+        if (Order != OrderKind.Occupy) return;
+        OccupyTrench = t;
+        _occupyD = t.NearestDistanceAlong(OrderPos);
+        var mid = t.PointAt(_occupyD); OrderPos = new Vector2(mid.X, mid.Z);
+        UpdateSide(t, true);
+        ComputeTrenchSlots(t);
+        AssignTrenchSlots(t);
+    }
+
+    /// <summary>Pick the side of the trench the rear ranks stand on: away from where zombies are known or expected.</summary>
+    bool UpdateSide(Trench t, bool force)
+    {
+        var p = t.PointAt(_occupyD); var p2 = t.PointAt(_occupyD + 1.5f); var p1 = t.PointAt(_occupyD - 1.5f);
+        var tan = new Vector2(p2.X - p1.X, p2.Z - p1.Z);
+        tan = tan.LengthSquared() > 1e-4f ? tan.Normalized() : Vector2.Right;
+        var perp = new Vector2(-tan.Y, tan.X);
+        var threat = TrenchNet.ThreatDir(t, new Vector2(p.X, p.Z));
+        float dot = perp.Dot(threat);
+        float want = dot > 0f ? -1f : 1f;
+        if (_side == 0f) { _side = want; return true; }
+        if (want != _side && (force || Mathf.Abs(dot) > 0.35f)) { _side = want; return true; }   // hysteresis: ignore threats near edge-on
+        return false;
     }
 
     void LeaveTrench()
     {
-        Digging = false; InTrench = false; OccupyTrench = null; _trenchSlots = null;
+        Digging = false; InTrench = false; OccupyTrench = null; _trenchSlots = null; _side = 0f;
     }
 
     void ComputeTrenchSlots(Trench t)
     {
         int n = _count;
+        if (_side == 0f) UpdateSide(t, true);
         float len = Mathf.Max(t.LengthM, 1f);
         float spacing = 1f / t.SoldiersPerMetre;
         int perLine = Mathf.Max(1, TrenchPerLine(t));
@@ -304,7 +340,7 @@ public partial class Unit : Node3D
             var tan = new Vector2(p2.X - p1.X, p2.Z - p1.Z);
             tan = tan.LengthSquared() > 1e-4f ? tan.Normalized() : Vector2.Right;
             var perp = new Vector2(-tan.Y, tan.X);
-            _trenchSlots[k] = new Vector2(p.X, p.Z) + perp * (rank * 1.6f);
+            _trenchSlots[k] = new Vector2(p.X, p.Z) + perp * (_side * rank * 1.6f);
         }
     }
 
@@ -369,15 +405,25 @@ public partial class Unit : Node3D
                         }
                         if (cnt > 0 && near * 2 >= cnt) InTrench = true;
                     }
+                    if (OccupyTrench != null && IsInstanceValid(OccupyTrench))
+                    {
+                        _threatT -= dt;
+                        if (_threatT <= 0f)
+                        {
+                            _threatT = 2f;
+                            if (UpdateSide(OccupyTrench, false)) { ComputeTrenchSlots(OccupyTrench); AssignTrenchSlots(OccupyTrench); }
+                        }
+                    }
                     if (Digging && OccupyTrench != null && IsInstanceValid(OccupyTrench))
                     {
-                        _digProgress = Mathf.Min(1f, _digProgress + dt / _stats.DigTimeS);
-                        if (_digProgress - OccupyTrench.Depth >= 0.04f || (_digProgress >= 1f && OccupyTrench.Depth < 1f))
+                        // each unit digs its own stretch, so a long trench deepens faster the more units work on it
+                        float share = Mathf.Min(1f, alive / t_Soldiers(OccupyTrench));
+                        _digAcc += dt / _stats.DigTimeS * share;
+                        if (_digAcc >= 0.04f || OccupyTrench.Depth + _digAcc >= 1f)
                         {
-                            OccupyTrench.Depth = _digProgress;
-                            ComputeTrenchSlots(OccupyTrench);
+                            OccupyTrench.Depth = Mathf.Min(1f, OccupyTrench.Depth + _digAcc); _digAcc = 0f;
                         }
-                        if (_digProgress >= 1f) Digging = false;
+                        if (OccupyTrench.Depth >= 1f) Digging = false;
                     }
                     break;
                 }
