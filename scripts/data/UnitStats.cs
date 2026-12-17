@@ -38,7 +38,7 @@ public partial class UnitStats : Resource
     [Export] public float MaxRangeM { get; set; } = 5500f;
     [Export] public float ReloadS { get; set; } = 6f;
     [Export] public float FlightTimeS { get; set; } = 8f;
-    [Export] public float ScatterM { get; set; } = 25f;
+    [Export] public float ScatterM { get; set; } = 40f;
     [Export] public float BlastRadiusM { get; set; } = 12f;
     /// <summary>Chance each zombie inside the blast radius is killed.</summary>
     [Export] public float BlastKillChance { get; set; } = 0.85f;

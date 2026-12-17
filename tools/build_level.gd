@@ -67,8 +67,8 @@ func _make_resources() -> Dictionary:
 
 	u = _cs("data/UnitStats.cs")
 	u.set("DisplayName", "MG08 team"); u.set("Tint", Color(0.30, 0.33, 0.30))
-	u.set("RangeM", 1200.0); u.set("ShotsPerMinute", 500.0); u.set("RatePerSoldier", false)
-	u.set("HitChanceNear", 0.22); u.set("HitChanceFar", 0.03); u.set("FireAreaRadiusM", 60.0); u.set("FireSound", d["snd_mg"])
+	u.set("RangeM", 1200.0); u.set("ShotsPerMinute", 1100.0); u.set("RatePerSoldier", false)
+	u.set("HitChanceNear", 0.08); u.set("HitChanceFar", 0.01); u.set("FireAreaRadiusM", 60.0); u.set("FireSound", d["snd_mg"])
 	d["stats_mg"] = _save(u, "res://data/stats_mg_team.tres")
 
 	u = _cs("data/UnitStats.cs")

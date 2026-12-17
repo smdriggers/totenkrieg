@@ -30,7 +30,7 @@ public partial class PlayerController : CanvasLayer
         _help.Position = new Vector2(12, -150);
         _help.Text =
             "LMB select (drag a box, Shift adds)   Ctrl+A all units   RMB move (RMB-drag = draw a line to form up along it, facing away from the camera side)  |  RMB on a trench = occupy it\n" +
-            "F then LMB = fire at that point   H hold position (fire at will)   X cease fire   G dig in (joins nearby trench ends)\n" +
+            "F then LMB = fire at point, drag = fire at area   H hold position (fire at will)   X cease fire   G dig in (joins nearby trench ends)\n" +
             "T then LMB-drag = dig a trench along that line (dug exactly on the line; ends within 25 m of another trench join it; hold Shift to not connect)\n" +
             "WASD pan   Q/E rotate   wheel zoom   MMB drag orbit   screen edges scroll   Shift = faster\n" +
             "Space pause   1-5 sim speed (x1 x2 x4 x8 x16)   F4 sound rings   F2 occlusion areas   F3 / button: fog of war on/off   F1 hide this";
@@ -114,6 +114,19 @@ public partial class PlayerController : CanvasLayer
                 _overlay.DrawLine(Scr(c), tip, new Color(0.4f, 1f, 0.5f, 0.8f), 2f);
             }
         }
+        if (_dragging && _fireArmed && (_dragNow - _dragStart).Length() > 8f && GroundAt(_dragStart, out var fc) && GroundAt(_dragNow, out var fe))
+        {
+            float rad = new Vector2(fe.X - fc.X, fe.Z - fc.Z).Length();
+            Vector2 prev = default;
+            for (int k = 0; k <= 48; k++)
+            {
+                float a = k * Mathf.Tau / 48f;
+                float wx = fc.X + Mathf.Cos(a) * rad, wz = fc.Z + Mathf.Sin(a) * rad;
+                var sp = Cam.UnprojectPosition(new Vector3(wx, Terrain.Instance.HeightAt(wx, wz) + 1f, wz));
+                if (k > 0) _overlay.DrawLine(prev, sp, new Color(1f, 0.35f, 0.25f, 0.95f), 2.5f);
+                prev = sp;
+            }
+        }
         if (_dragging && _digArmed) _overlay.DrawLine(_dragStart, _dragNow, new Color(1f, 0.7f, 0.2f, 0.95f), 4f);
         else if (_dragging && (_dragNow - _dragStart).Length() > 6f)
         {
@@ -173,7 +186,7 @@ public partial class PlayerController : CanvasLayer
                 {
                     _dragging = false;
                     if (_digArmed) { DigTrenchOrder(_dragStart, mb.Position, mb.ShiftPressed); _digArmed = false; }
-                    else if (_fireArmed) { FireAtScreen(mb.Position); _fireArmed = false; }
+                    else if (_fireArmed) { FireAtScreen(_dragStart, mb.Position); _fireArmed = false; }
                     else if ((mb.Position - _dragStart).Length() < 6f) ClickSelect(mb.Position, mb.ShiftPressed);
                     else BoxSelect(new Rect2(_dragStart, mb.Position - _dragStart).Abs(), mb.ShiftPressed);
                 }
@@ -243,17 +256,20 @@ public partial class PlayerController : CanvasLayer
         RefreshSel();
     }
 
-    void FireAtScreen(Vector2 p)
+    /// <summary>Click = fire at a point; drag = fire at the area inside the circle from the press point out to the release point.</summary>
+    void FireAtScreen(Vector2 p, Vector2 end)
     {
         if (!GroundAt(p, out var hit)) return;
         var pt = new Vector2(hit.X, hit.Z);
+        float radius = 0f;
+        if ((end - p).Length() > 8f && GroundAt(end, out var eh)) radius = (new Vector2(eh.X, eh.Z) - pt).Length();
         int ok = 0, far = 0;
         foreach (var u in _selected)
         {
             float range = u.Stats.RangeM;
             if (u is ArtilleryGun) range = u.Stats.MaxRangeM;
             if ((pt - u.Anchor).Length() > range) { far++; continue; }
-            u.OrderFireAt(pt); ok++;
+            u.OrderFireAt(pt, radius); ok++;
         }
         if (far > 0) Toast($"{far} unit(s) out of range for that point");
     }

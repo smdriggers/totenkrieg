@@ -51,6 +51,12 @@ public partial class ArtilleryGun : Unit
                 _reload = s.ReloadS;
                 float a = rng.Randf() * Mathf.Tau, r = Mathf.Sqrt(rng.Randf()) * s.ScatterM * Mathf.Clamp(dist / s.MaxRangeM, 0.2f, 1f);
                 var impact = OrderPos + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * r;
+                if (OrderRadius > 0f)
+                {
+                    // fire for effect on an area: each shell lands somewhere in the disc (plus the usual gun scatter)
+                    float aa = rng.Randf() * Mathf.Tau, rr = Mathf.Sqrt(rng.Randf()) * OrderRadius;
+                    impact += new Vector2(Mathf.Cos(aa), Mathf.Sin(aa)) * rr;
+                }
                 var muzzle = new Vector3(Anchor.X, T.HeightAt(Anchor.X, Anchor.Y) + 1.5f, Anchor.Y);
                 if (s.FireSound != null) sound.Pulse(muzzle, s.FireSound);   // the report, shot for shot
                 _shells.Add((now + s.FlightTimeS, impact));

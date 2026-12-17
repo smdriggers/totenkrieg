@@ -16,7 +16,7 @@ From a terminal: `dotnet build` then `Godot_..._mono_win64.exe --path .`
 |---|---|
 | LMB / drag box (Shift adds) | select units. Ctrl+A selects all |
 | RMB on ground | move. **RMB on a trench = occupy it** |
-| F, then LMB | fire at that point (shoots the area even if empty) |
+| F, then LMB (or drag) | fire at that point; drag a circle to fire at an area (guns land shells all over it, MGs spray it) |
 | H | hold position (stay put, fire at will at anything in range) |
 | X | cease fire |
 | G | dig in (digs a trench across the unit's front over time; guns can't) |

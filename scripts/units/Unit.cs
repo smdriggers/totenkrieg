@@ -202,10 +202,13 @@ public partial class Unit : Node3D
         _hasFinal = true; _finalHeading = heading;
     }
 
-    public virtual void OrderFireAt(Vector2 p)
+    /// <summary>Radius (m) of the area being fired at; 0 = a point.</summary>
+    public float OrderRadius;
+
+    public virtual void OrderFireAt(Vector2 p, float radius = 0f)
     {
         LeaveTrench();
-        Order = OrderKind.FireAt; OrderPos = p;
+        Order = OrderKind.FireAt; OrderPos = p; OrderRadius = radius;
         var d = p - Anchor;
         if (d.LengthSquared() > 1f) Heading = Mathf.Atan2(d.X, d.Y);
         ReassignSlots();
@@ -514,7 +517,7 @@ public partial class Unit : Node3D
                 _targetCool = 0.25f;
                 if (Order == OrderKind.FireAt)
                 {
-                    horde.GatherNear(OrderPos, _stats.FireAreaRadiusM, 64, Targets);
+                    horde.GatherNear(OrderPos, Mathf.Max(_stats.FireAreaRadiusM, OrderRadius), 64, Targets);
                     Targets.RemoveAll(i => (horde.PosOf(i) - Anchor).Length() > _stats.RangeM);
                 }
                 else
@@ -544,6 +547,12 @@ public partial class Unit : Node3D
                 {
                     shooting = true;
                     Vector2 aim = OrderPos;
+                    if (OrderRadius > 0f)
+                    {
+                        // an area, not a point: bursts are sprayed over the whole disc
+                        float aa = rng.Randf() * Mathf.Tau, rr = Mathf.Sqrt(rng.Randf()) * OrderRadius;
+                        aim += new Vector2(Mathf.Cos(aa), Mathf.Sin(aa)) * rr;
+                    }
                     int z = -1;
                     while (Targets.Count > 0)
                     {
