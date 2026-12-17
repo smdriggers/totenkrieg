@@ -31,7 +31,7 @@ public partial class PlayerController : CanvasLayer
         _help.Text =
             "LMB select (drag a box, Shift adds)   Ctrl+A all units   RMB move (RMB-drag = draw a line to form up along it, facing away from the camera side)  |  RMB on a trench = occupy it\n" +
             "F then LMB = fire at that point   H hold position (fire at will)   X cease fire   G dig in (joins nearby trench ends)\n" +
-            "T then LMB-drag = dig a trench along that line (snaps to / connects with trench ends over a larger gap; hold Shift to not connect)\n" +
+            "T then LMB-drag = dig a trench along that line (dug exactly on the line; ends within 25 m of another trench join it; hold Shift to not connect)\n" +
             "WASD pan   Q/E rotate   wheel zoom   MMB drag orbit   screen edges scroll   Shift = faster\n" +
             "Space pause   1-5 sim speed (x1 x2 x4 x8 x16)   F4 sound rings   F2 occlusion areas   F3 / button: fog of war on/off   F1 hide this";
         _fogBtn = new Button { Text = "Fog of war: ON", FocusMode = Control.FocusModeEnum.None };
@@ -287,24 +287,20 @@ public partial class PlayerController : CanvasLayer
         foreach (var (u, c, h, w) in plan) u.OrderMoveFormation(c, h, w);
     }
 
-    /// <summary>Dig a new trench along the dragged line with the selected infantry, each on its own stretch. Ends snap to nearby trench ends (up to 3x the auto-connect distance) unless Shift is held.</summary>
+    /// <summary>Dig a new trench along the dragged line with the selected infantry, each on its own stretch. Dug exactly where dragged, then joins trench ends within 25 m unless Shift is held.</summary>
+    const float DigConnectM = 25f;   // T tool: the trench is dug exactly where dragged; ends within this of another trench's end join up
+
     void DigTrenchOrder(Vector2 sa, Vector2 sb, bool noConnect)
     {
         var us = _selected.Where(u => u is not ArtilleryGun && u.AliveSoldiers > 0).ToList();
         if (us.Count == 0 || (sb - sa).Length() < 10f) { Toast("Dig trench: drag a line on the map"); return; }
         if (!GroundAt(sa, out var ha) || !GroundAt(sb, out var hb)) return;
         var A = new Vector2(ha.X, ha.Z); var B = new Vector2(hb.X, hb.Z);
-        float cd = TrenchNet.ConnectDistance();
-        if (!noConnect)
-        {
-            if (TrenchNet.NearestEnd(A, cd * TrenchNet.SnapMultiplier, null, out var sA)) A = sA;
-            if (TrenchNet.NearestEnd(B, cd * TrenchNet.SnapMultiplier, null, out var sB)) B = sB;
-        }
         if ((B - A).Length() < 6f) return;
         var pts = new List<Vector2>(); int seg = Mathf.Max(2, Mathf.CeilToInt((B - A).Length() / 20f));
         for (int i = 0; i <= seg; i++) pts.Add(A.Lerp(B, i / (float)seg));
         var t = TrenchNet.Create("Dug_" + (int)(Battle.I.SimTime * 10) + "_" + A.X.ToString("F0"), pts, us[0].Stats.MaxDigProtection);
-        if (!noConnect) t = TrenchNet.Connect(t, cd);
+        if (!noConnect) t = TrenchNet.Connect(t, DigConnectM);
         // each unit digs the stretch around its share of the line, nearest-first so they don't cross
         var dn = (B - A).Normalized(); float len = (B - A).Length();
         us = us.OrderBy(u => (u.Anchor - A).Dot(dn)).ToList();
