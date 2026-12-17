@@ -8,7 +8,7 @@ public partial class ZombieStats : Resource
     /// <summary>PLACEHOLDER: per-zombie speed spread (+/- fraction) so the horde isn't a rigid block.</summary>
     [Export] public float SpeedVariation { get; set; } = 0.12f;
     /// <summary>PLACEHOLDER</summary>
-    [Export] public float HitPoints { get; set; } = 1f;
+    [Export] public float HitPoints { get; set; } = 3f;
     [Export] public float MeleeRangeM { get; set; } = 1.1f;
     [Export] public float AttackIntervalS { get; set; } = 1.5f;
     /// <summary>PLACEHOLDER: chance an attack wounds (before trench protection).</summary>

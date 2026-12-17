@@ -19,11 +19,13 @@ public partial class Battle : Node3D
     public Horde Horde;
     public Node3D TrenchRoot;
     public SoldierPool Soldiers;
+    public Vision Vision;
+    float _visT;
     public RandomNumberGenerator Rng = new();
     public double SimTime;
     public Outcome Result = Outcome.Running;
     public List<Unit> Units = new();
-    public double LastStepMs, LastRenderMs;
+    public double LastStepMs, LastRenderMs, LastVisionMs;
     public int TotalZombiesStart;
 
     // tracers / blast flashes (visual only)
@@ -68,6 +70,10 @@ public partial class Battle : Node3D
             u.Activate();
         }
 
+        Vision = new Vision();
+        Vision.Init(this, Terrain, GetTree());
+        Vision.UpdateNow(Units, Soldiers);
+
         _fx = new ImmediateMesh();
         _fxMi = new MeshInstance3D
         {
@@ -100,6 +106,8 @@ public partial class Battle : Node3D
         Horde.Step(dt, SimTime);
         Soldiers.Step(dt, Horde);
         foreach (var u in Units) u.Step(dt, SimTime);
+        _visT -= dt;
+        if (_visT <= 0f) { _visT = 0.3f; var vsw = Stopwatch.StartNew(); Vision.Update(Units, Soldiers); LastVisionMs = vsw.Elapsed.TotalMilliseconds; }
     }
 
     public override void _Process(double delta)
@@ -122,7 +130,7 @@ public partial class Battle : Node3D
         var rs = Stopwatch.StartNew();
         var cam = GetViewport().GetCamera3D();
         Vector3 cp = cam != null ? cam.GlobalPosition : Vector3.Zero;
-        Horde.Render(cp);
+        Horde.Render(cp, Vision);
         foreach (var u in Units) u.Render(cp);
         DrawFx(real);
         LastRenderMs = rs.Elapsed.TotalMilliseconds;
@@ -211,7 +219,7 @@ public partial class Battle : Node3D
         if (SimTime >= _autoNextLog)
         {
             _autoNextLog += 20;
-            GD.Print($"[Auto] t={SimTime:F0}s zombies={Horde.Alive} moving={Horde.Moving} fighting={Horde.Fighting} soldiers={Soldiers.AliveCount} infected={Soldiers.InfectedAlive} rises={Horde.PendingRises} sources={Sound.ActiveCount} audibleCells={Sound.AudibleCells} stepMs={LastStepMs:F2} renderMs={LastRenderMs:F2} fps={Engine.GetFramesPerSecond():F0} result={Result}");
+            GD.Print($"[Auto] t={SimTime:F0}s zombies={Horde.Alive} moving={Horde.Moving} fighting={Horde.Fighting} soldiers={Soldiers.AliveCount} infected={Soldiers.InfectedAlive} rises={Horde.PendingRises} sources={Sound.ActiveCount} audibleCells={Sound.AudibleCells} visionMs={LastVisionMs:F1} stepMs={LastStepMs:F2} renderMs={LastRenderMs:F2} fps={Engine.GetFramesPerSecond():F0} result={Result}");
         }
         if (_autoMode == "trench" && SimTime >= _autoNextTrench)
         {

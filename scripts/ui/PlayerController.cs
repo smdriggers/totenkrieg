@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Linq;
 using Godot;
 
@@ -8,7 +8,7 @@ public partial class PlayerController : CanvasLayer
     RtsCamera _rig;
     Label _stats, _help, _banner, _sel;
     Control _overlay;
-    bool _dragging, _fireArmed;
+    bool _dragging, _fireArmed, _debug;
     Vector2 _dragStart, _dragNow;
     readonly List<Unit> _selected = new();
     string _toast = ""; float _toastT;
@@ -30,7 +30,7 @@ public partial class PlayerController : CanvasLayer
             "LMB select (drag a box, Shift adds)   Ctrl+A all units   RMB move  |  RMB on a trench = occupy it\n" +
             "F then LMB = fire at that point   H hold position (fire at will)   X cease fire   G dig in\n" +
             "WASD pan   Q/E rotate   wheel zoom   MMB drag orbit   screen edges scroll   Shift = faster\n" +
-            "Space pause   1-5 sim speed (x1 x2 x4 x8 x16)   F4 sound rings   F2 occlusion areas   F1 hide this";
+            "Space pause   1-5 sim speed (x1 x2 x4 x8 x16)   F4 sound rings   F2 occlusion areas   F3 debug: reveal everything   F1 hide this";
         _banner = MakeLabel(Vector2.Zero, 56);
         _banner.SetAnchorsPreset(Control.LayoutPreset.CenterTop);
         _banner.Position = new Vector2(-380, 120);
@@ -55,7 +55,7 @@ public partial class PlayerController : CanvasLayer
         if (b == null) return;
         int t = (int)b.SimTime;
         _stats.Text =
-            $"T+{t / 60:00}:{t % 60:00}  x{b.TimeScale:0.#}{(b.Paused ? "  PAUSED" : "")}   |   Zombies {b.Horde.Alive}  (shuffling {b.Horde.Moving}, in melee {b.Horde.Fighting})   |   Soldiers {b.Soldiers.AliveCount}/{b.Soldiers.Count}  (infected {b.Soldiers.InfectedAlive}, turned/rising {b.Soldiers.TurnedTotal})\n" +
+            $"T+{t / 60:00}:{t % 60:00}  x{b.TimeScale:0.#}{(b.Paused ? "  PAUSED" : "")}   |   {(_debug ? $"Zombies {b.Horde.Alive} (shuffling {b.Horde.Moving}, in melee {b.Horde.Fighting})  [DEBUG: fog off]" : $"Zombies in sight {b.Horde.VisibleCount}")}   |   Soldiers {b.Soldiers.AliveCount}/{b.Soldiers.Count}  (infected {b.Soldiers.InfectedAlive}, turned/rising {b.Soldiers.TurnedTotal})\n" +
             $"Sound sources {b.Sound.ActiveCount}   |   sim {b.LastStepMs:0.0} ms/step  render-prep {b.LastRenderMs:0.0} ms   {Engine.GetFramesPerSecond():0} fps" +
             (_fireArmed ? "\nFIRE: click a point on the map (Esc cancels)" : "");
         if (_toastT > 0) { _toastT -= (float)delta; _stats.Text += "\n" + _toast; }
@@ -113,6 +113,7 @@ public partial class PlayerController : CanvasLayer
             {
                 case Key.F1: _help.Visible = !_help.Visible; break;
                 case Key.F2: OcclusionArea.ShowAtRuntime = !OcclusionArea.ShowAtRuntime; break;
+                case Key.F3: _debug = !_debug; b.Vision.SetEnabled(!_debug); break;
                 case Key.F4: b.Sound.ShowRings = !b.Sound.ShowRings; break;
                 case Key.Space: b.Paused = !b.Paused; break;
                 case Key.Key1: b.TimeScale = 1; break;

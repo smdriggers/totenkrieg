@@ -15,6 +15,9 @@ public partial class UnitStats : Resource
     /// <summary>PLACEHOLDER: soldiers that fall behind their place run at this multiple of walking speed to catch up.</summary>
     [Export] public float RunMultiplier { get; set; } = 2.2f;
 
+    /// <summary>PLACEHOLDER: how far this unit can see over open, level ground (blocked by terrain, forest, buildings, hedges).</summary>
+    [Export] public float VisionRangeM { get; set; } = 600f;
+
     [ExportGroup("Direct fire (rifles, MGs)")]
     /// <summary>PLACEHOLDER</summary>
     [Export] public float RangeM { get; set; } = 450f;
@@ -22,8 +25,8 @@ public partial class UnitStats : Resource
     [Export] public float ShotsPerMinute { get; set; } = 15f;
     [Export] public bool RatePerSoldier { get; set; } = true;
     /// <summary>PLACEHOLDER hit chance at point blank and at max range.</summary>
-    [Export] public float HitChanceNear { get; set; } = 0.30f;
-    [Export] public float HitChanceFar { get; set; } = 0.03f;
+    [Export] public float HitChanceNear { get; set; } = 0.18f;
+    [Export] public float HitChanceFar { get; set; } = 0.015f;
     [Export] public float Damage { get; set; } = 1f;
     [Export] public SoundProfile FireSound { get; set; }
     /// <summary>Radius around a Fire-at point that a unit will shoot zombies in.</summary>

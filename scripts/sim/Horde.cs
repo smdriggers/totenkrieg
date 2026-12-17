@@ -8,7 +8,7 @@ using Godot;
 public partial class Horde : Node3D
 {
     [Export] public ZombieStats Stats { get; set; }
-    [Export] public int Capacity { get; set; } = 16000;
+    [Export] public int Capacity { get; set; } = 30000;
     [Export] public float NearLodM { get; set; } = 220f;
 
     public int Alive;
@@ -46,7 +46,7 @@ public partial class Horde : Node3D
         Rng.Seed = 12345;
         var capsule = new CapsuleMesh { Radius = 0.3f, Height = 1.7f, RadialSegments = 6, Rings = 2 };
         var box = new BoxMesh { Size = new Vector3(0.6f, 1.7f, 0.6f) };
-        _near = new MmLayer(this, "ZombiesNear", capsule, Capacity);
+        _near = new MmLayer(this, "ZombiesNear", capsule, 12000);
         _far = new MmLayer(this, "ZombiesFar", box, Capacity);
     }
 
@@ -187,10 +187,13 @@ public partial class Horde : Node3D
 
     static readonly Color Idle = new(0.42f, 0.50f, 0.38f), Moves = new(0.66f, 0.36f, 0.28f), Atks = new(0.85f, 0.12f, 0.10f);
 
-    public void Render(Vector3 cam)
+    public int VisibleCount;
+
+    public void Render(Vector3 cam, Vision vision)
     {
         if (_near == null) return;
         var T = Terrain.Instance;
+        VisibleCount = 0;
         _near.Begin(); _far.Begin();
         float n2 = NearLodM * NearLodM;
         for (int i = 0; i < _high; i++)
@@ -198,11 +201,13 @@ public partial class Horde : Node3D
             byte m = Mode[i];
             if (m == 0) continue;
             float x = X[i], z = Z[i];
+            if (vision != null && !vision.IsVisible(x, z)) continue;     // in fog of war: not drawn
+            VisibleCount++;
             float y = T.HeightAt(x, z);
             float dx = x - cam.X, dz = z - cam.Z, dy = y - cam.Y;
             float d2 = dx * dx + dy * dy + dz * dz;
             var c = m == 1 ? Idle : (m == 2 ? Moves : Atks);
-            if (d2 < n2) _near.Add(x, y + 0.85f, z, 1f, 1f, 1f, 0f, c);
+            if (d2 < n2 && _near.N < _near.Cap) _near.Add(x, y + 0.85f, z, 1f, 1f, 1f, 0f, c);
             else
             {
                 float s = Mathf.Clamp(Mathf.Sqrt(d2) / 130f, 1f, 14f);

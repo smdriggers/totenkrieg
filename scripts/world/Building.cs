@@ -1,4 +1,4 @@
-using Godot;
+﻿using Godot;
 
 /// <summary>Greybox house / barn / church. Blocks movement at runtime. Resize in the inspector.</summary>
 [Tool, GlobalClass]
@@ -17,6 +17,8 @@ public partial class Building : Node3D
     [Export] public bool SnapToGround { get; set; } = true;
 
     void Queue() { if (IsInsideTree()) CallDeferred(nameof(Build)); }
+
+    public override void _EnterTree() { AddToGroup("buildings"); }
 
     public override void _Ready()
     {

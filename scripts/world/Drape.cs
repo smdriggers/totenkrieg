@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using Godot;
 
 /// <summary>Helpers to build ground-hugging meshes (roads, hedges, trenches) from Path3D curves.</summary>
@@ -102,5 +102,5 @@ public static class Drape
     }
 
     public static StandardMaterial3D VertexColorMaterial(float roughness = 1f) =>
-        new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = roughness };
+        new StandardMaterial3D { VertexColorUseAsAlbedo = true, VertexColorIsSrgb = true, Roughness = roughness };
 }

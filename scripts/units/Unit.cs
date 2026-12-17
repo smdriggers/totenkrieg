@@ -431,6 +431,9 @@ public partial class Unit : Node3D
                 {
                     horde.GatherNear(Anchor, _stats.RangeM, 64, Targets);
                 }
+                // line of sight: units only engage zombies somebody can see (fog of war)
+                var vis = Battle.I.Vision;
+                Targets.RemoveAll(i => { var p = horde.PosOf(i); return !vis.IsVisible(p.X, p.Y); });
             }
             // "Fire" at a point shoots at that area whether or not anything is in it (suppressive / bait fire).
             // "Hold position" only fires when a zombie is in range.

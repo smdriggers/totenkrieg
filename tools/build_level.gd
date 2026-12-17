@@ -62,13 +62,13 @@ func _make_resources() -> Dictionary:
 	var u: Object = _cs("data/UnitStats.cs")
 	u.set("DisplayName", "Rifleman (Gewehr 98)"); u.set("Tint", Color(0.42, 0.45, 0.36))
 	u.set("RangeM", 450.0); u.set("ShotsPerMinute", 12.0); u.set("RatePerSoldier", true)
-	u.set("HitChanceNear", 0.30); u.set("HitChanceFar", 0.03); u.set("FireSound", d["snd_squad"])
+	u.set("HitChanceNear", 0.18); u.set("HitChanceFar", 0.015); u.set("FireSound", d["snd_squad"])
 	d["stats_rifle"] = _save(u, "res://data/stats_rifleman.tres")
 
 	u = _cs("data/UnitStats.cs")
 	u.set("DisplayName", "MG08 team"); u.set("Tint", Color(0.30, 0.33, 0.30))
 	u.set("RangeM", 1200.0); u.set("ShotsPerMinute", 500.0); u.set("RatePerSoldier", false)
-	u.set("HitChanceNear", 0.28); u.set("HitChanceFar", 0.05); u.set("FireAreaRadiusM", 60.0); u.set("FireSound", d["snd_mg"])
+	u.set("HitChanceNear", 0.22); u.set("HitChanceFar", 0.03); u.set("FireAreaRadiusM", 60.0); u.set("FireSound", d["snd_mg"])
 	d["stats_mg"] = _save(u, "res://data/stats_mg_team.tres")
 
 	u = _cs("data/UnitStats.cs")
@@ -213,17 +213,13 @@ func _make_level(res: Dictionary) -> void:
 			gx += bw
 		gz += bh
 
-	# prepared trenches on the east edge of the village
-	var t1 := _path(lvl.get_node("Trenches"), "world/Trench.cs", "Trench_East", [Vector3(235, 0, -270), Vector3(255, 0, -200), Vector3(235, 0, -130), Vector3(255, 0, -60), Vector3(235, 0, 10), Vector3(255, 0, 80), Vector3(235, 0, 150), Vector3(255, 0, 220), Vector3(235, 0, 290)], false)
-	t1.set("Depth", 1.0)
-	var t2 := _path(lvl.get_node("Trenches"), "world/Trench.cs", "Trench_North", [Vector3(-160, 0, -230), Vector3(-80, 0, -250), Vector3(0, 0, -230), Vector3(80, 0, -250), Vector3(160, 0, -230)], false)
-	t2.set("Depth", 1.0)
+	# (no prepared trenches: the player has to dig in)
 
 	# zombie spawners, far from the village
 	var sp_i := 0
 	for s in [[Vector3(2300, 0, -1600), 2000], [Vector3(2400, 0, -800), 2000], [Vector3(2500, 0, 0), 2000], [Vector3(2400, 0, 800), 2000], [Vector3(2300, 0, 1600), 2000]]:
 		var zs: Node = _cs("world/ZombieSpawner.cs")
-		zs.set("Count", s[1]); zs.set("RadiusM", 160.0); zs.set("Seed", 100 + sp_i)
+		zs.set("Count", 4000); zs.set("RadiusM", 160.0); zs.set("Seed", 100 + sp_i)
 		_add(spawners, zs, "Spawner_%d" % sp_i, s[0]); sp_i += 1
 
 	# player units. Facing east: yaw -90 degrees.

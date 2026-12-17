@@ -10,3 +10,4 @@ DisplayName = "Light field gun"
 Tint = Color(0.34, 0.34, 0.3, 1)
 MoveSpeedMps = 1.3
 FireSound = ExtResource("2_rcfmd")
+VisionRangeM = 350.0

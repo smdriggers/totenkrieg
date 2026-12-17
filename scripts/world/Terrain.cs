@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using Godot;
 
 /// <summary>
@@ -20,7 +20,7 @@ public partial class Terrain : Node3D
     [Export] public float MapSizeM { get => _mapSize; set { _mapSize = value; Queue(); } }
     [Export] public float CellM { get => _cell; set { _cell = Mathf.Max(5f, value); Queue(); } }
     [Export] public int NoiseSeed { get => _seed; set { _seed = value; Queue(); } }
-    /// <summary>Base elevation (m) — the Ardennes plateau sits around 350-600 m.</summary>
+    /// <summary>Base elevation (m) â€” the Ardennes plateau sits around 350-600 m.</summary>
     [Export] public float PlateauElevationM { get => _plateau; set { _plateau = value; Queue(); } }
     [Export] public float HillAmplitudeM { get => _hillAmp; set { _hillAmp = value; Queue(); } }
     [Export] public float HillWavelengthM { get => _hillWave; set { _hillWave = value; Queue(); } }
@@ -179,9 +179,9 @@ public partial class Terrain : Node3D
         var verts = new Vector3[n * n];
         var norms = new Vector3[n * n];
         var cols = new Color[n * n];
-        var grass = new Color(0.36f, 0.50f, 0.22f);
-        var grass2 = new Color(0.44f, 0.54f, 0.24f);
-        var steep = new Color(0.33f, 0.31f, 0.22f);
+        var grass = new Color(0.30f, 0.42f, 0.17f);
+        var grass2 = new Color(0.36f, 0.46f, 0.19f);
+        var steep = new Color(0.33f, 0.30f, 0.20f);
         var water = new Color(0.20f, 0.38f, 0.55f);
         for (int j = 0; j < n; j++)
             for (int i = 0; i < n; i++)
@@ -216,7 +216,7 @@ public partial class Terrain : Node3D
         arr[(int)Mesh.ArrayType.Index] = idxs;
         var am = new ArrayMesh();
         am.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arr);
-        am.SurfaceSetMaterial(0, new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = 1f });
+        am.SurfaceSetMaterial(0, new StandardMaterial3D { VertexColorUseAsAlbedo = true, VertexColorIsSrgb = true, Roughness = 1f });
         _mesh = new MeshInstance3D { Name = "TerrainMesh", Mesh = am, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
         AddChild(_mesh);
     }

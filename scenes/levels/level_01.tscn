@@ -891,14 +891,6 @@ Stats = ExtResource("6_uujh0")
 
 [node name="Trenches" type="Node3D" parent="." unique_id=261070450]
 
-[node name="Trench_East" type="Path3D" parent="Trenches" unique_id=1649890317]
-curve = SubResource("Curve3D_pff7q")
-script = ExtResource("7_3t34l")
-
-[node name="Trench_North" type="Path3D" parent="Trenches" unique_id=1254060559]
-curve = SubResource("Curve3D_ga44r")
-script = ExtResource("7_3t34l")
-
 [node name="Village" type="Node3D" parent="." unique_id=1501992059]
 
 [node name="VillageOcclusion" type="Node3D" parent="Village" unique_id=1432862319]
@@ -2408,30 +2400,35 @@ script = ExtResource("13_cag23")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2300, 0, -1600)
 script = ExtResource("14_3pila")
 RadiusM = 160.0
+Count = 4000
 Seed = 100
 
 [node name="Spawner_1" type="Node3D" parent="ZombieSpawners" unique_id=1763345975]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2400, 0, -800)
 script = ExtResource("14_3pila")
 RadiusM = 160.0
+Count = 4000
 Seed = 101
 
 [node name="Spawner_2" type="Node3D" parent="ZombieSpawners" unique_id=1254191858]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2500, 0, 0)
 script = ExtResource("14_3pila")
 RadiusM = 160.0
+Count = 4000
 Seed = 102
 
 [node name="Spawner_3" type="Node3D" parent="ZombieSpawners" unique_id=1924392147]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2400, 0, 800)
 script = ExtResource("14_3pila")
 RadiusM = 160.0
+Count = 4000
 Seed = 103
 
 [node name="Spawner_4" type="Node3D" parent="ZombieSpawners" unique_id=1828367237]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2300, 0, 1600)
 script = ExtResource("14_3pila")
 RadiusM = 160.0
+Count = 4000
 Seed = 104
 
 [node name="Units" type="Node3D" parent="." unique_id=1388422289]

@@ -289,41 +289,44 @@ public partial class SoundSystem : Node3D
         if (!ShowRings || _snap.Length == 0 || Terrain.Instance == null) { _ringMi.Visible = false; return; }
         _ringMi.Visible = true;
         _ring.SurfaceBegin(Mesh.PrimitiveType.Lines);
-        const int segs = 72;
-        float speed = Settings.SpeedMps;
+        float speed = Settings.SpeedMps, maxR = Settings.RingMaxAgeS * speed;
+        // A sound is a band travelling outwards: its leading edge left when it started, its trailing edge leaves when it stops.
+        // A continuous source (MG, squad) therefore stays "on" -- one leading edge and a steady marker at the source -- until it is off.
         foreach (var s in _snap)
         {
             double age = Now - s.Start;
-            if (age < 0 || age > Settings.RingMaxAgeS) { if (!(s.End > Now)) continue; }
-            // continuous sources emit a new ring every 2 s while active
-            double period = s.OneShot ? 100.0 : 2.0;
-            double last = Math.Min(Now, s.End);
-            for (double t = s.Start; t <= last; t += period)
+            if (age < 0) continue;
+            bool on = double.IsPositiveInfinity(s.End) || Now < s.End;
+            var warm = s.OneShot ? new Color(1f, 0.6f, 0.2f) : new Color(1f, 0.95f, 0.5f);
+            float rl = (float)(age * speed);
+            if (rl < maxR) Circle(s.Pos, rl, new Color(warm.R, warm.G, warm.B, 0.6f * (1f - rl / maxR)));
+            if (!on)
             {
-                double a = Now - t;
-                if (a > Settings.RingMaxAgeS) continue;
-                float r = (float)(a * speed);
-                if (r < 1f) continue;
-                float alpha = (float)(1.0 - a / Settings.RingMaxAgeS) * 0.55f;
-                var col = s.OneShot ? new Color(1f, 0.6f, 0.2f, alpha) : new Color(1f, 0.95f, 0.5f, alpha);
-                Vector3 prev = default;
-                for (int i = 0; i <= segs; i++)
-                {
-                    float ang = i * Mathf.Tau / segs;
-                    float x = s.Pos.X + Mathf.Cos(ang) * r, z = s.Pos.Z + Mathf.Sin(ang) * r;
-                    var p = new Vector3(x, Terrain.Instance.HeightAt(x, z) + 1.5f, z);
-                    if (i > 0)
-                    {
-                        _ring.SurfaceSetColor(col); _ring.SurfaceAddVertex(prev);
-                        _ring.SurfaceSetColor(col); _ring.SurfaceAddVertex(p);
-                    }
-                    prev = p;
-                }
+                float rt = (float)((Now - s.End) * speed);
+                if (rt > 1f && rt < maxR) Circle(s.Pos, rt, new Color(warm.R * 0.7f, warm.G * 0.7f, warm.B * 0.7f, 0.4f * (1f - rt / maxR)));
             }
+            else if (!s.OneShot) Circle(s.Pos, 22f, new Color(1f, 0.5f, 0.15f, 0.9f));   // steady "this is making noise" marker
         }
-        if (_ring.GetSurfaceCount() == 0) { }
         _ring.SurfaceSetColor(new Color(0, 0, 0, 0)); _ring.SurfaceAddVertex(Vector3.Zero);
         _ring.SurfaceSetColor(new Color(0, 0, 0, 0)); _ring.SurfaceAddVertex(Vector3.Zero);   // keeps the surface valid when no ring is visible
         _ring.SurfaceEnd();
+    }
+
+    void Circle(Vector3 c, float r, Color col)
+    {
+        const int segs = 96;
+        Vector3 prev = default;
+        for (int i = 0; i <= segs; i++)
+        {
+            float ang = i * Mathf.Tau / segs;
+            float x = c.X + Mathf.Cos(ang) * r, z = c.Z + Mathf.Sin(ang) * r;
+            var p = new Vector3(x, Terrain.Instance.HeightAt(x, z) + 1.5f, z);
+            if (i > 0)
+            {
+                _ring.SurfaceSetColor(col); _ring.SurfaceAddVertex(prev);
+                _ring.SurfaceSetColor(col); _ring.SurfaceAddVertex(p);
+            }
+            prev = p;
+        }
     }
 }
