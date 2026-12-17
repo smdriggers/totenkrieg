@@ -120,7 +120,7 @@ public static class TrenchNet
     // ------------------------------------------------------------------ relief (trench cut + rampart)
 
     // PLACEHOLDERS: how deep a finished trench is cut, how high its spoil rampart is, and how far from the trench centre.
-    public const float CutDepthM = 1.6f, CutReachM = 4f, RampartHeightM = 1.0f, RampartOffsetM = 4.5f, RampartReachM = 3.5f;
+    public const float CutDepthM = 1.8f, CutReachM = 4.5f, RampartHeightM = 1.0f, RampartOffsetM = 4.5f, RampartReachM = 3.5f;
 
     static bool Live(Trench t, Trench exclude) =>
         t != exclude && GodotObject.IsInstanceValid(t) && !t.IsQueuedForDeletion() && t.IsInsideTree() && t.Curve != null && t.Curve.PointCount >= 2;

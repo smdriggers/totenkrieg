@@ -4,7 +4,9 @@ using Godot;
 /// <summary>Helpers to build ground-hugging meshes (roads, hedges, trenches) from Path3D curves.</summary>
 public static class Drape
 {
-    public static float Ground(float x, float z) => Terrain.Instance != null ? Terrain.Instance.HeightAt(x, z) : 0f;
+    /// <summary>When true, Ground() is the surface without trench cuts and ramparts (used to draw the works themselves).</summary>
+    public static bool UseSurface;
+    public static float Ground(float x, float z) => Terrain.Instance == null ? 0f : UseSurface ? Terrain.Instance.HeightNoWorks(x, z) : Terrain.Instance.HeightAt(x, z);
 
     /// <summary>Sample the curve in world space (x,z real, y = ground).</summary>
     public static List<Vector3> SampleWorld(Path3D path, float interval = 4f)
@@ -55,11 +57,21 @@ public static class Drape
     static Vector3 Lift(Vector3 p, float yOff) => new Vector3(p.X, Ground(p.X, p.Z) + yOff, p.Z);
 
     /// <summary>Wall / hedge: a box-section extrusion along the path.</summary>
-    public static ArrayMesh Wall(Path3D path, float width, float height, float yOff, Color color)
+    public static ArrayMesh Wall(Path3D path, float width, float height, float yOff, Color color, System.Func<Vector3, float> lateral = null)
     {
         var pts = SampleWorld(path);
         if (pts.Count < 2) return null;
         var inv = path.GlobalTransform.AffineInverse();
+        if (lateral != null)
+        {
+            var moved = new List<Vector3>(pts.Count);
+            for (int i = 0; i < pts.Count; i++)
+            {
+                var sd = Side(pts, i); var q = pts[i] + sd * lateral(sd);
+                moved.Add(new Vector3(q.X, Ground(q.X, q.Z), q.Z));
+            }
+            pts = moved;
+        }
         var st = new SurfaceTool();
         st.Begin(Mesh.PrimitiveType.Triangles);
         st.SetColor(color);

@@ -102,7 +102,7 @@ public static class Relief
     /// <summary>Dig: lowers the vertices near (x,z) to at most -depth*falloff. Min-merged, so overlapping cuts don't add.</summary>
     public static void StampCut(float x, float z, float depth, float reach)
     {
-        ForVertices(x, z, reach, (idx, d) => { float v = -depth * (1f - d / reach); if (v < Cut[idx]) Cut[idx] = v; });
+        ForVertices(x, z, reach, (idx, d) => { float v = -depth * Mathf.Min(1f, (1f - d / reach) * 1.8f); if (v < Cut[idx]) Cut[idx] = v; });
     }
 
     /// <summary>Rampart: raises the vertices near (x,z) to at most height*falloff. Max-merged.</summary>
