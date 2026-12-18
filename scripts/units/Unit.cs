@@ -502,6 +502,8 @@ public partial class Unit : Node3D
 
     // ---------------------------------------------------------------- direct fire (rifles, MGs)
 
+    const int MaxClearTargets = 16;
+    readonly List<(float d2, int i)> _scan = new();
     float _areaStop = -1f;          // >= 0: area fire is blocked this far along the line to OrderPos
     protected bool CanFireNow => Order == OrderKind.FireAt || Order == OrderKind.Hold || (Order == OrderKind.Occupy && InTrench);
 
@@ -525,10 +527,20 @@ public partial class Unit : Node3D
                     horde.GatherNear(Anchor, _stats.RangeM, 64, Targets);
                 }
                 // line of sight: units only engage zombies somebody can see (fog of war)
+                // direct fire: relief, ramparts, piles, trees and buildings between us and the target stop the bullet.
+                // The gather can return hundreds of zombies; shots go at the closest, so test nearest-first and stop once
+                // there are enough clear ones to keep firing between scans.
                 var vis = Battle.I.Vision;
-                Targets.RemoveAll(i => { var p = horde.PosOf(i); return !vis.IsVisible(p.X, p.Y); });
-                // direct fire: relief, ramparts, piles, trees and buildings between us and the target stop the bullet
-                Targets.RemoveAll(i => { var p = horde.PosOf(i); return !vis.ShotClear(Anchor.X, Anchor.Y, p.X, p.Y, out _); });
+                _scan.Clear();
+                foreach (var i in Targets) { var p = horde.PosOf(i); _scan.Add(((p - Anchor).LengthSquared(), i)); }
+                _scan.Sort((a, b) => a.d2.CompareTo(b.d2));
+                Targets.Clear();
+                foreach (var (_, i) in _scan)
+                {
+                    if (Targets.Count >= MaxClearTargets) break;
+                    var p = horde.PosOf(i);
+                    if (vis.IsVisible(p.X, p.Y) && vis.ShotClear(Anchor.X, Anchor.Y, p.X, p.Y, out _)) Targets.Add(i);
+                }
                 _areaStop = -1f;
                 if (Order == OrderKind.FireAt && !vis.ShotClear(Anchor.X, Anchor.Y, OrderPos.X, OrderPos.Y, out _areaStop)) { }
             }
@@ -554,11 +566,14 @@ public partial class Unit : Node3D
                         aim += new Vector2(Mathf.Cos(aa), Mathf.Sin(aa)) * rr;
                     }
                     int z = -1;
-                    while (Targets.Count > 0)
+                    // default aim: the closest live zombie
+                    float best = float.MaxValue;
+                    for (int ti = Targets.Count - 1; ti >= 0; ti--)
                     {
-                        int ti = rng.RandiRange(0, Targets.Count - 1);
-                        if (horde.IsAlive(Targets[ti])) { z = Targets[ti]; break; }
-                        Targets.RemoveAt(ti);
+                        int c = Targets[ti];
+                        if (!horde.IsAlive(c)) { Targets.RemoveAt(ti); continue; }
+                        float d2 = (horde.PosOf(c) - Anchor).LengthSquared();
+                        if (d2 < best) { best = d2; z = c; }
                     }
                     if (z >= 0) aim = horde.PosOf(z);
                     else if (!areaFire) break;
