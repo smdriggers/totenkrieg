@@ -104,6 +104,7 @@ public partial class Battle : Node3D
             if (a.StartsWith("--shot=")) _shotPath = a.Substring(7);
             if (a.StartsWith("--shotframe=")) _shotFrame = int.Parse(a.Substring(12));
             if (a == "--shotquit") _shotQuit = true;
+            if (a == "--visdump") foreach (var u in Units) GD.Print($"[Vis] {u.UnitName} " + Vision.DebugNear(u.Anchor.X, u.Anchor.Y, 150f));
             if (a == "--nofog") Vision.SetEnabled(false);
         }
         GD.Print($"[Battle] ready: {Horde.Alive} zombies, {Soldiers.AliveCount} soldiers, {Units.Count} units, field cell {Sound.Settings?.FieldCellM}");

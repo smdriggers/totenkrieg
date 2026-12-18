@@ -18,6 +18,8 @@ public class Vision
     public float TargetHeightM = 1.0f;     // how high up a zombie must be seen to count as visible
     public float ForestHeightM = 12f;      // trees block sight at this height
     public float HedgeHeightM = 1.8f;
+    public float CloseSeeM = 30f;          // zombies this close to a soldier are always seen, even in a dip
+    public float CloseGroundM = 70f;       // ground this close to a soldier is always lit
     public float SeeThroughNearM = 40f;    // a viewer standing in forest/houses sees this far through it
 
     int _n, _tn; float _half;
@@ -185,7 +187,7 @@ public class Vision
         if (!Enabled) return true;
         int i = (int)((x + _half) / Cell), j = (int)((z + _half) / Cell);
         if (i < 0 || j < 0 || i >= _n || j >= _n) return false;
-        return Visible[j * _n + i] != 0;
+        return (Visible[j * _n + i] & 1) != 0;     // bit 1: a zombie standing there could be seen (bit 2 alone: only the bare ground)
     }
 
     /// <summary>True if a forest/building (>= 2 m) lies between two nearby points. Hedges (1.8 m) don't stop a zombie seeing.</summary>
@@ -307,7 +309,18 @@ public class Vision
         bool inside = NearObstacle(vi, vj);     // in, or right beside, trees/buildings: can look out through them
         int ignore = inside ? (int)(SeeThroughNearM / Cell) : 0;
         int exitMax = inside ? (int)(SeeOutMaxM / Cell) : 0;
-        vis[vc] = 1;
+        // close in, a soldier sees everything around him whatever the ground does: zombies out to CloseSeeM, bare ground to CloseGroundM
+        int rg = (int)(CloseGroundM / Cell);
+        for (int dj = -rg; dj <= rg; dj++)
+            for (int di = -rg; di <= rg; di++)
+            {
+                int ci = vi + di, cj = vj + dj;
+                if (ci < 0 || cj < 0 || ci >= _n || cj >= _n) continue;
+                float dd = Mathf.Sqrt(di * di + dj * dj) * Cell;
+                byte cv = dd <= CloseSeeM ? (byte)3 : (dd <= CloseGroundM ? (byte)2 : (byte)0);
+                if (cv > vis[cj * _n + ci]) vis[cj * _n + ci] = cv;
+            }
+        vis[vc] = 3;
         for (int r = 0; r < rays; r++)
         {
             float a = r * Mathf.Tau / rays, dx = Mathf.Cos(a), dz = Mathf.Sin(a);
@@ -323,10 +336,25 @@ public class Vision
                 if (run && (_obs[c] == 0 || s > exitMax)) run = false;
                 float top = g + (s <= ignore || run ? 0f : _obs[c] * 0.1f);
                 float aT = (g + TargetHeightM - eye) / d, aTop = (top - eye) / d;
-                if (aT >= maxA) vis[c] = 1;
+                // the ground is lit wherever its surface can be seen (so dips look right); a zombie needs its body (TargetHeightM) in view too
+                byte vv = aT >= maxA ? (byte)3 : ((g - eye) / d >= maxA ? (byte)2 : (byte)0);
+                if (vv > vis[c]) vis[c] = vv;
                 if (aTop > maxA) maxA = aTop;
             }
         }
+    }
+
+    public string DebugNear(float x, float z, float r)
+    {
+        var sb = new System.Text.StringBuilder(); int hidden = 0, tot = 0;
+        for (float dz = -r; dz <= r; dz += Cell) for (float dx = -r; dx <= r; dx += Cell)
+        {
+            int i = (int)((x + dx + _half) / Cell), j = (int)((z + dz + _half) / Cell); int c = j * _n + i; tot++;
+            if (Visible[c] == 0) { hidden++; if (hidden % 15 == 1) sb.Append($" ({x + dx:F0},{z + dz:F0}) g={_ground[c]:F1} obs={_obs[c]}"); }
+        }
+        sb.Append(" || profile:");
+        for (int k = 0; k <= 16; k++) { float px = x + 10f * k * 0.945f, pz = z + 10f * k * 0.33f; int c = (int)((pz + _half) / Cell) * _n + (int)((px + _half) / Cell); sb.Append($" {_ground[c]:F1}{(Visible[c] == 0 ? "H" : "")}"); }
+        return $"near ({x:F0},{z:F0}) r={r}: hidden {hidden}/{tot}; own ground={_ground[(int)((z + _half) / Cell) * _n + (int)((x + _half) / Cell)]:F1};{sb}";
     }
 
     public void Dispose() { if (_reliefCb != null) Relief.Edited -= _reliefCb; _reliefCb = null; }
