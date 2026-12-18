@@ -113,6 +113,15 @@ public class Vision
         if (d < 3f) return true;
         float eyeA = T.HeightNoWorks(ax, az) + ShooterHeightM, eyeB = T.HeightAt(bx, bz) + TargetBodyM;
         int steps = Mathf.Max(2, (int)(d / 2.5f));
+        bool outRun = ObstacleAt(ax, az) >= 10f;
+        float tgtRunFrom = d;      // distance from which the line is inside the stand of trees the target stands in
+        if (ObstacleAt(bx, bz) >= 10f)
+            for (float back = 0f; back <= SeeOutMaxM && back < d; back += 2.5f)
+            {
+                float tb = 1f - back / d;
+                if (ObstacleAt(ax + dx * tb, az + dz * tb) < 10f) break;
+                tgtRunFrom = d * tb;
+            }      // shooter / target in trees: shoot through that stand of trees
         for (int s = 1; s < steps; s++)
         {
             float t = (float)s / steps, dist = d * t;
@@ -121,7 +130,9 @@ public class Vision
             float line = eyeA + (eyeB - eyeA) * t;
             float ground = dist < ParapetM ? T.HeightNoWorks(x, z) : T.HeightAt(x, z);
             float top = ground;
-            if (dist > ForestClearM && d - dist > ForestClearM) top += ObstacleAt(x, z);
+            float ob = ObstacleAt(x, z);
+            if (outRun && (ob < 10f || dist > SeeOutMaxM)) outRun = false;
+            if (dist > ForestClearM && d - dist > ForestClearM && !outRun && dist < tgtRunFrom) top += ob;
             if (top > line) { stopDist = dist; return false; }
         }
         return true;
@@ -189,6 +200,19 @@ public class Vision
             if (i < 0 || j < 0 || i >= _n || j >= _n) return true;
             if (_obs[j * _n + i] >= 20) return true;
         }
+        return false;
+    }
+
+    public float SeeOutMaxM = 120f;    // a viewer in a forest sees out through up to this much continuous forest
+
+    bool NearObstacle(int i, int j)
+    {
+        for (int dj = -1; dj <= 1; dj++)
+            for (int di = -1; di <= 1; di++)
+            {
+                int a = i + di, b = j + dj;
+                if (a >= 0 && b >= 0 && a < _n && b < _n && _obs[b * _n + a] >= 100) return true;     // forest or building, not hedges
+            }
         return false;
     }
 
@@ -280,13 +304,15 @@ public class Vision
         float eye = _ground[vc] + EyeHeightM;
         int steps = (int)(v.Range / Cell);
         int rays = Mathf.Max(64, (int)(Mathf.Tau * steps * 1.4f));
-        bool inside = _obs[vc] > 0;
+        bool inside = NearObstacle(vi, vj);     // in, or right beside, trees/buildings: can look out through them
         int ignore = inside ? (int)(SeeThroughNearM / Cell) : 0;
+        int exitMax = inside ? (int)(SeeOutMaxM / Cell) : 0;
         vis[vc] = 1;
         for (int r = 0; r < rays; r++)
         {
             float a = r * Mathf.Tau / rays, dx = Mathf.Cos(a), dz = Mathf.Sin(a);
             float maxA = -1e9f;
+            bool run = inside;       // still inside the obstacle the viewer stands in: transparent until the ray leaves it
             for (int s = 1; s <= steps; s++)
             {
                 float d = s * Cell;
@@ -294,7 +320,8 @@ public class Vision
                 if (i < 0 || j < 0 || i >= _n || j >= _n) break;
                 int c = j * _n + i;
                 float g = _ground[c];
-                float top = g + (s <= ignore ? 0f : _obs[c] * 0.1f);
+                if (run && (_obs[c] == 0 || s > exitMax)) run = false;
+                float top = g + (s <= ignore || run ? 0f : _obs[c] * 0.1f);
                 float aT = (g + TargetHeightM - eye) / d, aTop = (top - eye) / d;
                 if (aT >= maxA) vis[c] = 1;
                 if (aTop > maxA) maxA = aTop;
