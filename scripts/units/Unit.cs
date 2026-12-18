@@ -174,6 +174,10 @@ public partial class Unit : Node3D
     /// <summary>How far to either side of the weapon the crew stand in the portrait.</summary>
     protected virtual float PortraitCrewM => 0.9f;
 
+    /// <summary>Share of its ammunition the unit has left (1 = full), shown as the card's ammo bar. Always full for now
+    /// (designer's decision): firing doesn't drain it.</summary>
+    public virtual float AmmoLeft => 1f;
+
     /// <summary>The unit's roll by condition: unhurt, wounded, infected (will turn), and lost (dead or turned).</summary>
     public (int fit, int wounded, int infected, int lost) Health()
     {

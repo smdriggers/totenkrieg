@@ -620,12 +620,16 @@ public partial class Battle : Node3D
                 Soldiers.Hits[u.Ids[0]] = 1;
                 Soldiers.Infected[u.Ids[1]] = true; Soldiers.TurnT[u.Ids[1]] = 1e6f; Soldiers.InfectedAlive++;
                 Fell(u.Ids[2]);
+                u.OrderFireAt(u.Anchor + new Vector2(350f, 0f)); _tStage3T = SimTime;
                 GetNode<RtsCamera>("CameraRig").FocusOn(u.GlobalPosition);
                 _cWait = 2; break;
             case 1: Click(GetViewport().GetCamera3D().UnprojectPosition(u.GlobalPosition)); _cWait = 15; break;
             case 2:
+                int fired = u is ArtilleryGun g ? g.ShotsFired : u.RoundsFired;
+                if (fired == 0 && SimTime < _tStage3T + 30) { _tStage--; return; }
                 Check(card.Visible && card.Shown == u, $"{kind}: clicking {u.UnitName} shows its card");
                 Check(card.HealthText == $"{u.SoldierCount - 3} fit   1 wounded   1 infected   1 lost", $"{kind}: health \"{card.HealthText}\"");
+                Check(fired > 0 && card.AmmoShown == 1f, $"{kind}: ammo bar still full after firing ({fired} shots)");
                 Check(card.SplitButton.Visible == (u is RifleSquad) && !card.RejoinButton.Visible, $"{kind}: Split only for infantry");
                 Check(GetViewport().GetVisibleRect().Encloses(card.GetGlobalRect()), $"{kind}: card on screen ({card.GetGlobalRect()})");
                 if (_shotPath != null) GetViewport().GetTexture().GetImage().SavePng($"{_shotPath}_{kind}.png");

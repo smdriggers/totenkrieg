@@ -21,9 +21,10 @@ public partial class UnitCard : PanelContainer
 
     Label _name, _kind, _strength, _health, _status, _share;
     UnitPortrait _picture;
-    Control _bar;
+    Control _bar, _ammoBar;
     int _fit, _wounded, _infected, _lost;
-    static readonly Color FitCol = new(0.45f, 0.72f, 0.35f), WoundedCol = new(0.85f, 0.5f, 0.2f), InfectedCol = new(0.72f, 0.85f, 0.2f), LostCol = new(0.25f, 0.1f, 0.1f);
+    static readonly Color FitCol = new(0.45f, 0.72f, 0.35f), WoundedCol = new(0.85f, 0.5f, 0.2f), InfectedCol = new(0.72f, 0.85f, 0.2f), LostCol = new(0.25f, 0.1f, 0.1f),
+        AmmoCol = new(0.8f, 0.66f, 0.3f), EmptyCol = new(0.22f, 0.2f, 0.14f);
     Control _splitBox;
 
     public override void _Ready()
@@ -54,6 +55,13 @@ public partial class UnitCard : PanelContainer
         _bar.Draw += DrawBar;
         col.AddChild(_bar);
         _health = AddLabel(col, 14);
+        var ammo = new HBoxContainer();
+        ammo.AddThemeConstantOverride("separation", 8);
+        col.AddChild(ammo);
+        AddLabel(ammo, 14).Text = "Ammo";
+        _ammoBar = new Control { CustomMinimumSize = new Vector2(0, 10), MouseFilter = MouseFilterEnum.Ignore, SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsVertical = SizeFlags.ShrinkCenter };
+        _ammoBar.Draw += DrawAmmo;
+        ammo.AddChild(_ammoBar);
         _status = AddLabel(col, 14);
         _status.AutowrapMode = TextServer.AutowrapMode.WordSmart;
 
@@ -107,6 +115,7 @@ public partial class UnitCard : PanelContainer
         _strength.Text = $"{u.AliveSoldiers} / {u.SoldierCount} {(u is RifleSquad ? "soldiers" : "crew")}";
         (_fit, _wounded, _infected, _lost) = u.Health();
         _health.Text = $"{_fit} fit   {_wounded} wounded   {_infected} infected   {_lost} lost";
+        AmmoShown = u.AmmoLeft; _ammoBar.QueueRedraw();
         _bar.QueueRedraw();
         _status.Text = status;
         SplitButton.Disabled = !u.CanSplit;
@@ -126,6 +135,14 @@ public partial class UnitCard : PanelContainer
     }
 
     public string HealthText => _health.Text;
+    /// <summary>How full the ammo bar is drawn (0-1).</summary>
+    public float AmmoShown { get; private set; }
+
+    void DrawAmmo()
+    {
+        _ammoBar.DrawRect(new Rect2(Vector2.Zero, _ammoBar.Size), EmptyCol);
+        _ammoBar.DrawRect(new Rect2(0, 0, _ammoBar.Size.X * AmmoShown, _ammoBar.Size.Y), AmmoCol);
+    }
 
     /// <summary>Strength bar: the unit's roll split into fit, wounded, infected and lost.</summary>
     void DrawBar()
