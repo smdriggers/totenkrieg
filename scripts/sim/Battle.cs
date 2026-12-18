@@ -28,6 +28,13 @@ public partial class Battle : Node3D
     public double LastStepMs, LastRenderMs, LastVisionMs;
     public int TotalZombiesStart;
 
+    /// <summary>A detachment (first) fell in with another unit (second) and is about to be freed.</summary>
+    public event System.Action<Unit, Unit> Merged;
+    /// <summary>Something the player should be told about (shown as a toast).</summary>
+    public event System.Action<string> Notice;
+    public void NotifyMerged(Unit gone, Unit into) => Merged?.Invoke(gone, into);
+    public void Notify(string text) => Notice?.Invoke(text);
+
     // tracers / blast flashes (visual only)
     ImmediateMesh _fx;
     MeshInstance3D _fxMi;
@@ -142,6 +149,7 @@ public partial class Battle : Node3D
         Horde.Step(dt, SimTime);
         Soldiers.Step(dt, Horde);
         foreach (var u in Units) u.Step(dt, SimTime);
+        for (int i = Units.Count - 1; i >= 0; i--) Units[i].TickRejoin();     // may remove that unit from the list
         _visT -= dt;
         if (_visT <= 0f) { _visT = 0.3f; var vsw = Stopwatch.StartNew(); Vision.Update(Units, Soldiers); LastVisionMs = vsw.Elapsed.TotalMilliseconds; }
     }
@@ -469,6 +477,129 @@ public partial class Battle : Node3D
                 break;
         }
     }
+    Unit _m1, _m2, _m3; int _mAlive;
+
+    /// <summary>Put a soldier down without infecting him (test only).</summary>
+    void Fell(int id) { for (int i = 0; i < 200 && Soldiers.Alive[id]; i++) { Soldiers.Hits[id] = 2; Soldiers.Wound(id, Rng, Horde); } }
+
+    /// <summary>--mode=merge: detachments rejoining their company at once, after a march, in a building with limited room, in a trench,
+    /// and each other when the company is gone.</summary>
+    void AutoMerge()
+    {
+        var ui = GetNode<PlayerController>("Player"); var card = ui.Card; var u = _tSquad;
+        if (GetWindow().Size.X < 1600) { GetWindow().Size = new Vector2I(1600, 900); return; }
+        switch (_tStage)
+        {
+            case 0:
+                _tRounds = Units.Count;
+                Click(GetViewport().GetCamera3D().UnprojectPosition(u.GlobalPosition)); _tStage = 1; break;
+            case 1:
+                Check(card.Visible && !card.RejoinButton.Visible, "a company's card has no Rejoin button");
+                Click(card.SplitButton.GetGlobalRect().GetCenter()); _tStage = 2; break;
+            case 2: _tStage = 3; break;     // a frame for the layout
+            case 3: Click(card.ConfirmButton.GetGlobalRect().GetCenter()); _tStage = 4; break;
+            case 4:
+                _m1 = ui.Selection[0];
+                Check(_m1.IsDetachment && _m1.AliveSoldiers == 100 && card.RejoinButton.Visible, "a detachment's card has a Rejoin button");
+                for (int i = 0; i < 5; i++) Soldiers.Hits[_m1.Ids[i]] = 1;
+                _tStage = 5; break;
+            case 5: Click(card.RejoinButton.GetGlobalRect().GetCenter()); _tStage = 6; break;
+            case 6:
+            {
+                int hits = 0; foreach (var id in u.Ids) if (Soldiers.Hits[id] == 1) hits++;
+                Check(u.AliveSoldiers == 200 && u.SoldierCount == 200, $"split then rejoin restores the company ({u.AliveSoldiers}/{u.SoldierCount})");
+                Check(hits == 5, $"wounds came along ({hits} wounded)");
+                Check(Units.Count == _tRounds && !Units.Contains(_m1) && !IsInstanceValid(_m1), "the detachment is gone from the battle");
+                Check(RollsConsistent(), "no soldier still belongs to it");
+                Check(ui.Selection.Count == 1 && ui.Selection[0] == u && card.Shown == u, "the company is selected instead");
+                // far away, with a man lost
+                _m1 = u.Split(60); Fell(_m1.Ids[0]);
+                Check(_m1.UnitName == "Squad 1 Det 2", $"detachment names aren't reused ({_m1.UnitName})");
+                _m1.OrderMove(u.Anchor + new Vector2(-40f, -150f));
+                _tStage3T = SimTime; _tStage = 7; break;
+            }
+            case 7:
+                if (_m1.Order != OrderKind.Idle) break;
+                Check(_m1.OrderRejoin() == null && _m1.Rejoining && Units.Contains(_m1) && u.AliveSoldiers == 140, "too far away: it marches back first");
+                _m1.OrderMove(_m1.Anchor + new Vector2(-5f, 0f));
+                Check(!_m1.Rejoining, "a move order cancels rejoining");
+                _m1.OrderRejoin(); _tStage3T = SimTime; _tStage = 8; break;
+            case 8:
+                if (Units.Contains(_m1) && SimTime < _tStage3T + 200) break;
+                Check(!Units.Contains(_m1) && u.AliveSoldiers == 199 && u.SoldierCount == 200, $"fell in on arrival after {SimTime - _tStage3T:F0} s ({u.AliveSoldiers}/{u.SoldierCount}, one fallen)");
+                Check(ui.Selection.Count == 1 && ui.Selection[0] == u, "a detachment that wasn't selected leaves the selection alone");
+                Check(RollsConsistent(), "rolls consistent after the march");
+                // company of 99 into a house of 130: 20 fit, 80 don't, and neither does a second 20 once the first is in
+                _m3 = u.Split(100); _m1 = _m3.Split(20); _m2 = _m3.Split(20);
+                _tBld = NearestFitting(u, null, 130);
+                Check(_tBld != null && _tBld.EffectiveCapacity >= 119 && u.OrderGarrison(_tBld), $"company of {u.AliveSoldiers} sent into {_tBld?.DisplayName} ({_tBld?.EffectiveCapacity} places)");
+                {
+                    var why = _m3.OrderRejoin();
+                    Check(why != null && !_m3.Rejoining && _m3.Order == OrderKind.Idle, $"refused at once: \"{why}\"");
+                }
+                Check(_m1.OrderRejoin() == null && _m2.OrderRejoin() == null, "20 men can rejoin");
+                _tStage3T = SimTime; _tStage = 9; break;
+            case 9:
+            {
+                bool one = Units.Contains(_m1) != Units.Contains(_m2);
+                var rest = Units.Contains(_m1) ? _m1 : _m2;
+                if (!(one && u.InBuilding && !rest.Rejoining) && SimTime < _tStage3T + 900) break;
+                Check(one && u.AliveSoldiers == 119, $"one of the two rejoined the garrison ({u.AliveSoldiers})");
+                Check(one && !rest.Rejoining && rest.AliveSoldiers == 20 && rest.Order == OrderKind.Idle, "the other was turned away for lack of room and halted");
+                Check(_tBld.Reserved == 119 && u.GarrisonBuilding == _tBld, $"a window each ({_tBld.Reserved}/{_tBld.EffectiveCapacity})");
+                _m1 = u.Split(30);
+                _tStage3T = SimTime; _tStage = 10; break;
+            }
+            case 10:    // outside the building the detachment left: rejoin a garrison that is already inside
+                if (SimTime < _tStage3T + 30) break;
+                Check(SoldiersInside(_m1, _tBld) == 0 && _m1.OrderRejoin() == null, "detachment outside its garrisoned company goes back in");
+                _tStage3T = SimTime; _tStage = 11; break;
+            case 11:
+                if (SimTime < _tStage3T + 45) break;
+                Check(u.InBuilding && u.AliveSoldiers == 119 && SoldiersInside(u, _tBld) == 119 && _tBld.Reserved == 119, $"all back inside the walls ({SoldiersInside(u, _tBld)}/119)");
+                Check(RollsConsistent(), "rolls consistent after the garrison merges");
+                _tTrenchSq = Units.FindAll(x => x is RifleSquad && !x.IsDetachment)[3];
+                {
+                    var o = _tTrenchSq.Anchor + new Vector2(30f, 0f);
+                    _tTrench = TrenchNet.Create("TestTrench", new[] { o + new Vector2(0, -45), o, o + new Vector2(0, 45) }, 0.6f);
+                    _tTrenchSq.OrderOccupy(_tTrench, _tTrench.LengthM * 0.5f);
+                }
+                _tStage3T = SimTime; _tStage = 12; break;
+            case 12:
+                if (!_tTrenchSq.InTrench && SimTime < _tStage3T + 200) break;
+                _m1 = _tTrenchSq.Split(50);
+                Check(_m1.OrderRejoin() == null, "detachment behind the trench rejoins");
+                _tStage3T = SimTime; _tStage = 13; break;
+            case 13:
+                if (Units.Contains(_m1) && SimTime < _tStage3T + 60) break;
+                Check(_tTrenchSq.AliveSoldiers == 200 && _tTrenchSq.InTrench && _tTrenchSq.OccupyTrench == _tTrench, "company whole again and still in its trench");
+                Horde.SpawnDisc(new Vector3(_tTrenchSq.Anchor.X, 0, _tTrenchSq.Anchor.Y), 8f, 60);
+                _tStage3T = SimTime; _tStage = 14; break;
+            case 14:
+            {
+                if (SimTime < _tStage3T + 30) break;
+                int hurt = 0; foreach (var id in _tTrenchSq.Ids) if (Soldiers.Hits[id] > 0) hurt++;
+                Check(hurt > 0 && RollsConsistent(), $"zombies attack the merged company, nobody is hit on a removed unit's roll ({hurt} hit)");
+                // the company wiped out: its detachments join each other
+                var c = Units.FindAll(x => x is RifleSquad && !x.IsDetachment)[5];
+                _m1 = c.Split(40); _m2 = c.Split(70);
+                foreach (var id in (int[])c.Ids.Clone()) Fell(id);
+                _mAlive = _m1.AliveSoldiers + _m2.AliveSoldiers; _m3 = c;
+                _tStage3T = SimTime; _tStage = 15; break;
+            }
+            case 15:
+                if (SimTime < _tStage3T + 1) break;
+                Check(_m3.AliveSoldiers == 0 && _m1.RejoinTarget() == _m2, "with the company wiped out, the target is the other detachment");
+                _m1.OrderRejoin(); _tStage3T = SimTime; _tStage = 16; break;
+            case 16:
+                if (Units.Contains(_m1) && SimTime < _tStage3T + 200) break;
+                Check(!Units.Contains(_m1) && _m2.AliveSoldiers == _mAlive, $"they became one unit ({_m2.AliveSoldiers})");
+                Check(_m2.RejoinTarget() == null && _m2.OrderRejoin() != null, "nobody left to rejoin: refused");
+                Check(RollsConsistent(), "rolls consistent at the end");
+                GD.Print($"[Check] merge done, failures={_tFails}");
+                GetTree().Quit(); break;
+        }
+    }
     bool _fogTest;
     string _shotPath; int _shotFrame = 90, _frame; bool _shotQuit;
 
@@ -547,12 +678,12 @@ public partial class Battle : Node3D
     void AutoTest(float real)
     {
         _autoRealT += real;
-        bool scripted = _autoMode is "trenchfire" or "garrison" or "split";
+        bool scripted = _autoMode is "trenchfire" or "garrison" or "split" or "merge";
         if (_autoRealT > 1f && scripted)
         {
             _tSquad ??= Units.Find(u => u is RifleSquad);
             _tMg ??= Units.Find(u => u is MgTeam);
-            if (_autoMode == "trenchfire") AutoTrenchFire(); else if (_autoMode == "garrison") AutoGarrison(); else AutoSplit();
+            if (_autoMode == "trenchfire") AutoTrenchFire(); else if (_autoMode == "garrison") AutoGarrison(); else if (_autoMode == "split") AutoSplit(); else AutoMerge();
         }
         if (_autoPhase == 0 && _autoRealT > 1f && !scripted)
         {

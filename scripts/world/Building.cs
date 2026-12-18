@@ -71,6 +71,23 @@ public partial class Building : Node3D
     /// <summary>u holds only these of its window slots from now on (part of it was split off); the rest are free again.</summary>
     public void Keep(Unit u, int[] slots) { if (_reserved.ContainsKey(u)) _reserved[u] = slots; }
 
+    /// <summary>Window slots u holds here.</summary>
+    public int PlacesOf(Unit u) => _reserved.TryGetValue(u, out var v) ? v.Length : 0;
+
+    /// <summary>n more window slots for u on top of those it holds (a detachment rejoined it). Returns the new ones, or null if there isn't room.</summary>
+    public int[] ReserveMore(Unit u, int n)
+    {
+        if (Destroyed || n <= 0 || n > FreePlaces || !_reserved.TryGetValue(u, out var held)) return null;
+        var used = new HashSet<int>();
+        foreach (var v in _reserved.Values) foreach (var i in v) used.Add(i);
+        var res = new int[n];
+        for (int i = 0, k = 0; k < n; i++) if (!used.Contains(i)) res[k++] = i;
+        var all = new int[held.Length + n];
+        held.CopyTo(all, 0); res.CopyTo(all, held.Length);
+        _reserved[u] = all;
+        return res;
+    }
+
     public void Release(Unit u)
     {
         if (_reserved.Remove(u)) GarrisonMap.Rebuild();

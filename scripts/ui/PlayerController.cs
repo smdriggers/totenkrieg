@@ -33,7 +33,7 @@ public partial class PlayerController : CanvasLayer
         _help.Position = new Vector2(12, -172);
         _help.Text =
             "LMB select (drag a box, Shift adds)   Ctrl+A all units   RMB move (RMB-drag = draw a line to form up along it, facing away from the camera side)  |  RMB on a trench = occupy it  |  RMB on a building = garrison it\n" +
-            "Select one infantry company to see its card: Split breaks off a detachment (choose the share with the slider)\n" +
+            "Select one infantry company to see its card: Split breaks off a detachment (choose the share with the slider), Rejoin sends a detachment back to its company\n" +
             "F then LMB = fire at point, drag = fire at area   H fire at will   X cease fire (fire orders don't move units out of a trench or building)   G dig in (joins nearby trench ends)\n" +
             "T then LMB-drag = dig a trench along that line (dug exactly on the line; ends within 25 m of another trench join it; hold Shift to not connect)\n" +
             "WASD pan   Q/E rotate   wheel zoom   MMB drag orbit   screen edges scroll   Shift = faster\n" +
@@ -64,6 +64,9 @@ public partial class PlayerController : CanvasLayer
         Card.GrowHorizontal = Control.GrowDirection.Begin; Card.GrowVertical = Control.GrowDirection.Begin;
         Card.OffsetLeft = Card.OffsetRight = -12; Card.OffsetTop = Card.OffsetBottom = -64;
         Card.SplitConfirmed += SplitOrder;
+        Card.RejoinPressed += RejoinOrder;
+        Battle.I.Merged += OnMerged;
+        Battle.I.Notice += Toast;
 
         _banner = MakeLabel(Vector2.Zero, 56);
         _banner.SetAnchorsPreset(Control.LayoutPreset.CenterTop);
@@ -139,7 +142,7 @@ public partial class PlayerController : CanvasLayer
     static string PositionText(Unit u) => u.Order switch
     {
         OrderKind.Idle => "in the open",
-        OrderKind.Move => "moving",
+        OrderKind.Move => u.Rejoining ? "marching to rejoin" : "moving",
         OrderKind.Occupy => u.Digging ? "digging in" : (u.InTrench ? "in trench" : "moving to trench"),
         OrderKind.Garrison => u.GarrisonBuilding == null ? "" :
             (u.InBuilding ? "garrisoning " : "moving into ") + $"{u.GarrisonBuilding.DisplayName} ({u.GarrisonBuilding.Reserved}/{u.GarrisonBuilding.EffectiveCapacity})",
@@ -291,6 +294,22 @@ public partial class PlayerController : CanvasLayer
         _selected.Clear(); _selected.Add(d);
         RefreshSel();
         Toast($"{d.UnitName}: {d.AliveSoldiers} soldiers detached, {u.AliveSoldiers} stay with {u.UnitName}");
+    }
+
+    void RejoinOrder(Unit u)
+    {
+        var to = u.RejoinTarget();
+        var problem = u.OrderRejoin();
+        if (problem != null) Toast(problem);
+        else if (u.Rejoining) Toast($"{u.UnitName}: marching to rejoin {to.UnitName}");
+    }
+
+    /// <summary>gone fell in with into: if gone was selected, into takes its place in the selection.</summary>
+    void OnMerged(Unit gone, Unit into)
+    {
+        if (_selected.Remove(gone) && !_selected.Contains(into)) _selected.Add(into);
+        RefreshSel();
+        Toast($"{gone.UnitName} rejoined {into.UnitName}: {into.AliveSoldiers} soldiers");
     }
 
     void ClickSelect(Vector2 p, bool add)

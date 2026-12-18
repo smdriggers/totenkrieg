@@ -1,13 +1,17 @@
 using Godot;
 
-/// <summary>The card shown while one infantry company is selected: name, strength, what it is doing, and the Split button.
+/// <summary>The card shown while one infantry company is selected: name, strength, what it is doing, the Split button, and Rejoin for a detachment.
 /// Split opens a slider for the share of the company to break off as a detachment; nothing changes until it is confirmed.</summary>
 public partial class UnitCard : PanelContainer
 {
     /// <summary>Raised on confirm: break this many living soldiers off the unit.</summary>
     public event System.Action<Unit, int> SplitConfirmed;
 
+    /// <summary>Raised by the Rejoin button: send the detachment back to its company.</summary>
+    public event System.Action<Unit> RejoinPressed;
+
     public Unit Shown { get; private set; }
+    public Button RejoinButton { get; private set; }
     public Button SplitButton { get; private set; }
     public Button ConfirmButton { get; private set; }
     public Button CancelButton { get; private set; }
@@ -37,6 +41,8 @@ public partial class UnitCard : PanelContainer
 
         SplitButton = AddButton(col, "Split");
         SplitButton.Pressed += () => SetSplitOpen(true);
+        RejoinButton = AddButton(col, "Rejoin");
+        RejoinButton.Pressed += () => { if (Shown != null) RejoinPressed?.Invoke(Shown); };
 
         var box = new VBoxContainer();
         box.AddThemeConstantOverride("separation", 6);
@@ -83,6 +89,13 @@ public partial class UnitCard : PanelContainer
         _bar.MaxValue = u.SoldierCount; _bar.Value = u.AliveSoldiers;
         _status.Text = status;
         SplitButton.Disabled = !u.CanSplit;
+        if (RejoinButton.Visible != (u.IsDetachment && !SplitOpen)) SetSplitOpen(SplitOpen);
+        if (u.IsDetachment)
+        {
+            var to = u.RejoinTarget();
+            RejoinButton.Disabled = to == null || u.Rejoining;
+            RejoinButton.Text = to == null ? "Rejoin (nobody left)" : (u.Rejoining ? "Rejoining " : "Rejoin ") + to.UnitName;
+        }
         if (!SplitOpen) return;
         if (!u.CanSplit) { CloseSplit(); return; }
         int n = u.SplitSize((float)Slider.Value);
@@ -95,8 +108,9 @@ public partial class UnitCard : PanelContainer
 
     void SetSplitOpen(bool open)
     {
-        if (open) Slider.Value = 50;
+        if (open && !SplitOpen) Slider.Value = 50;
         _splitBox.Visible = open; SplitButton.Visible = !open;
+        RejoinButton.Visible = !open && Shown != null && Shown.IsDetachment;
         OffsetTop = OffsetBottom;     // shrink back round what is left; it grows up from the bottom corner (GrowVertical)
     }
 

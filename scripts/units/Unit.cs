@@ -212,13 +212,13 @@ public partial class Unit : Node3D
     void HaltIfMarching()
     {
         if (Order != OrderKind.Move) return;
-        Order = OrderKind.Idle; _hasFinal = false;
+        Order = OrderKind.Idle; _hasFinal = false; Rejoining = false;
     }
 
     public virtual void OrderMove(Vector2 p)
     {
         LeaveTrench(); LeaveBuilding();
-        _hasFinal = false;
+        _hasFinal = false; Rejoining = false;
         Order = OrderKind.Move; OrderPos = p;
         var d0 = p - Anchor;
         if (d0.LengthSquared() > 4f) Heading = Mathf.Atan2(d0.X, d0.Y);
@@ -268,7 +268,7 @@ public partial class Unit : Node3D
     {
         if (t == null) return;
         LeaveBuilding();
-        Digging = false;
+        Digging = false; Rejoining = false;
         OccupyTrench = t; Order = OrderKind.Occupy; InTrench = false; _side = 0f;
         _occupyD = dAlong < 0f ? t.LengthM * 0.5f : dAlong;
         ComputeTrenchSlots(t);
@@ -380,7 +380,7 @@ public partial class Unit : Node3D
         Ids = Ids.Where(i => pool.Alive[i]).Concat(Ids.Where(i => !pool.Alive[i])).ToArray();
         var slots = b.Reserve(this, AliveSoldiers);
         if (slots == null) return false;
-        GarrisonBuilding = b; InBuilding = false; _hasFinal = false;
+        GarrisonBuilding = b; InBuilding = false; _hasFinal = false; Rejoining = false;
         Order = OrderKind.Garrison;
         _door = b.DoorToward(Anchor);
         OrderPos = _door;
@@ -431,7 +431,8 @@ public partial class Unit : Node3D
     public virtual bool CanSplit => false;
     /// <summary>An empty unit of the kind a detachment of this one is.</summary>
     protected virtual Unit NewDetachment() => null;
-    string _company;                    // the company a detachment came from (null: this is the company itself)
+    Unit _company;                      // the company a detachment came from (null: this is the company itself)
+    int _detached;                      // company: detachments made so far (numbers their names)
     const float SplitGapM = 5f;         // PLACEHOLDER: space left between the unit and the detachment formed up beside it
 
     /// <summary>Living soldiers that percent of the unit comes to. May round to nobody or everybody, which Split refuses.</summary>
@@ -448,8 +449,8 @@ public partial class Unit : Node3D
         if (!Active || !CanSplit || n <= 0 || n >= AliveSoldiers) return null;
         var pool = Battle.I.Soldiers;
         var d = NewDetachment();
-        d._company = _company ?? UnitName;
-        d.UnitName = $"{d._company} Det {Battle.I.Units.Count(u => u._company == d._company) + 1}";
+        d._company = _company ?? this;
+        d.UnitName = $"{d._company.UnitName} Det {++d._company._detached}";
         d.Name = d.UnitName.Replace(' ', '_');
         d._stats = _stats; d._count = n; d._ranks = _ranks; d._spacing = _spacing; d.FormationRanks = FormationRanks;
         d.DetailLodM = DetailLodM; d.CapsuleLodM = CapsuleLodM;
@@ -535,6 +536,105 @@ public partial class Unit : Node3D
             if ((u.Anchor - p).Length() < half + u.FrontageM * 0.5f) return false;
         }
         return true;
+    }
+
+    // ---------------------------------------------------------------- rejoining
+
+    const float RejoinReachM = 15f;     // PLACEHOLDER: a detachment whose flank is this close to a soldier of its company falls in
+    public bool IsDetachment => _company != null;
+    /// <summary>Marching back to its company. Any other order that moves or halts the unit cancels it.</summary>
+    public bool Rejoining { get; private set; }
+
+    /// <summary>The unit this detachment would rejoin: its company, or if that was wiped out the nearest other detachment of it. Null if none is left.</summary>
+    public Unit RejoinTarget()
+    {
+        if (_company == null) return null;
+        if (_company.AliveSoldiers > 0) return _company;
+        Unit best = null; float bd = float.MaxValue;
+        foreach (var u in Battle.I.Units)
+        {
+            if (u == this || u._company != _company || u.AliveSoldiers == 0) continue;
+            float d = (u.Anchor - Anchor).LengthSquared();
+            if (d < bd) { bd = d; best = u; }
+        }
+        return best;
+    }
+
+    /// <summary>Why this unit can't rejoin t (null: it can). A garrisoned company needs a window for every soldier, as when it went in;
+    /// a trench takes any number, in extra ranks.</summary>
+    string RejoinProblem(Unit t)
+    {
+        if (AliveSoldiers == 0 || t == null) return $"{UnitName}: nobody left to rejoin";
+        if (t.Order != OrderKind.Garrison || t.GarrisonBuilding == null) return null;
+        var b = t.GarrisonBuilding;
+        int others = b.Reserved - b.PlacesOf(t) - b.PlacesOf(this);
+        if (others + t.AliveSoldiers + AliveSoldiers <= b.EffectiveCapacity) return null;
+        return $"{b.DisplayName}: {b.Reserved}/{b.EffectiveCapacity} places taken  |  won't fit: {UnitName} ({AliveSoldiers})";
+    }
+
+    /// <summary>Go back to the company: march to wherever it is and fall in on arrival (at once if already beside it).
+    /// Returns why not, or null if the order was accepted. Call between sim steps.</summary>
+    public string OrderRejoin()
+    {
+        var t = RejoinTarget();
+        var problem = RejoinProblem(t);
+        if (problem != null) return problem;
+        OrderMove(RejoinPoint(t));
+        Rejoining = true;
+        TickRejoin();
+        return null;
+    }
+
+    Vector2 RejoinPoint(Unit t) => t.Garrisoned ? t.GarrisonBuilding.DoorToward(Anchor) : t.Anchor;
+
+    /// <summary>Follow the company and fall in once there. Called by Battle after the units have stepped, as it can remove this unit.</summary>
+    public void TickRejoin()
+    {
+        if (!Rejoining || AliveSoldiers == 0) return;
+        var t = RejoinTarget();
+        var problem = RejoinProblem(t);     // it may have gone into a building, or others got there first
+        if (problem != null) { HaltIfMarching(); Rejoining = false; Battle.I.Notify(problem); return; }
+        if (t.DistanceToSoldiers(Anchor) <= FrontageM * 0.5f + RejoinReachM) { t.Absorb(this); return; }
+        Order = OrderKind.Move; OrderPos = RejoinPoint(t);
+    }
+
+    float DistanceToSoldiers(Vector2 p)
+    {
+        var pool = Battle.I.Soldiers; float best = float.MaxValue;
+        foreach (var id in Ids) if (pool.Alive[id]) best = Mathf.Min(best, (new Vector2(pool.X[id], pool.Z[id]) - p).LengthSquared());
+        return Mathf.Sqrt(best);
+    }
+
+    /// <summary>Take every soldier of d (wounds, infection and the fallen on its roll included) into this unit, which keeps its own
+    /// orders, position and fire order. d is removed from the battle.</summary>
+    void Absorb(Unit d)
+    {
+        var pool = Battle.I.Soldiers;
+        d.LeaveTrench(); d.LeaveBuilding(); d.StopSound();
+        var live = Enumerable.Range(0, Ids.Length).Where(k => pool.Alive[Ids[k]]).ToArray();
+        var joining = d.Ids.Where(i => pool.Alive[i]).ToArray();
+        bool windows = Order == OrderKind.Garrison && _windowSlots != null;
+        if (windows)
+        {
+            // the living keep their windows, the fallen give theirs up, the newcomers get free ones
+            var held = live.Select(k => _windowSlots[Mathf.Min(k, _windowSlots.Length - 1)]).ToArray();
+            GarrisonBuilding.Keep(this, held);
+            _windowSlots = held.Concat(GarrisonBuilding.ReserveMore(this, joining.Length)).ToArray();
+        }
+        Ids = live.Select(k => Ids[k]).Concat(joining)
+                  .Concat(Ids.Where(i => !pool.Alive[i])).Concat(d.Ids.Where(i => !pool.Alive[i])).ToArray();
+        foreach (var id in d.Ids) pool.Transfer(id, this);
+        _count += d._count; AliveSoldiers = live.Length + joining.Length;
+        Offsets = BuildOffsets();
+        _ring.Mesh = RingMesh();
+        foreach (var l in new[] { _l0, _l1, _l2 }) l.Cap = Mathf.Max(l.Cap, _count);
+        if (InTrenchSlotsActive) { ComputeTrenchSlots(OccupyTrench); AssignTrenchSlots(OccupyTrench); }
+        else if (!windows) ReassignSlots();
+
+        d.Ids = System.Array.Empty<int>(); d.AliveSoldiers = 0; d.Active = false; d.Rejoining = false;
+        Battle.I.Units.Remove(d);
+        Battle.I.NotifyMerged(d, this);
+        d.QueueFree();
     }
 
     bool Garrisoned => Order == OrderKind.Garrison && InBuilding && GarrisonBuilding != null;
@@ -715,7 +815,7 @@ public partial class Unit : Node3D
             }
             var s = SlotWorld(k);
             // not at the walls yet: march in formation with the unit, then file in through the door once it's there
-            if (Order == OrderKind.Garrison && !direct) s = (Anchor - _door).LengthSquared() > 15f * 15f ? FormationSlot(k) : _door;
+            if (Order == OrderKind.Garrison && !direct) s = InBuilding ? _door : (Anchor - _door).LengthSquared() > 15f * 15f ? FormationSlot(k) : _door;
             float dx = s.X - pool.X[id], dz = s.Y - pool.Z[id];
             float d2 = dx * dx + dz * dz;
             lagSum += Mathf.Sqrt(d2); lagN++;

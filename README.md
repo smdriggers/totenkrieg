@@ -19,6 +19,7 @@ From a terminal: `dotnet build` then `Godot_..._mono_win64.exe --path .`
 | F, then LMB (or drag) | fire at that point; drag a circle to fire at an area (guns land shells all over it, MGs spray it) |
 | H | fire at will at anything visible in range |
 | X | cease fire (hold fire) |
+| Unit card: **Rejoin** | on a detachment's card: march back to its company and merge with it |
 | Unit card: **Split** | select one infantry company to see its card; Split opens a slider for the share to break off as a detachment (Confirm / Cancel, Esc cancels) |
 | G | dig in (digs a trench across the unit's front over time; guns can't) |
 | WASD / screen edges | pan (Shift = faster) |
@@ -34,7 +35,9 @@ Units start holding fire and zombies stand still until they hear something. Ther
 
 **Buildings.** Right-click a building with infantry or MG teams selected to garrison it. Each building has a capacity (`Building.Capacity` in the inspector; 0 = automatic: one soldier per metre of wall per 3 m storey, PLACEHOLDER). A unit only goes in whole, so a 200-man squad needs a big building (the church holds 210) or must split off a detachment that fits; the toast says which units didn't fit. Soldiers stand at the windows round the walls; only those on the walls facing the target shoot, and shots and tracers leave from the window facing it. Zombies that reach the walls (within 6 m, PLACEHOLDER) attack the defenders through doors and windows, and the walls negate half their hits (`Building.Protection`, PLACEHOLDER). A shelled-flat building throws its garrison out. Any move order brings the unit back out by the door it went in.
 
-**Splitting companies.** Infantry companies (`RifleSquad`) split by percentage of their living soldiers from the unit card; MG teams and guns don't split. The detachment is a full unit named after its company ("Squad 1 Det 1"), is selected at once, and can itself be split. It takes the men on the side it forms up on, keeps the company's fire order and facing, and stands in the open: beside the company, behind its trench, or outside its building. The company keeps its own orders and position (a marching company marches on), and windows the detachment leaves are free again. A split that would leave either side empty is refused. There is no merging back yet.
+**Splitting companies.** Infantry companies (`RifleSquad`) split by percentage of their living soldiers from the unit card; MG teams and guns don't split. The detachment is a full unit named after its company ("Squad 1 Det 1"), is selected at once, and can itself be split. It takes the men on the side it forms up on, keeps the company's fire order and facing, and stands in the open: beside the company, behind its trench, or outside its building. The company keeps its own orders and position (a marching company marches on), and windows the detachment leaves are free again. A split that would leave either side empty is refused.
+
+**Rejoining.** A detachment's card has a Rejoin button: it marches back to its company, wherever that is, and falls in on arrival (at once if it is already within 15 m of the company, PLACEHOLDER). Soldiers bring their wounds and infection; the company keeps its own orders, position and fire order. Any order that moves or halts the detachment cancels it. If the company is in a building, everyone must fit, checked both when ordered and on arrival; a trench takes any number, in extra ranks. If the company was wiped out, the detachment joins the nearest other detachment of it.
 
 **Fog of war:** units see up to their vision range (600 m placeholder) unless terrain relief, forest (12 m), buildings or hedges (1.8 m) block the line. Zombies you can't see are hidden and units won't shoot them; unseen ground is darkened. Sight is swept from several viewpoints per unit on a worker thread.
 
@@ -50,7 +53,7 @@ Units start holding fire and zombies stand still until they hear something. Ther
 ## Testing without a window
 
 `Godot..._console.exe --headless --path . -- --autotest --scale=16 --limit=3000 --mode=guns|melee|silent`
-prints a status line every 20 sim-seconds. `--mode=trenchfire` (limit 130), `--mode=garrison` (limit 900) and `--mode=split` (limit 3000, quits when done) run scripted checks of trench fire orders, building garrisons and company splitting (including simulated clicks on the unit card) and print `[Check] PASS/FAIL` lines. `--shot=path.png --shotframe=120 --shotquit --cam=x,z,dist,yawDeg,pitchDeg` takes a screenshot.
+prints a status line every 20 sim-seconds. `--mode=trenchfire` (limit 130), `--mode=garrison` (limit 900) `--mode=split` and `--mode=merge` (limit 3000, quit when done) run scripted checks of trench fire orders, building garrisons, company splitting and rejoining (including simulated clicks on the unit card) and print `[Check] PASS/FAIL` lines. `--shot=path.png --shotframe=120 --shotquit --cam=x,z,dist,yawDeg,pitchDeg` takes a screenshot.
 
 ## Placeholders (not in the design doc — all editable)
 
