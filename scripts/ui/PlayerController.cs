@@ -40,10 +40,35 @@ public partial class PlayerController : CanvasLayer
         _fogBtn.Pressed += ToggleFog;
         AddChild(_fogBtn);
 
+        // order buttons: every action available for the selected units (mirrors the hotkeys)
+        _bar = new HBoxContainer();
+        _bar.AddThemeConstantOverride("separation", 6);
+        _bar.SetAnchorsPreset(Control.LayoutPreset.CenterBottom);
+        _bar.GrowHorizontal = Control.GrowDirection.Both; _bar.GrowVertical = Control.GrowDirection.Begin;
+        _bar.OffsetTop = -52; _bar.OffsetBottom = -10;
+        AddChild(_bar);
+        AddOrderButton("Fire at point [F]", () => { if (_selected.Count > 0) { _fireArmed = true; _digArmed = false; } }, false);
+        AddOrderButton("Fire at will [H]", () => { foreach (var u in _selected) u.OrderHold(); }, false);
+        AddOrderButton("Cease fire [X]", () => { foreach (var u in _selected) u.CeaseFire(); }, false);
+        _infantryBtns.Add(AddOrderButton("Dig in [G]", () => { foreach (var u in _selected) if (u is not ArtilleryGun) u.OrderDigIn(); }, true));
+        _infantryBtns.Add(AddOrderButton("Dig trench [T]", () => { if (_selected.Any(u => u is not ArtilleryGun)) { _digArmed = true; _fireArmed = false; } }, true));
+        _bar.Visible = false;
+
         _banner = MakeLabel(Vector2.Zero, 56);
         _banner.SetAnchorsPreset(Control.LayoutPreset.CenterTop);
         _banner.Position = new Vector2(-380, 120);
         _banner.Visible = false;
+    }
+
+    HBoxContainer _bar;
+    readonly List<Button> _infantryBtns = new();
+
+    Button AddOrderButton(string text, System.Action act, bool _)
+    {
+        var btn = new Button { Text = text, FocusMode = Control.FocusModeEnum.None, CustomMinimumSize = new Vector2(0, 40) };
+        btn.Pressed += act;
+        _bar.AddChild(btn);
+        return btn;
     }
 
     Label MakeLabel(Vector2 pos, int size)
@@ -70,6 +95,9 @@ public partial class PlayerController : CanvasLayer
         if (_toastT > 0) { _toastT -= (float)delta; _stats.Text += "\n" + _toast; }
         _fogBtn.Text = b.Vision.Enabled ? "Fog of war: ON" : "Fog of war: OFF";
         _sel.Text = SelectionText();
+        _bar.Visible = _selected.Count > 0;
+        bool anyInf = _selected.Any(u => u is not ArtilleryGun);
+        foreach (var btn in _infantryBtns) btn.Visible = anyInf;
         if (b.Result != Outcome.Running)
         {
             _banner.Visible = true;
@@ -178,7 +206,7 @@ public partial class PlayerController : CanvasLayer
         }
         else if (e is InputEventMouseButton mb)
         {
-            if (mb.ButtonIndex == MouseButton.Left && mb.Pressed && _fogBtn.GetGlobalRect().HasPoint(mb.Position)) return;
+            if (mb.ButtonIndex == MouseButton.Left && mb.Pressed && (_fogBtn.GetGlobalRect().HasPoint(mb.Position) || (_bar.Visible && _bar.GetGlobalRect().HasPoint(mb.Position)))) return;
             if (mb.ButtonIndex == MouseButton.Left)
             {
                 if (mb.Pressed) { _dragging = true; _dragStart = _dragNow = mb.Position; }
