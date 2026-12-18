@@ -354,6 +354,14 @@ public class Vision
 
     public int DebugAlpha(float x, float z) { int ti = (int)((x + _half) / (Cell * 2f)), tj = (int)((z + _half) / (Cell * 2f)); return _rgba[(tj * _tn + ti) * 4 + 3]; }
 
+    public string DebugAt(float x, float z)
+    {
+        int lit = 0; for (int k = 3; k < _rgba.Length; k += 4) if (_rgba[k] == 0) lit++;
+        int i = (int)((x + _half) / Cell), j = (int)((z + _half) / Cell);
+        bool ok = i >= 0 && j >= 0 && i < _n && j < _n;
+        return $"at selected: vis={(ok ? Visible[j * _n + i] : -1)} alpha={(ok ? DebugAlpha(x, z) : -1)}, lit texels {lit}";
+    }
+
     public void DebugSave(string path) { _img.SavePng(path); }
 
     public string DebugNear(float x, float z, float r)
