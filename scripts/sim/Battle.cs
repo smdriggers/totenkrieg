@@ -600,6 +600,38 @@ public partial class Battle : Node3D
                 GetTree().Quit(); break;
         }
     }
+    int _cWait; Unit[] _cUnits;
+
+    /// <summary>--mode=card: each kind of unit shows its card with the right numbers and controls, on screen. With --shot=path also
+    /// saves path_Kind.png for each (needs a window).</summary>
+    void AutoCard()
+    {
+        var ui = GetNode<PlayerController>("Player"); var card = ui.Card;
+        if (GetWindow().Size.X < 1280) { GetWindow().Size = new Vector2I(1280, 720); return; }    // a small screen: the card must still fit
+        if (_cWait > 0) { _cWait--; return; }
+        _cUnits ??= new[] { _tSquad, _tMg, Units.Find(x => x is ArtilleryGun) };
+        int k = _tStage / 3;
+        if (k >= _cUnits.Length) { GD.Print($"[Check] card done, failures={_tFails}"); GetTree().Quit(); return; }
+        var u = _cUnits[k]; string kind = u.GetType().Name;
+        switch (_tStage++ % 3)
+        {
+            case 0:
+                // one wounded, one infected, one dead
+                Soldiers.Hits[u.Ids[0]] = 1;
+                Soldiers.Infected[u.Ids[1]] = true; Soldiers.TurnT[u.Ids[1]] = 1e6f; Soldiers.InfectedAlive++;
+                Fell(u.Ids[2]);
+                GetNode<RtsCamera>("CameraRig").FocusOn(u.GlobalPosition);
+                _cWait = 2; break;
+            case 1: Click(GetViewport().GetCamera3D().UnprojectPosition(u.GlobalPosition)); _cWait = 15; break;
+            case 2:
+                Check(card.Visible && card.Shown == u, $"{kind}: clicking {u.UnitName} shows its card");
+                Check(card.HealthText == $"{u.SoldierCount - 3} fit   1 wounded   1 infected   1 lost", $"{kind}: health \"{card.HealthText}\"");
+                Check(card.SplitButton.Visible == (u is RifleSquad) && !card.RejoinButton.Visible, $"{kind}: Split only for infantry");
+                Check(GetViewport().GetVisibleRect().Encloses(card.GetGlobalRect()), $"{kind}: card on screen ({card.GetGlobalRect()})");
+                if (_shotPath != null) GetViewport().GetTexture().GetImage().SavePng($"{_shotPath}_{kind}.png");
+                break;
+        }
+    }
     bool _fogTest;
     string _shotPath; int _shotFrame = 90, _frame; bool _shotQuit;
 
@@ -678,12 +710,12 @@ public partial class Battle : Node3D
     void AutoTest(float real)
     {
         _autoRealT += real;
-        bool scripted = _autoMode is "trenchfire" or "garrison" or "split" or "merge";
+        bool scripted = _autoMode is "trenchfire" or "garrison" or "split" or "merge" or "card";
         if (_autoRealT > 1f && scripted)
         {
             _tSquad ??= Units.Find(u => u is RifleSquad);
             _tMg ??= Units.Find(u => u is MgTeam);
-            if (_autoMode == "trenchfire") AutoTrenchFire(); else if (_autoMode == "garrison") AutoGarrison(); else if (_autoMode == "split") AutoSplit(); else AutoMerge();
+            if (_autoMode == "trenchfire") AutoTrenchFire(); else if (_autoMode == "garrison") AutoGarrison(); else if (_autoMode == "split") AutoSplit(); else if (_autoMode == "merge") AutoMerge(); else AutoCard();
         }
         if (_autoPhase == 0 && _autoRealT > 1f && !scripted)
         {

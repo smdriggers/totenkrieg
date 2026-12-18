@@ -19,6 +19,7 @@ From a terminal: `dotnet build` then `Godot_..._mono_win64.exe --path .`
 | F, then LMB (or drag) | fire at that point; drag a circle to fire at an area (guns land shells all over it, MGs spray it) |
 | H | fire at will at anything visible in range |
 | X | cease fire (hold fire) |
+| Select one unit | its card (bottom right): picture, strength, how many are fit / wounded / infected / lost, position and fire order |
 | Unit card: **Rejoin** | on a detachment's card: march back to its company and merge with it |
 | Unit card: **Split** | select one infantry company to see its card; Split opens a slider for the share to break off as a detachment (Confirm / Cancel, Esc cancels) |
 | G | dig in (digs a trench across the unit's front over time; guns can't) |
@@ -53,7 +54,7 @@ Units start holding fire and zombies stand still until they hear something. Ther
 ## Testing without a window
 
 `Godot..._console.exe --headless --path . -- --autotest --scale=16 --limit=3000 --mode=guns|melee|silent`
-prints a status line every 20 sim-seconds. `--mode=trenchfire` (limit 130), `--mode=garrison` (limit 900) `--mode=split` and `--mode=merge` (limit 3000, quit when done) run scripted checks of trench fire orders, building garrisons, company splitting and rejoining (including simulated clicks on the unit card) and print `[Check] PASS/FAIL` lines. `--shot=path.png --shotframe=120 --shotquit --cam=x,z,dist,yawDeg,pitchDeg` takes a screenshot.
+prints a status line every 20 sim-seconds. `--mode=trenchfire` (limit 130), `--mode=garrison` (limit 900), `--mode=split`, `--mode=merge` and `--mode=card` (limit 3000, quit when done) run scripted checks of trench fire orders, building garrisons, company splitting and rejoining, and the unit card (including simulated clicks on the unit card) and print `[Check] PASS/FAIL` lines. `--shot=path.png --shotframe=120 --shotquit --cam=x,z,dist,yawDeg,pitchDeg` takes a screenshot.
 
 ## Placeholders (not in the design doc — all editable)
 

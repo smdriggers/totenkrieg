@@ -33,7 +33,7 @@ public partial class PlayerController : CanvasLayer
         _help.Position = new Vector2(12, -172);
         _help.Text =
             "LMB select (drag a box, Shift adds)   Ctrl+A all units   RMB move (RMB-drag = draw a line to form up along it, facing away from the camera side)  |  RMB on a trench = occupy it  |  RMB on a building = garrison it\n" +
-            "Select one infantry company to see its card: Split breaks off a detachment (choose the share with the slider), Rejoin sends a detachment back to its company\n" +
+            "Select one unit to see its card. Infantry: Split breaks off a detachment (choose the share with the slider), Rejoin sends a detachment back to its company\n" +
             "F then LMB = fire at point, drag = fire at area   H fire at will   X cease fire (fire orders don't move units out of a trench or building)   G dig in (joins nearby trench ends)\n" +
             "T then LMB-drag = dig a trench along that line (dug exactly on the line; ends within 25 m of another trench join it; hold Shift to not connect)\n" +
             "WASD pan   Q/E rotate   wheel zoom   MMB drag orbit   screen edges scroll   Shift = faster\n" +
@@ -115,8 +115,8 @@ public partial class PlayerController : CanvasLayer
         if (_toastT > 0) { _toastT -= (float)delta; _stats.Text += "\n" + _toast; }
         _fogBtn.Text = b.Vision.Enabled ? "Fog of war: ON" : "Fog of war: OFF";
         _sel.Text = SelectionText();
-        // the card is for one infantry company (or detachment of one)
-        var one = _selected.Count == 1 && _selected[0] is RifleSquad && _selected[0].AliveSoldiers > 0 ? _selected[0] : null;
+        // the card is for one unit of any kind
+        var one = _selected.Count == 1 && _selected[0].AliveSoldiers > 0 ? _selected[0] : null;
         Card.Display(one, one == null ? "" : $"{PositionText(one)}, {FireText(one)}");
         _bar.Visible = _selected.Count > 0;
         bool anyInf = _selected.Any(u => u is not ArtilleryGun);

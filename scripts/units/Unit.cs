@@ -158,6 +158,34 @@ public partial class Unit : Node3D
         BuildWeapon();
     }
 
+    /// <summary>Put this unit's model under root for its card: three soldiers and the weapon, facing -Z. Returns its rough width in metres.</summary>
+    public float BuildPortrait(Node3D root)
+    {
+        bool weapon = WeaponRoot.GetChildCount() > 0;
+        if (weapon) root.AddChild(WeaponRoot.Duplicate());
+        var mat = new StandardMaterial3D { AlbedoColor = _stats.Tint, Roughness = 0.9f };
+        float side = PortraitCrewM;
+        // placed so nobody hides behind anybody else from UnitPortrait's camera (front, a little to one side)
+        var places = weapon ? new[] { new Vector3(-side, 0, 0.5f), new Vector3(side, 0, 0.5f), new Vector3(-0.1f - side * 0.65f, 0, side + 0.6f) }
+                            : new[] { new Vector3(-0.2f, 0, -0.3f), new Vector3(-0.7f, 0, -0.45f), new Vector3(0.7f, 0, 0.45f) };
+        foreach (var p in places) root.AddChild(new MeshInstance3D { Mesh = _l0.Mm.Mesh, MaterialOverride = mat, Position = p, RotationDegrees = new Vector3(0, 180, 0) });
+        return weapon ? side * 2.8f + 0.8f : 2.6f;
+    }
+    /// <summary>How far to either side of the weapon the crew stand in the portrait.</summary>
+    protected virtual float PortraitCrewM => 0.9f;
+
+    /// <summary>The unit's roll by condition: unhurt, wounded, infected (will turn), and lost (dead or turned).</summary>
+    public (int fit, int wounded, int infected, int lost) Health()
+    {
+        var pool = Battle.I.Soldiers; int fit = 0, wounded = 0, infected = 0;
+        foreach (var id in Ids)
+        {
+            if (!pool.Alive[id]) continue;
+            if (pool.Infected[id]) infected++; else if (pool.Hits[id] > 0) wounded++; else fit++;
+        }
+        return (fit, wounded, infected, _count - fit - wounded - infected);
+    }
+
     TorusMesh RingMesh()
     {
         float rr = Mathf.Max(FrontageM * 0.5f + 3f, 6f);

@@ -30,6 +30,8 @@ public partial class ArtilleryGun : Unit
     public override void OrderOccupy(Trench t, float dAlong = -1f) { }             // nor occupy trenches (placeholder)
     public override bool CanGarrison(Building b) => false;                         // nor garrison buildings
 
+    protected override float PortraitCrewM => 1.7f;
+
     protected override void BuildWeapon()
     {
         var mat = new StandardMaterial3D { AlbedoColor = new Color(0.20f, 0.22f, 0.20f) };
