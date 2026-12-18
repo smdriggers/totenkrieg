@@ -70,9 +70,7 @@ public partial class Battle : Node3D
 
         foreach (var n in GetTree().GetNodesInGroup("zombie_spawners"))
         {
-            var sp = (ZombieSpawner)n;
-            Horde.Rng.Seed = (ulong)sp.Seed;
-            Horde.SpawnDisc(sp.GlobalPosition, sp.RadiusM, sp.Count);
+            ((ZombieSpawner)n).SpawnInto(Horde);
         }
         Horde.Rng.Seed = 777;
         TotalZombiesStart = Horde.Alive;

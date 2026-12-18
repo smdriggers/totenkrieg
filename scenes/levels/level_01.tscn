@@ -2396,40 +2396,13 @@ script = ExtResource("13_cag23")
 
 [node name="ZombieSpawners" type="Node3D" parent="." unique_id=541852143]
 
-[node name="Spawner_0" type="Node3D" parent="ZombieSpawners" unique_id=1986889691]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1250, 0, -1000)
+[node name="Spawner_East" type="Node3D" parent="ZombieSpawners" unique_id=1986889691]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2650, 0, 0)
 script = ExtResource("14_3pila")
-RadiusM = 300.0
-Count = 10000
+Shape = 1
+RectSizeM = Vector2(4500, 9800)
+Count = 50000
 Seed = 100
-
-[node name="Spawner_1" type="Node3D" parent="ZombieSpawners" unique_id=1763345975]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1350, 0, -500)
-script = ExtResource("14_3pila")
-RadiusM = 300.0
-Count = 10000
-Seed = 101
-
-[node name="Spawner_2" type="Node3D" parent="ZombieSpawners" unique_id=1254191858]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1400, 0, 0)
-script = ExtResource("14_3pila")
-RadiusM = 300.0
-Count = 10000
-Seed = 102
-
-[node name="Spawner_3" type="Node3D" parent="ZombieSpawners" unique_id=1924392147]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1350, 0, 500)
-script = ExtResource("14_3pila")
-RadiusM = 300.0
-Count = 10000
-Seed = 103
-
-[node name="Spawner_4" type="Node3D" parent="ZombieSpawners" unique_id=1828367237]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1250, 0, 1000)
-script = ExtResource("14_3pila")
-RadiusM = 300.0
-Count = 10000
-Seed = 104
 
 [node name="Units" type="Node3D" parent="." unique_id=1388422289]
 
