@@ -25,10 +25,9 @@ public partial class ArtilleryGun : Unit
         return o;
     }
 
-    public override void OrderHold() { LeaveFire(); }
+    public override void OrderHold() { Order = OrderKind.Hold; }   // fire at will: engage the closest visible zombie in range
     public override void OrderDigIn() { }                      // guns don't dig in (placeholder)
     public override void OrderOccupy(Trench t, float dAlong = -1f) { }             // nor occupy trenches (placeholder)
-    void LeaveFire() { Order = OrderKind.Idle; }
 
     protected override void BuildWeapon()
     {
@@ -43,18 +42,36 @@ public partial class ArtilleryGun : Unit
         var T = Terrain.Instance; var sound = Battle.I.Sound; var horde = Battle.I.Horde; var rng = Battle.I.Rng;
         var s = Stats;
         _reload -= dt;
-        if (Order == OrderKind.FireAt && alive > 0)
+        // fire at will: aim at the closest visible zombie between min and max range
+        Vector2 willPos = default; bool haveWill = false;
+        if (Order == OrderKind.Hold && alive > 0 && _reload <= 0f)
         {
-            float dist = (OrderPos - Anchor).Length();
+            var vis = Battle.I.Vision;
+            horde.GatherNear(Anchor, s.MaxRangeM, 64, _blast);
+            float best = float.MaxValue;
+            foreach (var z in _blast)
+            {
+                var zp = horde.PosOf(z);
+                float d2 = (zp - Anchor).LengthSquared();
+                if (d2 < s.MinRangeM * s.MinRangeM || d2 >= best || !vis.IsVisible(zp.X, zp.Y)) continue;
+                best = d2; willPos = zp; haveWill = true;
+            }
+        }
+        bool will = Order == OrderKind.Hold && haveWill;
+        if ((Order == OrderKind.FireAt || will) && alive > 0)
+        {
+            var aimPos = will ? willPos : OrderPos;
+            float orderRadius = will ? 0f : OrderRadius;
+            float dist = (aimPos - Anchor).Length();
             if (dist >= s.MinRangeM && dist <= s.MaxRangeM && _reload <= 0f)
             {
                 _reload = s.ReloadS;
                 float a = rng.Randf() * Mathf.Tau, r = Mathf.Sqrt(rng.Randf()) * s.ScatterM * Mathf.Clamp(dist / s.MaxRangeM, 0.2f, 1f);
-                var impact = OrderPos + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * r;
-                if (OrderRadius > 0f)
+                var impact = aimPos + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * r;
+                if (orderRadius > 0f)
                 {
                     // fire for effect on an area: each shell lands somewhere in the disc (plus the usual gun scatter)
-                    float aa = rng.Randf() * Mathf.Tau, rr = Mathf.Sqrt(rng.Randf()) * OrderRadius;
+                    float aa = rng.Randf() * Mathf.Tau, rr = Mathf.Sqrt(rng.Randf()) * orderRadius;
                     impact += new Vector2(Mathf.Cos(aa), Mathf.Sin(aa)) * rr;
                 }
                 var muzzle = new Vector3(Anchor.X, T.HeightAt(Anchor.X, Anchor.Y) + 1.5f, Anchor.Y);
@@ -62,7 +79,7 @@ public partial class ArtilleryGun : Unit
                 _shells.Add((now + s.FlightTimeS, impact));
                 Battle.I.AddShell(muzzle, new Vector3(impact.X, T.HeightAt(impact.X, impact.Y), impact.Y), now, now + s.FlightTimeS);
                 ShotsFired++;
-                var d = OrderPos - Anchor;
+                var d = aimPos - Anchor;
                 if (d.LengthSquared() > 1f) Heading = Mathf.Atan2(d.X, d.Y);
             }
         }
