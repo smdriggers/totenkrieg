@@ -227,6 +227,7 @@ public class Vision
         if (_task != null)
         {
             if (!_task.IsCompleted) return;
+            if (_task.IsFaulted) GD.PrintErr("[Vision] sweep failed: " + _task.Exception?.GetBaseException());
             Apply();
         }
         var viewers = Gather(units, pool);
