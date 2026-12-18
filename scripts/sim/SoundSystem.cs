@@ -15,6 +15,7 @@ public class SoundSource
     public float[] Arr;             // arrival delay per field cell (s)
     public bool Dirty = true;
     public float MaxArr;            // latest time any audible cell hears this source (s)
+    public int Version;             // bumped by every Precompute request; only the newest result is kept
 }
 
 /// <summary>
@@ -39,10 +40,18 @@ public partial class SoundSystem : Node3D
     public int ActiveCount => _snap.Length;
     public int AudibleCells;
 
+    // The heavy per-cell work (a source's static level/delay maps, and the combined best-source field) runs on worker threads.
+    // Zombies keep reading the previous finished field until the new one is swapped in at the start of a Tick.
+    readonly System.Collections.Concurrent.ConcurrentQueue<(SoundSource s, int ver, float[] L, float[] A, float maxArr)> _done = new();
+    int _preInFlight;
+    System.Threading.Tasks.Task _fieldJob;
+    short[] _bestBack; float[] _bestLvlBack; SoundSource[] _jobSnap; int _jobAudible;
+    readonly List<float[]> _deferred = new();     // arrays released while a field job may still be reading them
+
     // debug rings
     MeshInstance3D _ringMi;
     ImmediateMesh _ring;
-    public bool ShowRings = true;
+    public bool ShowRings = false;   // sound-wave debug rings: off by default, F4 toggles
 
     public override void _Ready()
     {
@@ -53,6 +62,7 @@ public partial class SoundSystem : Node3D
         _half = size * 0.5f;
         _best = new short[_n * _n];
         _bestLvl = new float[_n * _n];
+        _bestBack = new short[_n * _n]; _bestLvlBack = new float[_n * _n];
         Array.Fill(_best, (short)-1);
         _ring = new ImmediateMesh();
         _ringMi = new MeshInstance3D
@@ -121,45 +131,63 @@ public partial class SoundSystem : Node3D
 
     void Precompute(SoundSource s)
     {
-        int total = _n * _n;
-        s.Lvl ??= (_pool.Count > 0 ? _pool.Pop() : new float[total]);
-        s.Arr ??= (_pool.Count > 0 ? _pool.Pop() : new float[total]);
-        var rowMax = new float[_n];
+        int ver = ++s.Version;
+        var L = _pool.Count > 0 ? _pool.Pop() : new float[_n * _n];
+        var A = _pool.Count > 0 ? _pool.Pop() : new float[_n * _n];
         var areas = new List<OcclusionArea.Snap>();
         foreach (var a in OcclusionArea.All) areas.Add(a.Capture());
         var ar = areas.ToArray();
         float floor = Settings.FloorDb, speed = Settings.SpeedMps, extra = Settings.ExtraDbPerKm;
         float px = s.Pos.X, pz = s.Pos.Z, lvl = s.LevelDb;
-        var L = s.Lvl; var A = s.Arr;
         int n = _n; float cell = _cell, half = _half;
-        Parallel.For(0, n, row =>
+        System.Threading.Interlocked.Increment(ref _preInFlight);
+        System.Threading.Tasks.Task.Run(() =>
         {
-            float z = -half + (row + 0.5f) * cell;
-            float rm = 0f;
-            for (int col = 0; col < n; col++)
+            var rowMax = new float[n];
+            System.Threading.Tasks.Parallel.For(0, n, row =>
             {
-                float x = -half + (col + 0.5f) * cell;
-                float dx = x - px, dz = z - pz;
-                float d = Mathf.Sqrt(dx * dx + dz * dz);
-                float dd = Mathf.Max(d, 1f);
-                float l = lvl - 20f * MathF.Log10(dd) - extra * d * 0.001f;
-                if (l >= floor)
+                float z = -half + (row + 0.5f) * cell;
+                float rm = 0f;
+                for (int col = 0; col < n; col++)
                 {
-                    for (int k = 0; k < ar.Length; k++)
-                        if (OcclusionArea.Hits(ar[k], px, pz, x, z)) l += ar[k].Db;
+                    float x = -half + (col + 0.5f) * cell;
+                    float dx = x - px, dz = z - pz;
+                    float d = Mathf.Sqrt(dx * dx + dz * dz);
+                    float dd = Mathf.Max(d, 1f);
+                    float l = lvl - 20f * MathF.Log10(dd) - extra * d * 0.001f;
+                    if (l >= floor)
+                    {
+                        for (int k = 0; k < ar.Length; k++)
+                            if (OcclusionArea.Hits(ar[k], px, pz, x, z)) l += ar[k].Db;
+                    }
+                    int c = row * n + col;
+                    L[c] = l >= floor ? l : -999f;
+                    A[c] = d / speed;
+                    if (l >= floor && A[c] > rm) rm = A[c];
                 }
-                int c = row * n + col;
-                L[c] = l >= floor ? l : -999f;
-                A[c] = d / speed;
-                if (l >= floor && A[c] > rm) rm = A[c];
-            }
-            rowMax[row] = rm;
+                rowMax[row] = rm;
+            });
+            float mx = 0f;
+            foreach (var v in rowMax) if (v > mx) mx = v;
+            _done.Enqueue((s, ver, L, A, mx));
         });
-        float mx = 0f;
-        foreach (var v in rowMax) if (v > mx) mx = v;
-        s.MaxArr = mx;
-        s.Dirty = false;
     }
+
+    /// <summary>Main thread: adopt finished per-source maps.</summary>
+    void CollectPrecomputed()
+    {
+        while (_done.TryDequeue(out var r))
+        {
+            System.Threading.Interlocked.Decrement(ref _preInFlight);
+            if (r.ver != r.s.Version || !_all.Contains(r.s)) { Release(r.L); Release(r.A); continue; }   // superseded or retired meanwhile
+            if (r.s.Lvl != null) Release(r.s.Lvl);
+            if (r.s.Arr != null) Release(r.s.Arr);
+            r.s.Lvl = r.L; r.s.Arr = r.A; r.s.MaxArr = r.maxArr; r.s.Dirty = false;
+            _fieldDirty = true;
+        }
+    }
+
+    void Release(float[] a) { if (a != null) _deferred.Add(a); }
 
     // ---------------------------------------------------------------- field
 
@@ -171,93 +199,108 @@ public partial class SoundSystem : Node3D
     public void Tick(double now)
     {
         Now = now;
+        CollectPrecomputed();
+        // adopt a finished field
+        if (_fieldJob != null && _fieldJob.IsCompleted)
+        {
+            _fieldJob = null;
+            (_best, _bestBack) = (_bestBack, _best);
+            (_bestLvl, _bestLvlBack) = (_bestLvlBack, _bestLvl);
+            _fieldSnap = _jobSnap; AudibleCells = _jobAudible;
+        }
         // retire sources that no listener on the map can still hear
         bool removed = false;
         for (int i = _all.Count - 1; i >= 0; i--)
-            if (now > _all[i].End + _all[i].MaxArr + Settings.FadeS + 0.5)
+            if (now > _all[i].End + _all[i].MaxArr + Settings.FadeS + 0.5 && (_all[i].Lvl != null || _all[i].Version == 0))
             {
-                _pool.Push(_all[i].Lvl); _pool.Push(_all[i].Arr);
+                Release(_all[i].Lvl); Release(_all[i].Arr);
+                _all[i].Version++;       // discards any result still being computed
                 _all.RemoveAt(i); removed = true;
             }
         if (removed) { _snap = _all.ToArray(); _fieldDirty = true; }
-        if (_fieldDirty || now >= _nextField)
+        if (_fieldJob == null)
         {
-            RecomputeField(now);
-            _fieldDirty = false;
-            _nextField = now + Settings.FieldIntervalS;
+            // nothing reads the released arrays any more
+            foreach (var a in _deferred) _pool.Push(a);
+            _deferred.Clear();
+            if (_fieldDirty || now >= _nextField)
+            {
+                StartField(now);
+                _fieldDirty = false;
+                _nextField = now + Settings.FieldIntervalS;
+            }
         }
     }
 
-    void RecomputeField(double now)
+    void StartField(double now)
     {
         var snap = _snap;
+        _jobSnap = snap;
+        var best = _bestBack; var bestLvl = _bestLvlBack;
         int n = _n;
-        float floor = Settings.FloorDb, fade = Settings.FadeS;
-        var best = _best; var bestLvl = _bestLvl;
-        if (snap.Length == 0)
-        {
-            Array.Fill(best, (short)-1);
-            AudibleCells = 0;
-            return;
-        }
+        float floor = Settings.FloorDb, fade = Settings.FadeS, speed = Settings.SpeedMps, half = _half, cell = _cell;
         int cnt = snap.Length;
         var lv = new float[cnt][]; var ar = new float[cnt][];
         var st = new double[cnt]; var en = new double[cnt];
         var px = new float[cnt]; var pz = new float[cnt];
         for (int i = 0; i < cnt; i++) { lv[i] = snap[i].Lvl; ar[i] = snap[i].Arr; st[i] = snap[i].Start; en[i] = snap[i].End; px[i] = snap[i].Pos.X; pz[i] = snap[i].Pos.Z; }
-        float speed = Settings.SpeedMps, half = _half, cell = _cell;
-        int audible = 0;
-        // Each source only affects the band of cells its wavefront has reached but whose sound has not yet fully faded:
-        // an annulus around the source. Visit only that band (scatter), keeping the loudest source per cell.
-        Parallel.For(0, n, () => 0, (row, state, local) =>
+        _fieldJob = System.Threading.Tasks.Task.Run(() =>
         {
-            int baseIdx = row * n;
-            for (int col = 0; col < n; col++) { best[baseIdx + col] = -1; bestLvl[baseIdx + col] = -1f; }
-            float zc = -half + (row + 0.5f) * cell;
-            for (int s = 0; s < cnt; s++)
+            int audible = 0;
+            if (cnt == 0) { Array.Fill(best, (short)-1); _jobAudible = 0; return; }
+            // Each source only affects the band of cells its wavefront has reached but whose sound has not yet fully faded:
+            // an annulus around the source. Visit only that band (scatter), keeping the loudest source per cell.
+            Parallel.For(0, n, () => 0, (row, state, local) =>
             {
-                double age = now - st[s];
-                if (age < 0) continue;
-                float rOut = (float)(age * speed) + cell;
-                float dz = zc - pz[s];
-                if (Mathf.Abs(dz) > rOut) continue;
-                float xo = Mathf.Sqrt(rOut * rOut - dz * dz);
-                int c0 = Math.Max(0, (int)Mathf.Floor((px[s] - xo + half) / cell));
-                int c1 = Math.Min(n - 1, (int)Mathf.Ceil((px[s] + xo + half) / cell));
-                int h0 = 1, h1 = 0; // hole (already-faded interior): columns h0..h1 skipped
-                if (!double.IsPositiveInfinity(en[s]))
+                int baseIdx = row * n;
+                for (int col = 0; col < n; col++) { best[baseIdx + col] = -1; bestLvl[baseIdx + col] = -1f; }
+                float zc = -half + (row + 0.5f) * cell;
+                for (int s = 0; s < cnt; s++)
                 {
-                    float rIn = (float)((now - en[s] - fade) * speed) - cell;
-                    if (rIn > 0f && Mathf.Abs(dz) < rIn)
+                    var L0 = lv[s]; var A0 = ar[s];
+                    if (L0 == null || A0 == null) continue;      // its maps are still being computed
+                    double age = now - st[s];
+                    if (age < 0) continue;
+                    float rOut = (float)(age * speed) + cell;
+                    float dz = zc - pz[s];
+                    if (Mathf.Abs(dz) > rOut) continue;
+                    float xo = Mathf.Sqrt(rOut * rOut - dz * dz);
+                    int c0 = Math.Max(0, (int)Mathf.Floor((px[s] - xo + half) / cell));
+                    int c1 = Math.Min(n - 1, (int)Mathf.Ceil((px[s] + xo + half) / cell));
+                    int h0 = 1, h1 = 0; // hole (already-faded interior): columns h0..h1 skipped
+                    if (!double.IsPositiveInfinity(en[s]))
                     {
-                        float xi = Mathf.Sqrt(rIn * rIn - dz * dz);
-                        h0 = (int)Mathf.Ceil((px[s] - xi + half) / cell);
-                        h1 = (int)Mathf.Floor((px[s] + xi + half) / cell);
+                        float rIn = (float)((now - en[s] - fade) * speed) - cell;
+                        if (rIn > 0f && Mathf.Abs(dz) < rIn)
+                        {
+                            float xi = Mathf.Sqrt(rIn * rIn - dz * dz);
+                            h0 = (int)Mathf.Ceil((px[s] - xi + half) / cell);
+                            h1 = (int)Mathf.Floor((px[s] + xi + half) / cell);
+                        }
+                    }
+                    double sst = st[s], sen = en[s];
+                    for (int col = c0; col <= c1; col++)
+                    {
+                        if (col >= h0 && col <= h1) { col = h1; continue; }
+                        int c = baseIdx + col;
+                        float L = L0[c];
+                        if (L < floor) continue;
+                        double a = A0[c];
+                        if (now < sst + a) continue;
+                        if (now > sen + a)
+                        {
+                            float f = (float)((now - sen - a) / fade);
+                            if (f >= 1f) continue;
+                            L = L - f * (L - floor);
+                        }
+                        if (L > bestLvl[c]) { bestLvl[c] = L; best[c] = (short)s; }
                     }
                 }
-                var L0 = lv[s]; var A0 = ar[s]; double sst = st[s], sen = en[s];
-                for (int col = c0; col <= c1; col++)
-                {
-                    if (col >= h0 && col <= h1) { col = h1; continue; }
-                    int c = baseIdx + col;
-                    float L = L0[c];
-                    if (L < floor) continue;
-                    double a = A0[c];
-                    if (now < sst + a) continue;
-                    if (now > sen + a)
-                    {
-                        float f = (float)((now - sen - a) / fade);
-                        if (f >= 1f) continue;
-                        L = L - f * (L - floor);
-                    }
-                    if (L > bestLvl[c]) { bestLvl[c] = L; best[c] = (short)s; }
-                }
-            }
-            for (int col = 0; col < n; col++) if (best[baseIdx + col] >= 0) local++;
-            return local;
-        }, local => System.Threading.Interlocked.Add(ref audible, local));
-        AudibleCells = audible;
-        _fieldSnap = snap;
+                for (int col = 0; col < n; col++) if (best[baseIdx + col] >= 0) local++;
+                return local;
+            }, local => System.Threading.Interlocked.Add(ref audible, local));
+            _jobAudible = audible;
+        });
     }
 
     SoundSource[] _fieldSnap = Array.Empty<SoundSource>();
