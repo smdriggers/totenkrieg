@@ -14,6 +14,7 @@ public class Vision
     public bool Enabled = true;
 
     // PLACEHOLDERS (not in the design doc)
+    public float GroundEyeM = 12f;         // eye height used only to decide which ground is lit (zombies still use EyeHeightM)
     public float EyeHeightM = 1.7f;        // soldier eye height
     public float TargetHeightM = 1.0f;     // how high up a zombie must be seen to count as visible
     public float ForestHeightM = 12f;      // trees block sight at this height
@@ -304,7 +305,7 @@ public class Vision
         int vi = (int)((v.X + _half) / Cell), vj = (int)((v.Z + _half) / Cell);
         if (vi < 0 || vj < 0 || vi >= _n || vj >= _n) return;
         int vc = vj * _n + vi;
-        float eye = _ground[vc] + EyeHeightM;
+        float eye = _ground[vc] + EyeHeightM, eyeG = _ground[vc] + GroundEyeM;
         int steps = (int)(v.Range / Cell);
         int rays = Mathf.Max(64, (int)(Mathf.Tau * steps * 1.4f));
         bool inside = NearObstacle(vi, vj);     // in, or right beside, trees/buildings: can look out through them
@@ -325,7 +326,7 @@ public class Vision
         for (int r = 0; r < rays; r++)
         {
             float a = r * Mathf.Tau / rays, dx = Mathf.Cos(a), dz = Mathf.Sin(a);
-            float maxA = -1e9f;
+            float maxA = -1e9f, maxG = -1e9f;
             bool run = inside;       // still inside the obstacle the viewer stands in: transparent until the ray leaves it
             for (int s = 1; s <= steps; s++)
             {
@@ -338,12 +339,20 @@ public class Vision
                 float top = g + (s <= ignore || run ? 0f : _obs[c] * 0.1f);
                 float aT = (g + TargetHeightM - eye) / d, aTop = (top - eye) / d;
                 // the ground is lit wherever its surface can be seen (so dips look right); a zombie needs its body (TargetHeightM) in view too
-                byte vv = aT >= maxA ? (byte)3 : ((g - eye) / d >= maxA ? (byte)2 : (byte)0);
+                // (bit 2, the lit ground, is judged from an elevated eye so hollows read as seen, as they would from a rise or a hat brim)
+                float aGr = (g - eyeG) / d;
+                byte vv = aT >= maxA ? (byte)3 : (aGr >= maxG ? (byte)2 : (byte)0);
                 if (vv > vis[c]) vis[c] = vv;
+                float aTopG = (top - eyeG) / d;
+                if (aTopG > maxG) maxG = aTopG;
                 if (aTop > maxA) maxA = aTop;
             }
         }
     }
+
+    public int DebugAlpha(float x, float z) { int ti = (int)((x + _half) / (Cell * 2f)), tj = (int)((z + _half) / (Cell * 2f)); return _rgba[(tj * _tn + ti) * 4 + 3]; }
+
+    public void DebugSave(string path) { _img.SavePng(path); }
 
     public string DebugNear(float x, float z, float r)
     {

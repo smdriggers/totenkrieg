@@ -175,6 +175,7 @@ public partial class Battle : Node3D
         {
             var img = GetViewport().GetTexture().GetImage();
             img.SavePng(_shotPath);
+            Vision.DebugSave(_shotPath + ".fog.png");
             GD.Print($"[Shot] saved {_shotPath} {img.GetWidth()}x{img.GetHeight()} fps={Engine.GetFramesPerSecond():F0} step={LastStepMs:F2}ms prep={LastRenderMs:F2}ms");
             if (_shotQuit) GetTree().Quit();
         }
@@ -316,7 +317,7 @@ public partial class Battle : Node3D
             var cen = Vector2.Zero; int cn = 0;
             foreach (var id in s6.Ids) { cen += new Vector2(Soldiers.X[id], Soldiers.Z[id]); cn++; }
             cen /= Mathf.Max(cn, 1);
-            GD.Print($"[Dip] t={SimTime:F0} centroid=({cen.X:F0},{cen.Y:F0}) visibleHere={Vision.IsVisible(cen.X, cen.Y)} " + Vision.DebugNear(cen.X, cen.Y, 70f).Substring(0, 120));
+            GD.Print($"[Dip] t={SimTime:F0} centroid=({cen.X:F0},{cen.Y:F0}) visibleHere={Vision.IsVisible(cen.X, cen.Y)} alpha={Vision.DebugAlpha(cen.X, cen.Y)} " + Vision.DebugNear(cen.X, cen.Y, 70f).Substring(0, 120));
         }
         if (SimTime >= _autoNextLog)
         {
