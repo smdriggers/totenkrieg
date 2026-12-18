@@ -283,6 +283,11 @@ public partial class Battle : Node3D
                 int k = 0;
                 foreach (var u in Units) if (u is RifleSquad && k < 3) { u.OrderMoveFormation(new Vector2(-480f, -200f + k * 160f), Mathf.Pi * 0.5f, 140f); k++; }
             }
+            if (_autoMode == "dip")
+            {
+                var s6 = Units.FindAll(u => u is RifleSquad)[5];
+                s6.OrderMoveFormation(new Vector2(-4540f, 330f), -Mathf.Pi * 0.5f, 60f);
+            }
             if (_autoMode == "trenchnet")
             {
                 var sq = Units.FindAll(u => u is RifleSquad);
@@ -304,6 +309,14 @@ public partial class Battle : Node3D
                 int i = 0;
                 foreach (var u in Units) if (u is RifleSquad && i < 3) { u.OrderOccupy(tr, tr.LengthM * 0.5f + (i - 1) * 90f); i++; }
             }
+        }
+        if (_autoMode == "dip" && SimTime >= _autoNextLog)
+        {
+            var s6 = Units.FindAll(u => u is RifleSquad)[5];
+            var cen = Vector2.Zero; int cn = 0;
+            foreach (var id in s6.Ids) { cen += new Vector2(Soldiers.X[id], Soldiers.Z[id]); cn++; }
+            cen /= Mathf.Max(cn, 1);
+            GD.Print($"[Dip] t={SimTime:F0} centroid=({cen.X:F0},{cen.Y:F0}) visibleHere={Vision.IsVisible(cen.X, cen.Y)} " + Vision.DebugNear(cen.X, cen.Y, 70f).Substring(0, 120));
         }
         if (SimTime >= _autoNextLog)
         {
