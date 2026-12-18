@@ -63,25 +63,17 @@ public partial class Trench : DrapedPath
 
     protected override ArrayMesh BuildMesh()
     {
-        // The cut and rampart are real (coarse, 5 m) terrain in Relief. This draws them crisply on top: a dark slot at
-        // the trench lip and the spoil mound on the zombie side.
+        // The cut and rampart are real (coarse, 5 m) terrain in Relief. This draws them crisply on top: the
+        // spoil mound on the zombie side.
         Drape.UseSurface = true;
         try
         {
-            var slot = Drape.Ribbon(this, _w, 0.12f, new Color(0.07f, 0.05f, 0.04f));
-            var edge = Drape.Ribbon(this, _w + 1.4f, 0.08f, new Color(0.28f, 0.21f, 0.14f));
             var mid = PointAt(LengthM * 0.5f);
             var threat = TrenchNet.ThreatDir(this, new Vector2(mid.X, mid.Z));
             var th3 = new Vector3(threat.X, 0, threat.Y);
             float off = TrenchNet.RampartOffsetM * 0.75f, hgt = TrenchNet.RampartHeightM * _depth;
             var mound = hgt > 0.05f ? Drape.Wall(this, 2.6f, hgt, 0f, new Color(0.36f, 0.27f, 0.17f), sd => sd.Dot(th3) >= 0f ? off : -off) : null;
-            if (slot == null) return mound;
-            var st = new SurfaceTool();
-            st.Begin(Mesh.PrimitiveType.Triangles);
-            if (edge != null) st.AppendFrom(edge, 0, Transform3D.Identity);
-            st.AppendFrom(slot, 0, Transform3D.Identity);
-            if (mound != null) st.AppendFrom(mound, 0, Transform3D.Identity);
-            return st.Commit();
+            return mound;     // no slot/lip ribbons: they were flat strips laid across the dug ground and read as a lid over the trench
         }
         finally { Drape.UseSurface = false; }
     }
