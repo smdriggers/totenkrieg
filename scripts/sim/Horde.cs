@@ -18,6 +18,9 @@ public partial class Horde : Node3D
     float[] X, Z, Hp, Atk, Jx, Jz, Spd, Lx, Lz;   // Lx,Lz: last sound heard (the spot to keep shambling to)
     bool[] HasLast;
     float[] StuckT, DetourT, DetX, DetZ, Gx, Gz, FieldT;
+    bool[] Heard;
+    float[] Wake;                 // > 0: dormant until this sim time (trickle release), then marches to its stored goal
+    float[] SteerT, SCos, SSin, GF; // grade-aware steering: re-evaluated every ~0.5 s. Heading deflection (cos/sin) and speed factor for the slope ahead
     readonly Dictionary<long, NavField> _fields = new();   // wall-pocket escape: sidestep along the wall when blocked
     int[] Tgt;          // soldier this zombie is pursuing by sight (-1 = none)
     float[] SeekT;      // time until it next looks for a soldier to chase
@@ -46,6 +49,7 @@ public partial class Horde : Node3D
         Lx = new float[Capacity]; Lz = new float[Capacity]; HasLast = new bool[Capacity];
         Tgt = new int[Capacity]; SeekT = new float[Capacity];
         Gx = new float[Capacity]; Gz = new float[Capacity]; FieldT = new float[Capacity];
+        Heard = new bool[Capacity]; Wake = new float[Capacity]; SteerT = new float[Capacity]; SCos = new float[Capacity]; SSin = new float[Capacity]; GF = new float[Capacity];
         StuckT = new float[Capacity]; DetourT = new float[Capacity]; DetX = new float[Capacity]; DetZ = new float[Capacity];
         _half = mapSize * 0.5f;
         _gn = Mathf.CeilToInt(mapSize / GC);
@@ -66,12 +70,22 @@ public partial class Horde : Node3D
             if (_high >= Capacity) return -1;
             i = _high++;
         }
-        HasLast[i] = false; Tgt[i] = -1; SeekT[i] = Rng.Randf() * 0.5f; StuckT[i] = 0f; DetourT[i] = 0f; FieldT[i] = 0f;
+        HasLast[i] = false; Wake[i] = 0f; Heard[i] = false; SteerT[i] = Rng.Randf() * 0.5f; SCos[i] = 1f; SSin[i] = 0f; GF[i] = 1f; Tgt[i] = -1; SeekT[i] = Rng.Randf() * 0.5f; StuckT[i] = 0f; DetourT[i] = 0f; FieldT[i] = 0f;
         X[i] = x; Z[i] = z; Hp[i] = Stats.HitPoints; Atk[i] = Rng.Randf() * Stats.AttackIntervalS; Mode[i] = 1;
         float a = Rng.Randf() * Mathf.Tau, r = Mathf.Sqrt(Rng.Randf()) * Stats.TargetJitterM;
         Jx[i] = Mathf.Cos(a) * r; Jz[i] = Mathf.Sin(a) * r;
         Spd[i] = Stats.SpeedMps * (1f + Rng.RandfRange(-Stats.SpeedVariation, Stats.SpeedVariation));
         Alive++;
+        return i;
+    }
+
+    /// <summary>A zombie that stays put until sim time <paramref name="wake"/>, then marches toward (tx,tz) (until it hears something louder).</summary>
+    public int SpawnDormant(float x, float z, float wake, float speedMul, float tx, float tz)
+    {
+        int i = Spawn(x, z);
+        if (i < 0) return -1;
+        Wake[i] = Mathf.Max(wake, 0.001f); Spd[i] *= speedMul;
+        Lx[i] = tx + Jx[i]; Lz[i] = tz + Jz[i]; Gx[i] = tx; Gz[i] = tz;
         return i;
     }
 
@@ -127,6 +141,16 @@ public partial class Horde : Node3D
         for (int i = 0; i < _high; i++)
         {
             if (Mode[i] == 0) continue;
+            if (Wake[i] > 0f)
+            {
+                if (Wake[i] > now)
+                {
+                    // dormant: waits for its pack's release time; the first time it hears something that wait shrinks (packs still stagger)
+                    if (!Heard[i] && _sound.BestAt(X[i], Z[i], out _) != null) { Heard[i] = true; Wake[i] = (float)now + (Wake[i] - (float)now) * Stats.SoundPullFactor; }
+                    if (Wake[i] > now) continue;
+                }
+                Wake[i] = 0f; HasLast[i] = true;
+            }
             float x = X[i], z = Z[i];
             // melee
             int s = _soldiers.Nearest(x, z, meleeR);
@@ -222,6 +246,8 @@ public partial class Horde : Node3D
     void Advance(int i, float dirx, float dirz, float stepLen, float dt, bool useField = false)
     {
         float x = X[i], z = Z[i], ox = x, oz = z;
+        Steer(i, dirx, dirz, dt);
+        stepLen *= GF[i];
         // stuck behind a building: follow the obstacle-aware flow field toward the goal for a while
         if (useField && FieldT[i] > 0f)
         {
@@ -244,7 +270,8 @@ public partial class Horde : Node3D
             X[i] = x; Z[i] = z;
             return;
         }
-        NavGrid.Move(ref x, ref z, dirx * stepLen, dirz * stepLen);
+        float sc = SCos[i], ss = SSin[i];
+        NavGrid.Move(ref x, ref z, (dirx * sc - dirz * ss) * stepLen, (dirx * ss + dirz * sc) * stepLen);
         float moved2 = (x - ox) * (x - ox) + (z - oz) * (z - oz);
         if (moved2 < 0.06f * stepLen * stepLen)
         {
@@ -262,6 +289,42 @@ public partial class Horde : Node3D
         }
         else StuckT[i] = 0f;
         X[i] = x; Z[i] = z;
+    }
+
+    static readonly float[] SteerAng = { 0f, 0.5236f, -0.5236f, 1.0472f, -1.0472f };
+
+    /// <summary>Speed multiplier for walking over ground of the given grade (rise/run). Uphill is penalised, steep slopes crawl, downhill is a little quicker.</summary>
+    float GradeFactor(float g)
+    {
+        if (g >= 0f) return Mathf.Clamp(1f - Stats.UphillPenalty * g, Stats.MinGradeSpeed, 1f);
+        return Mathf.Min(1f + Stats.DownhillBonus * -g, 1.25f);
+    }
+
+    /// <summary>
+    /// Grade-aware steering (every ~0.5 s per zombie): probe the ground a few metres ahead along the goal heading and
+    /// 30/60 degrees either side, and pick the heading that makes the best progress once slope and obstacles slow it.
+    /// Caches the heading deflection and the speed factor for that heading. Trenches, craters and corpse mounds all count as slope.
+    /// </summary>
+    void Steer(int i, float dx, float dz, float dt)
+    {
+        SteerT[i] -= dt;
+        if (SteerT[i] > 0f) return;
+        SteerT[i] = 0.35f + Rng.Randf() * 0.3f;
+        var T = Terrain.Instance;
+        if (T == null || Stats.UphillPenalty <= 0f) { SCos[i] = 1f; SSin[i] = 0f; GF[i] = 1f; return; }
+        float x = X[i], z = Z[i], L = Stats.SteerProbeM, h0 = T.HeightAt(x, z);
+        float bestScore = -1f, bc = 1f, bs = 0f, bf = 1f;
+        for (int k = 0; k < SteerAng.Length; k++)
+        {
+            float ca = Mathf.Cos(SteerAng[k]), sa = Mathf.Sin(SteerAng[k]);
+            float rx = dx * ca - dz * sa, rz = dx * sa + dz * ca;
+            float px = x + rx * L, pz = z + rz * L;
+            float f = GradeFactor((T.HeightAt(px, pz) - h0) / L);
+            if (NavGrid.Blocked(px, pz)) f *= 0.25f;
+            float score = f * ca * (k == 0 ? 1.08f : 1f);       // mild preference for straight on, so they don't weave on flat ground
+            if (score > bestScore) { bestScore = score; bc = ca; bs = sa; bf = f; }
+        }
+        SCos[i] = bc; SSin[i] = bs; GF[i] = bf;
     }
 
     NavField FieldFor(float gx, float gz)
@@ -300,33 +363,67 @@ public partial class Horde : Node3D
     public int VisibleCount;
     public float MeanX() { double s = 0; int n = 0; for (int i = 0; i < _high; i++) if (Mode[i] != 0) { s += X[i]; n++; } return n > 0 ? (float)(s / n) : 0f; }
 
+    const int RBlock = 2048;
+    float[][] _nearS = System.Array.Empty<float[]>(), _farS = System.Array.Empty<float[]>();
+    int[] _nearN = System.Array.Empty<int>(), _farN = System.Array.Empty<int>(), _visN = System.Array.Empty<int>();
+
+    /// <summary>Fills the two MultiMesh layers. The per-zombie work (fog test, ground height, LOD, colour) runs in parallel over blocks of slots; the blocks are then appended in order.</summary>
     public void Render(Vector3 cam, Vision vision)
     {
         if (_near == null) return;
         var T = Terrain.Instance;
-        VisibleCount = 0;
         _near.Begin(); _far.Begin();
         float nFull = NearLodM * NearLodM;
         if (_nearR2 <= 0f || _nearR2 > nFull) _nearR2 = nFull;
         float n2 = _nearR2;     // shrinks automatically when too many zombies are close, so the closest always get the detailed shape
-        for (int i = 0; i < _high; i++)
+        int nb = (_high + RBlock - 1) / RBlock;
+        if (_nearS.Length < nb)
         {
-            byte m = Mode[i];
-            if (m == 0) continue;
-            float x = X[i], z = Z[i];
-            if (vision != null && !vision.IsVisible(x, z)) continue;     // in fog of war: not drawn
-            VisibleCount++;
-            float y = T.HeightAt(x, z);
-            float dx = x - cam.X, dz = z - cam.Z, dy = y - cam.Y;
-            float d2 = dx * dx + dy * dy + dz * dz;
-            var c = m == 1 ? Idle : (m == 2 ? Moves : Atks);
-            if (d2 < n2 && _near.N < _near.Cap) _near.Add(x, y + 0.85f, z, 1f, 1f, 1f, 0f, c);
-            else
-            {
-                float s = Mathf.Clamp(Mathf.Sqrt(d2) / 130f, 1f, 14f);
-                _far.Add(x, y + 0.85f * s, z, s, s, s, 0f, c);
-            }
+            int old = _nearS.Length;
+            System.Array.Resize(ref _nearS, nb); System.Array.Resize(ref _farS, nb);
+            System.Array.Resize(ref _nearN, nb); System.Array.Resize(ref _farN, nb); System.Array.Resize(ref _visN, nb);
+            for (int b = old; b < nb; b++) { _nearS[b] = new float[RBlock * MmLayer.FloatsPerInstance]; _farS[b] = new float[RBlock * MmLayer.FloatsPerInstance]; }
         }
+        int high = _high;
+        System.Threading.Tasks.Parallel.For(0, nb, b =>
+        {
+            int i0 = b * RBlock, i1 = System.Math.Min(high, i0 + RBlock);
+            var ns = _nearS[b]; var fs = _farS[b];
+            int nn = 0, nf = 0, nv = 0;
+            for (int i = i0; i < i1; i++)
+            {
+                byte m = Mode[i];
+                if (m == 0) continue;
+                float x = X[i], z = Z[i];
+                if (vision != null && !vision.IsVisible(x, z)) continue;     // in fog of war: not drawn
+                nv++;
+                float y = T.HeightAt(x, z);
+                float dx = x - cam.X, dz = z - cam.Z, dy = y - cam.Y;
+                float d2 = dx * dx + dy * dy + dz * dz;
+                var c = m == 1 ? Idle : (m == 2 ? Moves : Atks);
+                if (d2 < n2) MmLayer.Put(ns, nn++, x, y + 0.85f, z, 1f, 1f, 1f, c);
+                else
+                {
+                    float s = Mathf.Clamp(Mathf.Sqrt(d2) / 130f, 1f, 14f);
+                    MmLayer.Put(fs, nf++, x, y + 0.85f * s, z, s, s, s, c);
+                }
+            }
+            _nearN[b] = nn; _farN[b] = nf; _visN[b] = nv;
+        });
+        int vis = 0;
+        for (int b = 0; b < nb; b++)
+        {
+            vis += _visN[b];
+            int took = _near.AddBlock(_nearS[b], _nearN[b]);
+            // the detailed layer is full: the rest of this block's close zombies are drawn as the cheap shape instead
+            for (int k = took; k < _nearN[b]; k++)
+            {
+                int o = k * MmLayer.FloatsPerInstance; var f = _nearS[b];
+                _far.AddRaw(f[o + 3], f[o + 7], f[o + 11], new Color(f[o + 12], f[o + 13], f[o + 14], f[o + 15]));
+            }
+            _far.AddBlock(_farS[b], _farN[b]);
+        }
+        VisibleCount = vis;
         // adapt the detailed-LOD radius: if the capsule layer filled up, pull the radius in; if it has room, ease it back out
         if (_near.N >= _near.Cap * 0.97f) _nearR2 *= 0.75f;
         else if (_near.N < _near.Cap * 0.6f && _nearR2 < nFull) _nearR2 = Mathf.Min(nFull, _nearR2 * 1.08f);

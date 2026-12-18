@@ -21,4 +21,14 @@ public partial class ZombieStats : Resource
     [Export] public float LoseSightFactor { get; set; } = 1.6f;
     /// <summary>Zombie stops when this close to the sound source point.</summary>
     [Export] public float ArrivalRadiusM { get; set; } = 2f;
+    /// <summary>PLACEHOLDER: uphill speed loss per unit grade (rise/run). 2.5: a 20% slope halves speed less a bit; ~36% crawls.</summary>
+    [Export] public float UphillPenalty { get; set; } = 2.5f;
+    /// <summary>PLACEHOLDER: floor on the slope speed factor (steep ground never fully stops them).</summary>
+    [Export] public float MinGradeSpeed { get; set; } = 0.1f;
+    /// <summary>PLACEHOLDER: extra speed per unit downhill grade (capped at +25%).</summary>
+    [Export] public float DownhillBonus { get; set; } = 0.4f;
+    /// <summary>How far ahead (m) a zombie looks when choosing a heading around steep or blocked ground.</summary>
+    [Export] public float SteerProbeM { get; set; } = 6f;
+    /// <summary>PLACEHOLDER: a dormant pack that hears gunfire/shelling has its remaining wait multiplied by this (0 = wakes at once, 1 = ignores sound).</summary>
+    [Export] public float SoundPullFactor { get; set; } = 0.25f;
 }
