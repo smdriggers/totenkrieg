@@ -60,6 +60,7 @@ public partial class Battle : Node3D
     {
         I = this;
         NavGrid.Reset(10000f);
+        BuildingIndex.Reset();
     }
 
     public override void _ExitTree() { Vision?.Dispose(); }
@@ -264,6 +265,91 @@ public partial class Battle : Node3D
             GD.Print($"[Check] trenchfire done, failures={_tFails}");
         }
     }
+
+    /// <summary>--mode=walkpast: units only go into a building that was clicked. The click test hits the building as drawn
+    /// (not the air beside its roof); units marching past or through a village stay out of the buildings; a detachment
+    /// coming out of a building to a spot right by its wall leaves nobody inside.</summary>
+    void AutoWalkPast()
+    {
+        int InsideAny(Unit u)
+        {
+            int n = 0;
+            foreach (var bn in GetTree().GetNodesInGroup("buildings"))
+            {
+                var b = (Building)bn;
+                var bp = new Vector2(b.GlobalPosition.X, b.GlobalPosition.Z);
+                if ((bp - u.Anchor).Length() > 400f) continue;
+                foreach (var id in u.Ids) if (Soldiers.Alive[id] && b.Contains(new Vector2(Soldiers.X[id], Soldiers.Z[id]))) n++;
+            }
+            return n;
+        }
+        if (_tStage == 0)
+        {
+            _tStage = 1;
+            // ---- click test against the drawn shape
+            Building B = null; float bd = float.MaxValue;
+            foreach (var bn in GetTree().GetNodesInGroup("buildings"))
+            {
+                var b = (Building)bn;
+                if (b.Destroyed || b.RoofHeightM < 1f) continue;
+                float d = (new Vector2(b.GlobalPosition.X, b.GlobalPosition.Z) - _tSquad.Anchor).LengthSquared();
+                if (d < bd) { bd = d; B = b; }
+            }
+            var g = B.GlobalTransform;
+            float w = B.SizeM.X * 0.5f, dd = B.SizeM.Z * 0.5f, h = B.SizeM.Y, r = B.RoofHeightM;
+            Vector3 W(float x, float y, float z) => g * new Vector3(x, y, z);
+            Vector3 D(float x, float y, float z) => (g.Basis * new Vector3(x, y, z)).Normalized();
+            Check(B.RayHit(W(0, h + r + 100, 0), D(0, -1, 0), out _), $"click straight down on {B.DisplayName} hits it");
+            Check(!B.RayHit(W(w + 1.5f, h + r + 100, 0), D(0, -1, 0), out _), "click on the ground 1.5 m beside the wall misses it");
+            Check(!B.RayHit(W(-w - 20, h + r * 0.9f, dd * 0.9f), D(1, 0, 0), out _), "ray through the empty air beside the roof ridge misses it (the old box test hit here)");
+            Check(B.RayHit(W(-w - 20, h + r * 0.5f, 0), D(1, 0, 0), out _), "ray into the roof hits it");
+            Check(!B.RayHit(W(-w - 20, h * 0.5f, dd + 1f), D(1, 0, 0), out _), "ray grazing past the side wall misses it");
+            // ---- march straight through the nearest building and out the other side
+            var bp = new Vector2(B.GlobalPosition.X, B.GlobalPosition.Z);
+            var dir = (bp - _tSquad.Anchor).Normalized();
+            _tWalkTo = bp + dir * 80f;
+            _tSquad.OrderMove(_tWalkTo);
+            _tBld = B;
+            GD.Print($"[W] {_tSquad.UnitName} marching from {_tSquad.Anchor} through {B.DisplayName} at {bp} to {_tWalkTo}");
+            // ---- a detachment garrisons a building, then comes out to a spot right by the wall
+            var sq2 = Units.FindAll(u => u is RifleSquad)[1];
+            _tDet = sq2.Split(40);
+            _tBldMg = NearestFitting(_tDet, B);
+            Check(_tDet != null && _tBldMg != null && _tDet.OrderGarrison(_tBldMg), $"40-man detachment ordered into {_tBldMg?.DisplayName} (cap {_tBldMg?.EffectiveCapacity})");
+        }
+        else if (_tStage == 1 && SimTime >= _autoNextTrench)
+        {
+            _autoNextTrench = SimTime + 20;
+            int inside = InsideAny(_tSquad);
+            _tMaxInside = Mathf.Max(_tMaxInside, inside);
+            GD.Print($"[W] t={SimTime:F0} squad anchor={_tSquad.Anchor} order={_tSquad.Order} insideAnyBuilding={inside}  det in={_tDet?.InBuilding}");
+            if (_tDet != null && _tDet.InBuilding && _tStage3T == 0)
+            {
+                _tStage3T = SimTime;
+                var c = new Vector2(_tBldMg.GlobalPosition.X, _tBldMg.GlobalPosition.Z);
+                var to = _tBldMg.DoorToward(_tDet.Anchor + new Vector2(30, 0), 2f);
+                _tDet.OrderMove(to);
+                GD.Print($"[W] detachment inside; ordered out to {to}, 2 m from the wall of {_tBldMg.DisplayName}");
+            }
+            if ((_tSquad.Order == OrderKind.Idle && (_tSquad.Anchor - _tWalkTo).Length() < 5f && _tStage3T > 0 && SimTime > _tStage3T + 60) || SimTime > 700)
+            {
+                _tStage = 2;
+                Check(_tSquad.Order != OrderKind.Garrison && _tSquad.GarrisonBuilding == null, "the squad that marched through the village never garrisoned anything");
+                Check(_tBld.Reserved == 0, $"{_tBld.DisplayName} has no places taken");
+                Check(_tMaxInside == 0, $"no soldier of the marching squad ever stood inside a building (max seen {_tMaxInside})");
+                Check((_tSquad.Anchor - _tWalkTo).Length() < 5f, $"the squad got past the building to its destination ({(_tSquad.Anchor - _tWalkTo).Length():F0} m off)");
+                if (_tDet != null)
+                {
+                    int left = 0;
+                    foreach (var id in _tDet.Ids) if (Soldiers.Alive[id] && _tBldMg.Contains(new Vector2(Soldiers.X[id], Soldiers.Z[id]))) left++;
+                    Check(_tStage3T > 0 && left == 0 && _tDet.GarrisonBuilding == null, $"detachment that came out next to the wall left nobody inside (still inside {left})");
+                }
+                GD.Print($"[Check] walkpast done, failures={_tFails}");
+                GetTree().Quit();
+            }
+        }
+    }
+    Vector2 _tWalkTo; int _tMaxInside;
 
     /// <summary>--mode=garrison: right-click garrison, capacity, fire from windows, zombies at the walls, coming back out.</summary>
     void AutoGarrison()
@@ -714,12 +800,12 @@ public partial class Battle : Node3D
     void AutoTest(float real)
     {
         _autoRealT += real;
-        bool scripted = _autoMode is "trenchfire" or "garrison" or "split" or "merge" or "card";
+        bool scripted = _autoMode is "trenchfire" or "garrison" or "split" or "merge" or "card" or "walkpast";
         if (_autoRealT > 1f && scripted)
         {
             _tSquad ??= Units.Find(u => u is RifleSquad);
             _tMg ??= Units.Find(u => u is MgTeam);
-            if (_autoMode == "trenchfire") AutoTrenchFire(); else if (_autoMode == "garrison") AutoGarrison(); else if (_autoMode == "split") AutoSplit(); else if (_autoMode == "merge") AutoMerge(); else AutoCard();
+            if (_autoMode == "trenchfire") AutoTrenchFire(); else if (_autoMode == "garrison") AutoGarrison(); else if (_autoMode == "split") AutoSplit(); else if (_autoMode == "merge") AutoMerge(); else if (_autoMode == "walkpast") AutoWalkPast(); else AutoCard();
         }
         if (_autoPhase == 0 && _autoRealT > 1f && !scripted)
         {

@@ -130,6 +130,17 @@ public partial class Building : Node3D
 
     public bool Contains(Vector2 p) => DistanceOutside(p) <= 0f;
 
+    /// <summary>p if it's outside the walls, else the nearest point outside them, marginM clear of the wall.</summary>
+    public Vector2 PushedOut(Vector2 p, float marginM = 0.5f)
+    {
+        var l = ToLocal(p);
+        float w = _size.X * 0.5f, d = _size.Z * 0.5f;
+        if (Mathf.Abs(l.X) > w || Mathf.Abs(l.Y) > d) return p;
+        if (w - Mathf.Abs(l.X) < d - Mathf.Abs(l.Y)) l.X = (l.X >= 0f ? 1f : -1f) * (w + marginM);
+        else l.Y = (l.Y >= 0f ? 1f : -1f) * (d + marginM);
+        return ToWorld(l);
+    }
+
     /// <summary>A point outside the building, on the side facing from, clear of the walls: where a unit forms up to go in or comes out.</summary>
     public Vector2 DoorToward(Vector2 from, float outM = 9f)
     {
@@ -151,21 +162,39 @@ public partial class Building : Node3D
         return ToWorld(l * Mathf.Min(k, 1f));
     }
 
-    /// <summary>Ray (world) against the building's box including the roof. Returns the distance along the ray.</summary>
+    /// <summary>Ray (world) against the building as drawn: the walls, and the gable roof as a prism (not a box round it),
+    /// so a click on the empty air beside the roof or past the corner of a house misses it. Returns the distance along the ray.</summary>
     public bool RayHit(Vector3 o, Vector3 dir, out float t)
     {
-        t = 0f;
         var inv = GlobalTransform.AffineInverse();
         var lo = inv * o; var ld = inv.Basis * dir;
-        var min = new Vector3(-_size.X * 0.5f, 0f, -_size.Z * 0.5f); var max = new Vector3(_size.X * 0.5f, _size.Y + _roof, _size.Z * 0.5f);
-        float t0 = 0f, t1 = float.MaxValue;
-        for (int a = 0; a < 3; a++)
+        float w = _size.X * 0.5f, d = _size.Z * 0.5f, h = _size.Y, r = _roof;
+        float tw = float.MaxValue, tr = float.MaxValue;
+        bool walls = Convex(lo, ld, new (Vector3, float)[]
         {
-            float oo = lo[a], dd = ld[a];
-            if (Mathf.Abs(dd) < 1e-6f) { if (oo < min[a] || oo > max[a]) return false; continue; }
-            float ta = (min[a] - oo) / dd, tb = (max[a] - oo) / dd;
-            if (ta > tb) (ta, tb) = (tb, ta);
-            t0 = Mathf.Max(t0, ta); t1 = Mathf.Min(t1, tb);
+            (new Vector3(1, 0, 0), w), (new Vector3(-1, 0, 0), w), (new Vector3(0, 1, 0), h),
+            (new Vector3(0, -1, 0), 0f), (new Vector3(0, 0, 1), d), (new Vector3(0, 0, -1), d),
+        }, out tw);
+        bool roof = r > 0.01f && Convex(lo, ld, new (Vector3, float)[]
+        {
+            (new Vector3(1, 0, 0), w), (new Vector3(-1, 0, 0), w), (new Vector3(0, -1, 0), -h),
+            (new Vector3(0, 1, r / Mathf.Max(d, 0.01f)), h + r), (new Vector3(0, 1, -r / Mathf.Max(d, 0.01f)), h + r),
+        }, out tr);
+        t = Mathf.Min(tw, tr);
+        return walls || roof;
+    }
+
+    /// <summary>Ray o + t*dir (t >= 0) against the convex solid {p : n.p <= c for every plane}. Cyrus-Beck clipping.</summary>
+    static bool Convex(Vector3 o, Vector3 dir, (Vector3 n, float c)[] planes, out float t)
+    {
+        float t0 = 0f, t1 = float.MaxValue;
+        t = float.MaxValue;
+        foreach (var (n, c) in planes)
+        {
+            float num = c - n.Dot(o), den = n.Dot(dir);
+            if (Mathf.Abs(den) < 1e-7f) { if (num < 0f) return false; continue; }
+            float tt = num / den;
+            if (den < 0f) t0 = Mathf.Max(t0, tt); else t1 = Mathf.Min(t1, tt);
             if (t0 > t1) return false;
         }
         t = t0;
@@ -308,5 +337,45 @@ public static class GarrisonMap
             }
         }
         return best;
+    }
+}
+
+/// <summary>Which building's walls (if any) stand on a point: a sparse 20 m grid of building footprints, built on first use.
+/// The 5 m NavGrid only roughly follows walls, so soldiers check this to keep out of buildings they weren't sent into.</summary>
+public static class BuildingIndex
+{
+    const float Cell = 20f;
+    static Dictionary<long, List<Building>> _cells;
+
+    static long Key(int i, int j) => ((long)i << 32) ^ (uint)j;
+
+    public static void Reset() { _cells = null; }
+
+    static void Build()
+    {
+        _cells = new();
+        if (Engine.GetMainLoop() is not SceneTree tree) return;
+        foreach (var n in tree.GetNodesInGroup("buildings"))
+        {
+            var b = (Building)n;
+            var c = b.GlobalPosition;
+            float r = Mathf.Sqrt(b.SizeM.X * b.SizeM.X + b.SizeM.Z * b.SizeM.Z) * 0.5f;
+            for (int j = Mathf.FloorToInt((c.Z - r) / Cell); j <= Mathf.FloorToInt((c.Z + r) / Cell); j++)
+                for (int i = Mathf.FloorToInt((c.X - r) / Cell); i <= Mathf.FloorToInt((c.X + r) / Cell); i++)
+                {
+                    if (!_cells.TryGetValue(Key(i, j), out var l)) _cells[Key(i, j)] = l = new List<Building>(2);
+                    l.Add(b);
+                }
+        }
+    }
+
+    /// <summary>The building whose footprint contains (x,z), or null.</summary>
+    public static Building At(float x, float z)
+    {
+        if (_cells == null) Build();
+        if (!_cells.TryGetValue(Key(Mathf.FloorToInt(x / Cell), Mathf.FloorToInt(z / Cell)), out var l)) return null;
+        var p = new Vector2(x, z);
+        foreach (var b in l) if (GodotObject.IsInstanceValid(b) && b.Contains(p)) return b;
+        return null;
     }
 }
