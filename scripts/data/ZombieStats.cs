@@ -31,4 +31,19 @@ public partial class ZombieStats : Resource
     [Export] public float SteerProbeM { get; set; } = 6f;
     /// <summary>PLACEHOLDER: a dormant pack that hears gunfire/shelling has its remaining wait multiplied by this (0 = wakes at once, 1 = ignores sound).</summary>
     [Export] public float SoundPullFactor { get; set; } = 0.25f;
+
+    // ---- wandering: zombies that have nothing to chase or listen to drift about, with a slight lean toward the safe edge
+    /// <summary>PLACEHOLDER: shamble speed while wandering, m/s (a trudge, well under the pursuit speed).</summary>
+    [Export] public float WanderSpeedMps { get; set; } = 0.8f;
+    /// <summary>PLACEHOLDER: how strongly each wander leg leans toward SafeDirection. 0 = pure random walk, ~0.5 = slight drift, 2+ = a steady march.</summary>
+    [Export] public float WanderBias { get; set; } = 0.5f;
+    /// <summary>Direction of the safe edge of the map (x,z). The default points west, where the player's troops start.</summary>
+    [Export] public Vector2 SafeDirection { get; set; } = new(-1f, 0f);
+    /// <summary>PLACEHOLDER: each wander leg lasts a random time between these, seconds.</summary>
+    [Export] public float WanderLegMinS { get; set; } = 6f;
+    [Export] public float WanderLegMaxS { get; set; } = 20f;
+    /// <summary>PLACEHOLDER: chance that the next leg is a pause (standing about) instead of a walk, and how long it lasts.</summary>
+    [Export] public float WanderPauseChance { get; set; } = 0.35f;
+    [Export] public float WanderPauseMinS { get; set; } = 2f;
+    [Export] public float WanderPauseMaxS { get; set; } = 10f;
 }

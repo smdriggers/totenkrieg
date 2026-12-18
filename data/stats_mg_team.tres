@@ -1,4 +1,4 @@
-﻿[gd_resource type="Resource" script_class="UnitStats" format=3]
+[gd_resource type="Resource" script_class="UnitStats" format=3]
 
 [ext_resource type="Resource" path="res://data/sound_mg08_firing.tres" id="1_f1xj6"]
 [ext_resource type="Script" path="res://scripts/data/UnitStats.cs" id="2_hvxqo"]

@@ -2,8 +2,9 @@ using System.Collections.Generic;
 using Godot;
 
 /// <summary>
-/// The undead. Flat arrays, one MultiMesh per level of detail. Zombies stand still until the combined sound field
-/// says something is audible at their cell, then shuffle (~3 mph) toward the loudest, closest source.
+/// The undead. Flat arrays, one MultiMesh per level of detail. Zombies wander (a slow random walk leaning toward the safe
+/// edge) until they see a soldier or the combined sound field says something is audible at their cell, then shuffle
+/// toward the loudest, closest source.
 /// </summary>
 public partial class Horde : Node3D
 {
@@ -19,6 +20,7 @@ public partial class Horde : Node3D
     bool[] HasLast;
     float[] StuckT, DetourT, DetX, DetZ, Gx, Gz, FieldT;
     bool[] Heard;
+    float[] WanderT, WdX, WdZ;     // wander leg: time left, heading (0,0 = standing about)
     float[] Wake;                 // > 0: dormant until this sim time (trickle release), then marches to its stored goal
     float[] SteerT, SCos, SSin, GF; // grade-aware steering: re-evaluated every ~0.5 s. Heading deflection (cos/sin) and speed factor for the slope ahead
     readonly Dictionary<long, NavField> _fields = new();   // wall-pocket escape: sidestep along the wall when blocked
@@ -39,6 +41,7 @@ public partial class Horde : Node3D
     SoundSystem _sound;
     SoldierPool _soldiers;
     double _now;
+    int _tick;
 
     public void Init(SoundSystem sound, SoldierPool soldiers, float mapSize)
     {
@@ -49,6 +52,7 @@ public partial class Horde : Node3D
         Lx = new float[Capacity]; Lz = new float[Capacity]; HasLast = new bool[Capacity];
         Tgt = new int[Capacity]; SeekT = new float[Capacity];
         Gx = new float[Capacity]; Gz = new float[Capacity]; FieldT = new float[Capacity];
+        WanderT = new float[Capacity]; WdX = new float[Capacity]; WdZ = new float[Capacity];
         Heard = new bool[Capacity]; Wake = new float[Capacity]; SteerT = new float[Capacity]; SCos = new float[Capacity]; SSin = new float[Capacity]; GF = new float[Capacity];
         StuckT = new float[Capacity]; DetourT = new float[Capacity]; DetX = new float[Capacity]; DetZ = new float[Capacity];
         _half = mapSize * 0.5f;
@@ -70,6 +74,7 @@ public partial class Horde : Node3D
             if (_high >= Capacity) return -1;
             i = _high++;
         }
+        WanderT[i] = Rng.Randf() * Stats.WanderLegMaxS; WdX[i] = 0f; WdZ[i] = 0f;
         HasLast[i] = false; Wake[i] = 0f; Heard[i] = false; SteerT[i] = Rng.Randf() * 0.5f; SCos[i] = 1f; SSin[i] = 0f; GF[i] = 1f; Tgt[i] = -1; SeekT[i] = Rng.Randf() * 0.5f; StuckT[i] = 0f; DetourT[i] = 0f; FieldT[i] = 0f;
         X[i] = x; Z[i] = z; Hp[i] = Stats.HitPoints; Atk[i] = Rng.Randf() * Stats.AttackIntervalS; Mode[i] = 1;
         float a = Rng.Randf() * Mathf.Tau, r = Mathf.Sqrt(Rng.Randf()) * Stats.TargetJitterM;
@@ -116,9 +121,9 @@ public partial class Horde : Node3D
 
     // ------------------------------------------------------------------ simulation
 
-    public void Step(float dt, double now)
+    public void Step(float dt0, double now)
     {
-        _now = now;
+        _now = now; _tick++;
         // rises
         for (int k = _rises.Count - 1; k >= 0; k--)
             if (_rises[k].t <= now) { Spawn(_rises[k].x, _rises[k].z); _rises.RemoveAt(k); }
@@ -141,6 +146,9 @@ public partial class Horde : Node3D
         for (int i = 0; i < _high; i++)
         {
             if (Mode[i] == 0) continue;
+            float dt = dt0;
+            // idle/wandering zombies are updated one step in eight, with eight times the time step (there are tens of thousands of them)
+            if (Mode[i] == 1 && Wake[i] <= 0f) { if (((i + _tick) & 7) != 0) continue; dt = dt0 * 8f; }
             if (Wake[i] > 0f)
             {
                 if (Wake[i] > now)
@@ -196,10 +204,10 @@ public partial class Horde : Node3D
                 Lx[i] = tx; Lz[i] = tz; HasLast[i] = true; Gx[i] = src.Pos.X; Gz[i] = src.Pos.Z;          // remember where the last sound was
             }
             else if (HasLast[i]) { tx = Lx[i]; tz = Lz[i]; }      // nothing audible now: keep shambling to the last sound
-            else { Mode[i] = 1; continue; }
+            else { Mode[i] = 1; Wander(i, dt); continue; }
             float dx = tx - x, dz = tz - z;
             float d2 = dx * dx + dz * dz;
-            if (d2 < arrive2) { Mode[i] = 1; if (src == null) HasLast[i] = false; continue; }
+            if (d2 < arrive2) { Mode[i] = 1; if (src == null) { HasLast[i] = false; Wander(i, dt); } continue; }
             float dd = Mathf.Sqrt(d2);
             Advance(i, dx / dd, dz / dd, Mathf.Min(Spd[i] * dt, dd), dt, true);
             Mode[i] = 2; mv++;
@@ -289,6 +297,48 @@ public partial class Horde : Node3D
         }
         else StuckT[i] = 0f;
         X[i] = x; Z[i] = z;
+    }
+
+    /// <summary>Idle behaviour: walk a random leg (leaning toward the safe edge), then maybe stand about, and repeat.</summary>
+    void Wander(int i, float dt)
+    {
+        WanderT[i] -= dt;
+        if (WanderT[i] <= 0f)
+        {
+            if (Rng.Randf() < Stats.WanderPauseChance)
+            {
+                WdX[i] = 0f; WdZ[i] = 0f; WanderT[i] = Rng.RandfRange(Stats.WanderPauseMinS, Stats.WanderPauseMaxS);
+            }
+            else
+            {
+                // draw a few candidate headings (leaning toward the safe edge) and take the one over the gentlest ground
+                var T = Terrain.Instance;
+                float h0 = T != null ? T.HeightAt(X[i], Z[i]) : 0f, bestF = -1f, bx = 1f, bz = 0f;
+                for (int k = 0; k < 4; k++)
+                {
+                    float a = Rng.Randf() * Mathf.Tau;
+                    float ux = Mathf.Cos(a) + Stats.SafeDirection.X * Stats.WanderBias, uz = Mathf.Sin(a) + Stats.SafeDirection.Y * Stats.WanderBias;
+                    float l = Mathf.Sqrt(ux * ux + uz * uz);
+                    if (l < 1e-3f) { ux = 1f; uz = 0f; l = 1f; }
+                    ux /= l; uz /= l;
+                    float f = 1f;
+                    if (T != null)
+                    {
+                        const float P = 25f;
+                        f = GradeFactor((T.HeightAt(X[i] + ux * P, Z[i] + uz * P) - h0) / P);
+                        if (NavGrid.Blocked(X[i] + ux * P, Z[i] + uz * P)) f *= 0.25f;
+                    }
+                    if (f > bestF) { bestF = f; bx = ux; bz = uz; }
+                }
+                WdX[i] = bx; WdZ[i] = bz;
+                WanderT[i] = Rng.RandfRange(Stats.WanderLegMinS, Stats.WanderLegMaxS);
+            }
+        }
+        if (WdX[i] == 0f && WdZ[i] == 0f) return;
+        float lim = _half - 25f;      // turn back at the map edge
+        if ((X[i] < -lim && WdX[i] < 0f) || (X[i] > lim && WdX[i] > 0f)) WdX[i] = -WdX[i];
+        if ((Z[i] < -lim && WdZ[i] < 0f) || (Z[i] > lim && WdZ[i] > 0f)) WdZ[i] = -WdZ[i];
+        Advance(i, WdX[i], WdZ[i], Stats.WanderSpeedMps * (Spd[i] / Stats.SpeedMps) * dt, dt);
     }
 
     static readonly float[] SteerAng = { 0f, 0.5236f, -0.5236f, 1.0472f, -1.0472f };
