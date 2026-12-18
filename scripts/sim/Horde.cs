@@ -173,6 +173,23 @@ public partial class Horde : Node3D
                 }
                 continue;
             }
+            // at the walls of a garrisoned building: attack the defenders through the doors and windows
+            if (GarrisonMap.Any)
+            {
+                var gb = GarrisonMap.At(x, z);
+                if (gb != null && gb.AnyInside)
+                {
+                    Mode[i] = 3; ft++;
+                    Atk[i] -= dt;
+                    if (Atk[i] <= 0f)
+                    {
+                        Atk[i] = Stats.AttackIntervalS;
+                        int v = GarrisonMap.Victim(gb, x, z);
+                        if (v >= 0 && Rng.Randf() < Stats.MeleeHitChance) _soldiers.Wound(v, Rng, this);
+                    }
+                    continue;
+                }
+            }
             // SIGHT-BASED PURSUIT (higher priority than sound): chase a soldier we can see close by
             {
                 int tg = Tgt[i];

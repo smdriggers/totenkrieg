@@ -1,6 +1,8 @@
-﻿using Godot;
+﻿using System.Collections.Generic;
+using Godot;
 
-/// <summary>Greybox house / barn / church. Blocks movement at runtime. Resize in the inspector.</summary>
+/// <summary>Greybox house / barn / church. Blocks movement at runtime. Resize in the inspector.
+/// Infantry can garrison it (right-click it with units selected) up to Capacity soldiers, who fire from the windows.</summary>
 [Tool, GlobalClass]
 public partial class Building : Node3D
 {
@@ -16,13 +18,147 @@ public partial class Building : Node3D
     /// <summary>Drop the building onto the terrain when the scene loads.</summary>
     [Export] public bool SnapToGround { get; set; } = true;
 
+    [ExportGroup("Garrison")]
+    /// <summary>Soldiers that fit inside. 0 = work it out from the size (see AutoCapacity).</summary>
+    [Export] public int Capacity { get; set; } = 0;
+    /// <summary>PLACEHOLDER: chance a zombie hit on a garrisoned soldier is negated (walls, barricaded doors).</summary>
+    [Export] public float Protection { get; set; } = 0.5f;
+
+    // PLACEHOLDERS (not in the design doc)
+    public const float WallPerSoldierM = 1.0f;   // auto capacity: one soldier per this much wall, per storey
+    public const float StoreyM = 3f;             // auto capacity: storey height
+    public const float WindowInsetM = 0.45f;     // soldiers stand this far inside the wall, at the windows
+    public const float AssaultReachM = 6f;       // zombies this close to the walls reach the garrison through doors and windows
+
     public bool Destroyed { get; private set; }
 
-    /// <summary>Shelled flat: becomes a low heap of rubble (still in the way of movement for now).</summary>
+    /// <summary>Capacity from the footprint: one soldier per WallPerSoldierM of wall on each storey.</summary>
+    public int AutoCapacity => Mathf.Max(1, Mathf.FloorToInt(2f * (_size.X + _size.Z) / WallPerSoldierM) * Mathf.Max(1, Mathf.FloorToInt(_size.Y / StoreyM)));
+    public int EffectiveCapacity => Destroyed ? 0 : (Capacity > 0 ? Capacity : AutoCapacity);
+
+    // ---------------------------------------------------------------- garrison
+
+    readonly Dictionary<Unit, int[]> _reserved = new();
+    public IEnumerable<Unit> Occupants => _reserved.Keys;
+    public int Reserved { get { Prune(); int n = 0; foreach (var v in _reserved.Values) n += v.Length; return n; } }
+
+    /// <summary>A garrison wiped out (or a unit gone) gives its places back.</summary>
+    void Prune()
+    {
+        List<Unit> gone = null;
+        foreach (var u in _reserved.Keys) if (!IsInstanceValid(u) || (u.Active && u.AliveSoldiers == 0)) (gone ??= new()).Add(u);
+        if (gone == null) return;
+        foreach (var u in gone) _reserved.Remove(u);
+        GarrisonMap.Rebuild();
+    }
+    public int FreePlaces => Mathf.Max(0, EffectiveCapacity - Reserved);
+    public string DisplayName => Name.ToString();
+
+    /// <summary>Reserve n window slots for u. Returns the slot indices, or null if there isn't room.</summary>
+    public int[] Reserve(Unit u, int n)
+    {
+        Release(u);
+        if (Destroyed || n <= 0 || n > FreePlaces) return null;
+        var used = new HashSet<int>();
+        foreach (var v in _reserved.Values) foreach (var i in v) used.Add(i);
+        var res = new int[n];
+        for (int i = 0, k = 0; k < n; i++) if (!used.Contains(i)) res[k++] = i;
+        _reserved[u] = res;
+        GarrisonMap.Rebuild();
+        return res;
+    }
+
+    public void Release(Unit u)
+    {
+        if (_reserved.Remove(u)) GarrisonMap.Rebuild();
+    }
+
+    public bool HasGarrison => _reserved.Count > 0;
+    public bool AnyInside { get { foreach (var u in _reserved.Keys) if (u.InBuilding && u.AliveSoldiers > 0) return true; return false; } }
+
+    /// <summary>World XZ of window slot i and the wall's outward normal there. Slots are spread round the walls in
+    /// golden-ratio order, so any run of them (one unit's share) covers every side of the building.</summary>
+    public (Vector2 pos, Vector2 normal) Slot(int i)
+    {
+        float w = _size.X * 0.5f - WindowInsetM, d = _size.Z * 0.5f - WindowInsetM;
+        w = Mathf.Max(w, 0.3f); d = Mathf.Max(d, 0.3f);
+        float per = 4f * (w + d);
+        float t = (i * 0.618034f) % 1f * per;
+        Vector2 lp, ln;
+        if (t < 2f * w) { lp = new Vector2(-w + t, d); ln = new Vector2(0, 1); }
+        else if ((t -= 2f * w) < 2f * d) { lp = new Vector2(w, d - t); ln = new Vector2(1, 0); }
+        else if ((t -= 2f * d) < 2f * w) { lp = new Vector2(w - t, -d); ln = new Vector2(0, -1); }
+        else { t -= 2f * w; lp = new Vector2(-w, -d + t); ln = new Vector2(-1, 0); }
+        return (ToWorld(lp), ToWorldDir(ln));
+    }
+
+    Vector2 C2 => new(GlobalPosition.X, GlobalPosition.Z);
+    float Yaw => GlobalTransform.Basis.GetEuler().Y;
+
+    // local x/z -> world x/z (Godot yaw rotates +X toward -Z)
+    Vector2 ToWorldDir(Vector2 l) { float c = Mathf.Cos(Yaw), s = Mathf.Sin(Yaw); return new Vector2(c * l.X + s * l.Y, -s * l.X + c * l.Y); }
+    Vector2 ToWorld(Vector2 l) => C2 + ToWorldDir(l);
+    Vector2 ToLocal(Vector2 p) { var d = p - C2; float c = Mathf.Cos(Yaw), s = Mathf.Sin(Yaw); return new Vector2(c * d.X - s * d.Y, s * d.X + c * d.Y); }
+
+    /// <summary>How far p is outside the walls (0 if inside).</summary>
+    public float DistanceOutside(Vector2 p)
+    {
+        var l = ToLocal(p);
+        float ox = Mathf.Max(0f, Mathf.Abs(l.X) - _size.X * 0.5f), oz = Mathf.Max(0f, Mathf.Abs(l.Y) - _size.Z * 0.5f);
+        return Mathf.Sqrt(ox * ox + oz * oz);
+    }
+
+    public bool Contains(Vector2 p) => DistanceOutside(p) <= 0f;
+
+    /// <summary>A point outside the building, on the side facing from, clear of the walls: where a unit forms up to go in or comes out.</summary>
+    public Vector2 DoorToward(Vector2 from, float outM = 9f)
+    {
+        var l = ToLocal(from);
+        float w = _size.X * 0.5f, d = _size.Z * 0.5f;
+        Vector2 lp;
+        if (Mathf.Abs(l.X) / Mathf.Max(w, 0.1f) > Mathf.Abs(l.Y) / Mathf.Max(d, 0.1f)) lp = new Vector2(Mathf.Sign(l.X) * (w + outM), Mathf.Clamp(l.Y, -d, d));
+        else lp = new Vector2(Mathf.Clamp(l.X, -w, w), (l.Y >= 0 ? 1f : -1f) * (d + outM));
+        return ToWorld(lp);
+    }
+
+    /// <summary>The window on the wall facing target (a point on the wall).</summary>
+    public Vector2 WindowToward(Vector2 target)
+    {
+        var l = ToLocal(target);
+        float w = _size.X * 0.5f, d = _size.Z * 0.5f;
+        float sx = Mathf.Abs(l.X) / Mathf.Max(w, 0.1f), sz = Mathf.Abs(l.Y) / Mathf.Max(d, 0.1f);
+        float k = 1f / Mathf.Max(Mathf.Max(sx, sz), 1e-4f);
+        return ToWorld(l * Mathf.Min(k, 1f));
+    }
+
+    /// <summary>Ray (world) against the building's box including the roof. Returns the distance along the ray.</summary>
+    public bool RayHit(Vector3 o, Vector3 dir, out float t)
+    {
+        t = 0f;
+        var inv = GlobalTransform.AffineInverse();
+        var lo = inv * o; var ld = inv.Basis * dir;
+        var min = new Vector3(-_size.X * 0.5f, 0f, -_size.Z * 0.5f); var max = new Vector3(_size.X * 0.5f, _size.Y + _roof, _size.Z * 0.5f);
+        float t0 = 0f, t1 = float.MaxValue;
+        for (int a = 0; a < 3; a++)
+        {
+            float oo = lo[a], dd = ld[a];
+            if (Mathf.Abs(dd) < 1e-6f) { if (oo < min[a] || oo > max[a]) return false; continue; }
+            float ta = (min[a] - oo) / dd, tb = (max[a] - oo) / dd;
+            if (ta > tb) (ta, tb) = (tb, ta);
+            t0 = Mathf.Max(t0, ta); t1 = Mathf.Min(t1, tb);
+            if (t0 > t1) return false;
+        }
+        t = t0;
+        return true;
+    }
+
+    /// <summary>Shelled flat: becomes a low heap of rubble (still in the way of movement for now). Any garrison is forced out.</summary>
     public void Destroy()
     {
         if (Destroyed) return;
         Destroyed = true;
+        foreach (var u in new List<Unit>(_reserved.Keys)) u.EvictFromBuilding();
+        _reserved.Clear(); GarrisonMap.Rebuild();
         _size = new Vector3(_size.X, 0.9f, _size.Z); _roof = 0.15f;
         _wall = new Color(0.34f, 0.31f, 0.28f); _roofCol = new Color(0.27f, 0.22f, 0.19f);
         Build();
@@ -31,6 +167,7 @@ public partial class Building : Node3D
     void Queue() { if (IsInsideTree()) CallDeferred(nameof(Build)); }
 
     public override void _EnterTree() { AddToGroup("buildings"); }
+    public override void _ExitTree() { GarrisonMap.Forget(this); }
 
     public override void _Ready()
     {
@@ -88,5 +225,68 @@ public partial class Building : Node3D
         AddQuad(st, p100, p110, p010, p000, col); // -Z
         AddQuad(st, p101, p111, p110, p100, col); // +X
         AddQuad(st, p000, p010, p011, p001, col); // -X
+    }
+}
+
+/// <summary>Which garrisoned building (if any) a zombie standing at x,z can reach through the doors and windows.
+/// A sparse 5 m grid holding only the ground round occupied buildings, rebuilt when a garrison comes or goes.</summary>
+public static class GarrisonMap
+{
+    const float Cell = 5f;
+    static readonly Dictionary<long, Building> _cells = new();
+    static readonly HashSet<Building> _occupied = new();
+    public static bool Any => _occupied.Count > 0;
+
+    static long Key(int i, int j) => ((long)i << 32) ^ (uint)j;
+
+    public static void Forget(Building b) { if (_occupied.Remove(b)) Rebuild(); }
+
+    public static void Rebuild()
+    {
+        _cells.Clear(); _occupied.Clear();
+        var tree = Engine.GetMainLoop() as SceneTree;
+        if (tree == null) return;
+        foreach (var n in tree.GetNodesInGroup("buildings"))
+        {
+            var b = (Building)n;
+            if (!b.HasGarrison) continue;
+            _occupied.Add(b);
+            var c = b.GlobalPosition;
+            float r = Mathf.Sqrt(b.SizeM.X * b.SizeM.X + b.SizeM.Z * b.SizeM.Z) * 0.5f + Building.AssaultReachM;
+            int i0 = Mathf.FloorToInt((c.X - r) / Cell), i1 = Mathf.FloorToInt((c.X + r) / Cell);
+            int j0 = Mathf.FloorToInt((c.Z - r) / Cell), j1 = Mathf.FloorToInt((c.Z + r) / Cell);
+            for (int j = j0; j <= j1; j++)
+                for (int i = i0; i <= i1; i++)
+                {
+                    var p = new Vector2((i + 0.5f) * Cell, (j + 0.5f) * Cell);
+                    if (b.DistanceOutside(p) <= Building.AssaultReachM + Cell * 0.71f) _cells[Key(i, j)] = b;
+                }
+        }
+    }
+
+    /// <summary>The garrisoned building whose walls are within reach of (x,z), or null.</summary>
+    public static Building At(float x, float z)
+    {
+        if (_cells.Count == 0) return null;
+        if (!_cells.TryGetValue(Key(Mathf.FloorToInt(x / Cell), Mathf.FloorToInt(z / Cell)), out var b)) return null;
+        return b.DistanceOutside(new Vector2(x, z)) <= Building.AssaultReachM ? b : null;
+    }
+
+    /// <summary>The garrison soldier nearest (x,z) in building b, or -1.</summary>
+    public static int Victim(Building b, float x, float z)
+    {
+        var pool = Battle.I.Soldiers;
+        int best = -1; float bd = float.MaxValue;
+        foreach (var u in b.Occupants)
+        {
+            if (!u.InBuilding) continue;
+            foreach (var id in u.Ids)
+            {
+                if (!pool.Alive[id]) continue;
+                float dx = pool.X[id] - x, dz = pool.Z[id] - z, d = dx * dx + dz * dz;
+                if (d < bd) { bd = d; best = id; }
+            }
+        }
+        return best;
     }
 }

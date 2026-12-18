@@ -184,6 +184,159 @@ public partial class Battle : Node3D
     }
 
     Trench _tnet; string _autoMode = "guns"; double _autoNextTrench;
+    Unit _tSquad, _tMg; Building _tBld, _tBldMg; int _tStage, _tRounds; int _tFails;
+    void Check(bool ok, string what) { GD.Print($"[Check] {(ok ? "PASS" : "FAIL")} {what}"); if (!ok) _tFails++; }
+
+    /// <summary>The nearest standing building that unit u fits in whole.</summary>
+    Building NearestFitting(Unit u, Building not = null)
+    {
+        Building best = null; float bd = float.MaxValue;
+        foreach (var n in GetTree().GetNodesInGroup("buildings"))
+        {
+            var b = (Building)n;
+            if (b == not || !u.CanGarrison(b)) continue;
+            float d = (new Vector2(b.GlobalPosition.X, b.GlobalPosition.Z) - u.Anchor).LengthSquared();
+            if (d < bd) { bd = d; best = b; }
+        }
+        return best;
+    }
+
+    int SoldiersInside(Unit u, Building b)
+    {
+        int n = 0;
+        foreach (var id in u.Ids) if (Soldiers.Alive[id] && b.Contains(new Vector2(Soldiers.X[id], Soldiers.Z[id]))) n++;
+        return n;
+    }
+
+    /// <summary>--mode=trenchfire: being in a trench is a position, independent of hold fire / fire at will.</summary>
+    void AutoTrenchFire()
+    {
+        var u = _tSquad;
+        if (_tStage == 0)
+        {
+            _tStage = 1;
+            var o = u.Anchor + new Vector2(40f, 0f);
+            var t = TrenchNet.Create("TestTrench", new[] { o + new Vector2(0, -120), o, o + new Vector2(0, 120) }, 0.6f);
+            u.OrderFireAtWill();               // fire at will first, then occupy: occupying must not change it
+            u.OrderOccupy(t, t.LengthM * 0.5f);
+            Check(u.Fire == FireOrder.AtWill, "occupying a trench keeps the fire order (fire at will)");
+            u.CeaseFire();
+            Check(u.Order == OrderKind.Occupy && u.OccupyTrench == t, "cease fire doesn't take the unit out of its trench order");
+            Horde.SpawnDisc(new Vector3(u.Anchor.X + 200f, 0, u.Anchor.Y), 25f, 150);
+            GD.Print($"[TF] squad {u.UnitName} ordered into trench, holding fire; 150 zombies spawned 200 m east");
+        }
+        else if (_tStage == 1 && u.InTrench && SimTime > 40)
+        {
+            _tStage = 2; _tRounds = u.RoundsFired;
+            Check(u.RoundsFired == 0, $"in trench + hold fire: no shots (rounds={u.RoundsFired})");
+            u.OrderFireAtWill();
+            Check(u.Order == OrderKind.Occupy && u.InTrench, "fire at will keeps the unit in its trench");
+            GD.Print($"[TF] t={SimTime:F0} fire at will");
+        }
+        else if (_tStage == 2 && SimTime > 70)
+        {
+            _tStage = 3;
+            Check(u.RoundsFired > _tRounds, $"in trench + fire at will: shooting (rounds {_tRounds} -> {u.RoundsFired})");
+            Check(u.Order == OrderKind.Occupy && u.InTrench, "still in trench after firing at will");
+            u.CeaseFire(); _tRounds = u.RoundsFired;
+            GD.Print($"[TF] t={SimTime:F0} cease fire");
+        }
+        else if (_tStage == 3 && SimTime > 85)
+        {
+            _tStage = 4;
+            Check(u.RoundsFired - _tRounds <= 2, $"in trench + cease fire: stopped (rounds since {u.RoundsFired - _tRounds})");
+            Check(u.Order == OrderKind.Occupy && u.InTrench, "still in trench after cease fire");
+            u.OrderFireAt(u.Anchor + new Vector2(200f, 0f), 40f); _tRounds = u.RoundsFired;
+            Check(u.Order == OrderKind.Occupy && u.Fire == FireOrder.AtPoint, "fire at point keeps the unit in its trench");
+        }
+        else if (_tStage == 4 && SimTime > 100)
+        {
+            _tStage = 5;
+            Check(u.RoundsFired > _tRounds && u.InTrench, $"in trench + fire at point: shooting from the trench (rounds +{u.RoundsFired - _tRounds})");
+            GD.Print($"[Check] trenchfire done, failures={_tFails}");
+        }
+    }
+
+    /// <summary>--mode=garrison: right-click garrison, capacity, fire from windows, zombies at the walls, coming back out.</summary>
+    void AutoGarrison()
+    {
+        if (_tStage == 0)
+        {
+            _tStage = 1;
+            _tBldMg = NearestFitting(_tMg);
+            var big = _tSquad;
+            _tBld = NearestFitting(big, _tBldMg);
+            GD.Print($"[G] MG {_tMg.UnitName} -> {_tBldMg?.DisplayName} cap {_tBldMg?.EffectiveCapacity} at {_tBldMg?.GlobalPosition} (unit at {_tMg.Anchor})");
+            GD.Print($"[G] squad {big.UnitName} ({big.AliveSoldiers}) -> {_tBld?.DisplayName} cap {_tBld?.EffectiveCapacity} at {_tBld?.GlobalPosition} (unit at {big.Anchor})");
+            // a building too small for a 200-man squad must refuse it
+            Building small = null;
+            foreach (var n in GetTree().GetNodesInGroup("buildings")) { var b = (Building)n; if (!b.Destroyed && b.EffectiveCapacity < big.AliveSoldiers) { small = b; break; } }
+            Check(small != null && !big.OrderGarrison(small), $"squad of {big.AliveSoldiers} refused by {small?.DisplayName} (capacity {small?.EffectiveCapacity})");
+            Check(big.Order != OrderKind.Garrison, "refused garrison leaves the squad's order alone");
+            Check(_tMg.OrderGarrison(_tBldMg), "MG team garrison order accepted");
+            Check(_tBldMg.Reserved == _tMg.AliveSoldiers, $"places reserved = crew ({_tBldMg.Reserved})");
+            if (_tBld != null) Check(big.OrderGarrison(_tBld), "squad garrison order accepted");
+            _tMg.OrderFireAtWill();
+            Check(_tMg.Order == OrderKind.Garrison, "fire at will doesn't cancel a garrison order");
+        }
+        else if (_tStage == 1 && SimTime >= _autoNextTrench && !(_tMg.InBuilding && (_tBld == null || _tSquad.InBuilding)))
+        {
+            _autoNextTrench = SimTime + 20;
+            GD.Print($"[G] t={SimTime:F0} MG anchor={_tMg.Anchor} in={_tMg.InBuilding} inside={SoldiersInside(_tMg, _tBldMg)}  squad anchor={_tSquad.Anchor} in={_tSquad.InBuilding} inside={(_tBld != null ? SoldiersInside(_tSquad, _tBld) : 0)}");
+        }
+        else if (_tStage == 1 && _tMg.InBuilding && (_tBld == null || _tSquad.InBuilding))
+        {
+            _tStage = 2;
+            GD.Print($"[G] t={SimTime:F0} both in. MG inside={SoldiersInside(_tMg, _tBldMg)}/{_tMg.AliveSoldiers}" + (_tBld != null ? $" squad inside={SoldiersInside(_tSquad, _tBld)}/{_tSquad.AliveSoldiers}" : ""));
+            Check(SoldiersInside(_tMg, _tBldMg) == _tMg.AliveSoldiers, "MG crew all inside the walls");
+            _tStage2T = SimTime;
+            var bp = new Vector2(_tBldMg.GlobalPosition.X, _tBldMg.GlobalPosition.Z);
+            Horde.SpawnDisc(new Vector3(bp.X + 120f, 0, bp.Y), 20f, 300);
+            _tRounds = _tMg.RoundsFired;
+            GD.Print($"[G] 300 zombies spawned 120 m east of {_tBldMg.DisplayName}");
+        }
+        else if (_tStage == 2 && SimTime >= _autoNextTrench)
+        {
+            _autoNextTrench = SimTime + 10;
+            int hurt = 0; foreach (var id in _tMg.Ids) if (Soldiers.Hits[id] > 0 || !Soldiers.Alive[id]) hurt++;
+            GD.Print($"[G] t={SimTime:F0} MG rounds={_tMg.RoundsFired} alive={_tMg.AliveSoldiers} hurt/down={hurt} inBuilding={_tMg.InBuilding} zombies={Horde.Alive} fighting={Horde.Fighting}");
+            if (_tMg.RoundsFired > _tRounds + 5 && _tGotShots == 0) { _tGotShots = 1; Check(true, $"garrisoned MG fires from the windows (rounds {_tMg.RoundsFired})"); }
+            if (Horde.Fighting > 0 && _tSawAssault == 0) { _tSawAssault = 1; Check(true, $"zombies at the walls attack the garrison (fighting={Horde.Fighting})"); }
+            if (_tBld != null && _tChecked90 == 0 && SimTime > _tStage2T + 30)
+            {
+                _tChecked90 = 1;
+                Check(SoldiersInside(_tSquad, _tBld) >= _tSquad.AliveSoldiers * 9 / 10, $"squad (90%+) inside the walls 30 s after going in ({SoldiersInside(_tSquad, _tBld)}/{_tSquad.AliveSoldiers})");
+            }
+            if (SimTime > _tStage2T + 240 || (_tSawAssault == 1 && SimTime > _tStage2T + 120))
+            {
+                _tStage = 3;
+                if (_tGotShots == 0) Check(false, "garrisoned MG never fired");
+                if (_tSawAssault == 0) GD.Print("[G] note: no zombie reached the walls");
+                if (_tBld != null)
+                {
+                    var out1 = _tBld.DoorToward(_tSquad.Anchor, 60f);
+                    _tSquad.OrderMove(out1);
+                    Check(_tBld.Reserved == 0 || _tBld == _tBldMg, "moving out frees the squad's places");
+                    GD.Print($"[G] t={SimTime:F0} squad ordered out to {out1}");
+                }
+                _tStage3T = SimTime;
+            }
+        }
+        else if (_tStage == 3 && SimTime > _tStage3T + 60)
+        {
+            _tStage = 4;
+            if (_tBld != null)
+            {
+                int inside = SoldiersInside(_tSquad, _tBld);
+                Check(inside == 0, $"squad came back out of {_tBld.DisplayName} (still inside {inside})");
+            }
+            Devastate(new Vector2(_tBldMg.GlobalPosition.X, _tBldMg.GlobalPosition.Z), 6f);
+            Check(_tMg.GarrisonBuilding == null && _tMg.Order != OrderKind.Garrison, "shelling the building flat forces the garrison out");
+            Check(_tMg.Fire == FireOrder.AtWill, "eviction keeps the fire order");
+            GD.Print($"[Check] garrison done, failures={_tFails}");
+        }
+    }
+    int _tGotShots, _tSawAssault, _tChecked90; double _tStage3T, _tStage2T;
     bool _fogTest;
     string _shotPath; int _shotFrame = 90, _frame; bool _shotQuit;
 
@@ -262,7 +415,13 @@ public partial class Battle : Node3D
     void AutoTest(float real)
     {
         _autoRealT += real;
-        if (_autoPhase == 0 && _autoRealT > 1f)
+        if (_autoRealT > 1f && (_autoMode == "trenchfire" || _autoMode == "garrison"))
+        {
+            _tSquad ??= Units.Find(u => u is RifleSquad);
+            _tMg ??= Units.Find(u => u is MgTeam);
+            if (_autoMode == "trenchfire") AutoTrenchFire(); else AutoGarrison();
+        }
+        if (_autoPhase == 0 && _autoRealT > 1f && _autoMode != "trenchfire" && _autoMode != "garrison")
         {
             _autoPhase = 1;
             // aim the guns and an MG at the middle of the zombie mass, a few km away
@@ -281,7 +440,7 @@ public partial class Battle : Node3D
             // one MG fires toward the zombies to draw them in; squads hold position and fire at will
             if (_autoMode != "silent" && _autoMode != "nearguns")
                 foreach (var u in Units) if (u is MgTeam) { u.OrderFireAt(u.Anchor + (c - u.Anchor).Normalized() * 200f); break; }
-            if (_autoMode != "melee" && _autoMode != "trench" && _autoMode != "form" && _autoMode != "nearguns") foreach (var u in Units) if (u is RifleSquad) u.OrderHold();
+            if (_autoMode != "melee" && _autoMode != "trench" && _autoMode != "form" && _autoMode != "nearguns") foreach (var u in Units) if (u is RifleSquad) u.OrderFireAtWill();
             if (_autoMode == "form")
             {
                 int k = 0;
@@ -336,7 +495,7 @@ public partial class Battle : Node3D
         if (SimTime >= _autoNextLog)
         {
             _autoNextLog += 20;
-            { var sb2 = new System.Text.StringBuilder("[Anchors]"); foreach (var u in Units) if (u is RifleSquad) sb2.Append($" {u.UnitName}=({u.Anchor.X:F0},{u.Anchor.Y:F0}) {u.Order}"); GD.Print(sb2.ToString()); }
+            { var sb2 = new System.Text.StringBuilder("[Anchors]"); foreach (var u in Units) if (u is RifleSquad) sb2.Append($" {u.UnitName}=({u.Anchor.X:F0},{u.Anchor.Y:F0}) {u.Order}/{u.Fire}"); GD.Print(sb2.ToString()); }
             GD.Print("[Auto] sample:" + Horde.DebugSample());
             GD.Print($"[Auto] meanX={Horde.MeanX():F0} visible={Horde.VisibleCount}");
             GD.Print($"[Auto] t={SimTime:F0}s zombies={Horde.Alive} moving={Horde.Moving} fighting={Horde.Fighting} soldiers={Soldiers.AliveCount} infected={Soldiers.InfectedAlive} rises={Horde.PendingRises} sources={Sound.ActiveCount} audibleCells={Sound.AudibleCells} visionMs={LastVisionMs:F1} stepMs={LastStepMs:F2} renderMs={LastRenderMs:F2} fps={Engine.GetFramesPerSecond():F0} result={Result}");

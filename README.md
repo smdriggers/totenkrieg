@@ -15,10 +15,10 @@ From a terminal: `dotnet build` then `Godot_..._mono_win64.exe --path .`
 | | |
 |---|---|
 | LMB / drag box (Shift adds) | select units. Ctrl+A selects all |
-| RMB on ground | move. **RMB on a trench = occupy it** |
+| RMB on ground | move. **RMB on a trench = occupy it. RMB on a building = garrison it** (infantry and MG teams; the whole unit must fit, see Buildings below) |
 | F, then LMB (or drag) | fire at that point; drag a circle to fire at an area (guns land shells all over it, MGs spray it) |
-| H | hold position (stay put, fire at will at anything in range) |
-| X | cease fire |
+| H | fire at will at anything visible in range |
+| X | cease fire (hold fire) |
 | G | dig in (digs a trench across the unit's front over time; guns can't) |
 | WASD / screen edges | pan (Shift = faster) |
 | Q / E | rotate |
@@ -28,6 +28,10 @@ From a terminal: `dotnet build` then `Godot_..._mono_win64.exe --path .`
 | F1 / F2 / F3 / F4 | hide help / show occlusion areas / debug: reveal everything (fog off) / toggle sound-wavefront rings |
 
 Units start holding fire and zombies stand still until they hear something. There are no prepared trenches: dig in (G) or occupy a trench you dug.
+
+**Position and fire order are separate.** Where a unit is (open ground, a trench, a building) and when it shoots (hold fire / fire at will / fire at point) are set independently: occupying a trench or garrisoning a building leaves the fire order as it was, and F / H / X don't take a unit out of its trench or building. A fire order given to a unit marching in the open still halts it where it is. Units don't shoot on the march or while still filing into a trench or building.
+
+**Buildings.** Right-click a building with infantry or MG teams selected to garrison it. Each building has a capacity (`Building.Capacity` in the inspector; 0 = automatic: one soldier per metre of wall per 3 m storey, PLACEHOLDER). A unit only goes in whole, so a 200-man squad needs a big building (the church holds 210) until company splitting exists; the toast says which units didn't fit. Soldiers stand at the windows round the walls; only those on the walls facing the target shoot, and shots and tracers leave from the window facing it. Zombies that reach the walls (within 6 m, PLACEHOLDER) attack the defenders through doors and windows, and the walls negate half their hits (`Building.Protection`, PLACEHOLDER). A shelled-flat building throws its garrison out. Any move order brings the unit back out by the door it went in.
 
 **Fog of war:** units see up to their vision range (600 m placeholder) unless terrain relief, forest (12 m), buildings or hedges (1.8 m) block the line. Zombies you can't see are hidden and units won't shoot them; unseen ground is darkened. Sight is swept from several viewpoints per unit on a worker thread.
 
@@ -43,7 +47,7 @@ Units start holding fire and zombies stand still until they hear something. Ther
 ## Testing without a window
 
 `Godot..._console.exe --headless --path . -- --autotest --scale=16 --limit=3000 --mode=guns|melee|silent`
-prints a status line every 20 sim-seconds. `--shot=path.png --shotframe=120 --shotquit --cam=x,z,dist,yawDeg,pitchDeg` takes a screenshot.
+prints a status line every 20 sim-seconds. `--mode=trenchfire` (limit 130) and `--mode=garrison` (limit 900) run scripted checks of trench fire orders and building garrisons and print `[Check] PASS/FAIL` lines. `--shot=path.png --shotframe=120 --shotquit --cam=x,z,dist,yawDeg,pitchDeg` takes a screenshot.
 
 ## Placeholders (not in the design doc — all editable)
 

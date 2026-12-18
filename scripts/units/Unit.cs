@@ -2,7 +2,10 @@ using System.Collections.Generic;
 using System.Linq;
 using Godot;
 
-public enum OrderKind { Idle, Move, FireAt, Hold, Occupy }
+/// <summary>Where the unit is going or what position it holds. Independent of its fire order.</summary>
+public enum OrderKind { Idle, Move, Occupy, Garrison }
+/// <summary>When the unit shoots. Independent of its position: a unit in a trench or a building can be set to any of these.</summary>
+public enum FireOrder { HoldFire, AtWill, AtPoint }
 
 /// <summary>
 /// A selectable group of individual soldiers (rifle squad, MG team, one gun and its crew).
@@ -34,6 +37,12 @@ public partial class Unit : Node3D
     public Vector2 OrderPos;
     public Trench OccupyTrench;
     public bool InTrench, Digging;
+    public FireOrder Fire = FireOrder.HoldFire;
+    public Vector2 FirePos;             // FireOrder.AtPoint: where to shoot
+    public Building GarrisonBuilding;
+    public bool InBuilding;
+    int[] _windowSlots;                 // the building's window slots this unit holds (one per soldier)
+    Vector2 _door;                      // where the unit forms up outside the building to go in / come out
     public bool Selected;
     public int[] Ids = System.Array.Empty<int>();
     public int AliveSoldiers;
@@ -97,6 +106,7 @@ public partial class Unit : Node3D
     public virtual float ProtectionFor(int soldierIdx)
     {
         if (Order == OrderKind.Occupy && InTrench && OccupyTrench != null && IsInstanceValid(OccupyTrench)) return OccupyTrench.Protection;
+        if (Order == OrderKind.Garrison && InBuilding && GarrisonBuilding != null && IsInstanceValid(GarrisonBuilding)) return GarrisonBuilding.Protection;
         return 0f;
     }
 
@@ -169,6 +179,14 @@ public partial class Unit : Node3D
     public Vector2 SlotWorld(int k)
     {
         if (_trenchSlots != null && InTrenchSlotsActive && k < _trenchSlots.Length) return _trenchSlots[k];
+        if (Order == OrderKind.Garrison && _windowSlots != null && _windowSlots.Length > 0 && GarrisonBuilding != null)
+            return GarrisonBuilding.Slot(_windowSlots[Mathf.Min(k, _windowSlots.Length - 1)]).pos;
+        return FormationSlot(k);
+    }
+
+    /// <summary>Soldier k's place in the unit's open-ground formation round the anchor.</summary>
+    Vector2 FormationSlot(int k)
+    {
         float s = Mathf.Sin(Heading), c = Mathf.Cos(Heading);
         var o = Offsets[Mathf.Min(k, Offsets.Length - 1)];
         // right = (c, -s), forward = (s, c)
@@ -178,11 +196,23 @@ public partial class Unit : Node3D
 
     // ================================================================ orders
 
-    public void CeaseFire() { if (Order == OrderKind.FireAt || Order == OrderKind.Hold) Order = OrderKind.Idle; }
+    /// <summary>Hold fire. Position (trench, building, open ground) is unchanged.</summary>
+    public void CeaseFire() { Fire = FireOrder.HoldFire; }
+
+    /// <summary>True while the unit holds (or is heading for) a position: a trench or a building.</summary>
+    public bool InPosition => Order == OrderKind.Occupy || Order == OrderKind.Garrison;
+
+    /// <summary>A fire order given to a unit marching in the open stops it where it is (as before). A unit holding or
+    /// heading for a trench or building keeps its position: fire orders don't move it.</summary>
+    void HaltIfMarching()
+    {
+        if (Order != OrderKind.Move) return;
+        Order = OrderKind.Idle; _hasFinal = false;
+    }
 
     public virtual void OrderMove(Vector2 p)
     {
-        LeaveTrench();
+        LeaveTrench(); LeaveBuilding();
         _hasFinal = false;
         Order = OrderKind.Move; OrderPos = p;
         var d0 = p - Anchor;
@@ -205,20 +235,25 @@ public partial class Unit : Node3D
     /// <summary>Radius (m) of the area being fired at; 0 = a point.</summary>
     public float OrderRadius;
 
+    /// <summary>Fire at a point (radius > 0: an area). Doesn't change the unit's position.</summary>
     public virtual void OrderFireAt(Vector2 p, float radius = 0f)
     {
-        LeaveTrench();
-        Order = OrderKind.FireAt; OrderPos = p; OrderRadius = radius;
-        var d = p - Anchor;
-        if (d.LengthSquared() > 1f) Heading = Mathf.Atan2(d.X, d.Y);
-        ReassignSlots();
+        HaltIfMarching();
+        Fire = FireOrder.AtPoint; FirePos = p; OrderRadius = radius;
+        if (!InPosition)
+        {
+            var d = p - Anchor;
+            if (d.LengthSquared() > 1f) Heading = Mathf.Atan2(d.X, d.Y);
+            ReassignSlots();
+        }
         _targetCool = 0f;
     }
 
-    public virtual void OrderHold()
+    /// <summary>Fire at will at anything visible in range. Doesn't change the unit's position.</summary>
+    public virtual void OrderFireAtWill()
     {
-        LeaveTrench();
-        Order = OrderKind.Hold; _targetCool = 0f;
+        HaltIfMarching();
+        Fire = FireOrder.AtWill; _targetCool = 0f;
     }
 
     float _occupyD;
@@ -227,6 +262,7 @@ public partial class Unit : Node3D
     public virtual void OrderOccupy(Trench t, float dAlong = -1f)
     {
         if (t == null) return;
+        LeaveBuilding();
         Digging = false;
         OccupyTrench = t; Order = OrderKind.Occupy; InTrench = false; _side = 0f;
         _occupyD = dAlong < 0f ? t.LengthM * 0.5f : dAlong;
@@ -271,7 +307,7 @@ public partial class Unit : Node3D
 
     public virtual void OrderDigIn()
     {
-        LeaveTrench();
+        LeaveTrench(); LeaveBuilding();
         // new trench across the unit's front, in front of the anchor; it joins any trench whose end is close by
         float len = FrontageM;
         float sn = Mathf.Sin(Heading), c = Mathf.Cos(Heading);
@@ -322,6 +358,72 @@ public partial class Unit : Node3D
     {
         Digging = false; InTrench = false; OccupyTrench = null; _trenchSlots = null; _side = 0f;
     }
+
+    // ---------------------------------------------------------------- buildings
+
+    /// <summary>Whether this unit can garrison b now (enough free window slots for every living soldier).</summary>
+    public virtual bool CanGarrison(Building b) =>
+        b != null && !b.Destroyed && AliveSoldiers > 0 && (b == GarrisonBuilding ? b.EffectiveCapacity : b.FreePlaces) >= AliveSoldiers;
+
+    /// <summary>Go into building b and man its windows. The whole unit must fit (companies can't be split yet).</summary>
+    public virtual bool OrderGarrison(Building b)
+    {
+        if (!CanGarrison(b)) return false;
+        LeaveTrench();
+        if (GarrisonBuilding != b) LeaveBuilding();
+        var pool = Battle.I.Soldiers;
+        Ids = Ids.Where(i => pool.Alive[i]).Concat(Ids.Where(i => !pool.Alive[i])).ToArray();
+        var slots = b.Reserve(this, AliveSoldiers);
+        if (slots == null) return false;
+        GarrisonBuilding = b; InBuilding = false; _hasFinal = false;
+        Order = OrderKind.Garrison;
+        _door = b.DoorToward(Anchor);
+        OrderPos = _door;
+        // each soldier (nearest first) takes the closest free window
+        var alive = Ids.Where(i => pool.Alive[i]).ToList();
+        var taken = new bool[slots.Length];
+        var order = new int[alive.Count];
+        for (int a = 0; a < alive.Count; a++)
+        {
+            int id = alive[a], best = -1; float bd = float.MaxValue;
+            var sp = new Vector2(pool.X[id], pool.Z[id]);
+            for (int f = 0; f < slots.Length; f++)
+            {
+                if (taken[f]) continue;
+                float d = (b.Slot(slots[f]).pos - sp).LengthSquared();
+                if (d < bd) { bd = d; best = f; }
+            }
+            taken[best] = true; order[a] = slots[best];
+        }
+        _windowSlots = order;
+        return true;
+    }
+
+    /// <summary>Come out of the building (if in one): the unit re-forms from the door it went in by.</summary>
+    void LeaveBuilding()
+    {
+        if (GarrisonBuilding == null) return;
+        if (IsInstanceValid(GarrisonBuilding)) GarrisonBuilding.Release(this);
+        if (InBuilding) Anchor = _door;
+        GarrisonBuilding = null; InBuilding = false; _windowSlots = null;
+        if (Order == OrderKind.Garrison) Order = OrderKind.Idle;
+    }
+
+    /// <summary>The building was shelled flat: the garrison is forced out and stands at the door. Fire order unchanged.</summary>
+    public void EvictFromBuilding()
+    {
+        if (GarrisonBuilding == null) return;
+        bool wasIn = InBuilding;
+        GarrisonBuilding = null; InBuilding = false; _windowSlots = null;
+        if (wasIn) Anchor = _door;
+        Order = OrderKind.Idle;
+        ReassignSlots();
+    }
+
+    bool Garrisoned => Order == OrderKind.Garrison && InBuilding && GarrisonBuilding != null;
+
+    /// <summary>Where a shot at target leaves from: the window facing it when garrisoned, else the unit's centre.</summary>
+    Vector2 FireOrigin(Vector2 target) => Garrisoned ? GarrisonBuilding.WindowToward(target) : Anchor;
 
     void ComputeTrenchSlots(Trench t)
     {
@@ -430,6 +532,37 @@ public partial class Unit : Node3D
                     }
                     break;
                 }
+            case OrderKind.Garrison:
+                {
+                    var b = GarrisonBuilding;
+                    if (b == null || !IsInstanceValid(b)) { EvictFromBuilding(); break; }
+                    if (!InBuilding)
+                    {
+                        var d = _door - Anchor;
+                        float dist = d.Length(), stepLen = _stats.MoveSpeedMps * dt;
+                        if (dist > 1f)
+                        {
+                            float ax = Anchor.X, az = Anchor.Y;
+                            var dir = d / dist;
+                            NavGrid.Move(ref ax, ref az, dir.X * Mathf.Min(stepLen, dist), dir.Y * Mathf.Min(stepLen, dist));
+                            Anchor = new Vector2(ax, az);
+                            Heading = Mathf.LerpAngle(Heading, Mathf.Atan2(dir.X, dir.Y), Mathf.Min(1f, dt * 2f));
+                        }
+                        // in once most soldiers are at their windows
+                        int near = 0, cnt = 0;
+                        for (int k = 0; k < Ids.Length; k++)
+                        {
+                            int id = Ids[k]; if (!pool.Alive[id]) continue; cnt++;
+                            if ((new Vector2(pool.X[id], pool.Z[id]) - SlotWorld(k)).LengthSquared() < 2.25f) near++;
+                        }
+                        if (cnt > 0 && near * 2 >= cnt)
+                        {
+                            InBuilding = true;
+                            Anchor = new Vector2(b.GlobalPosition.X, b.GlobalPosition.Z);
+                        }
+                    }
+                    break;
+                }
         }
 
         // individual soldiers walk toward their slots
@@ -440,11 +573,19 @@ public partial class Unit : Node3D
         {
             int id = Ids[k];
             if (!pool.Alive[id]) continue;
+            // garrisoning: soldiers make for the door, and once close to the walls go straight in to their windows
+            bool direct = false;
+            if (Order == OrderKind.Garrison && GarrisonBuilding != null)
+            {
+                if (GarrisonBuilding.DistanceOutside(new Vector2(pool.X[id], pool.Z[id])) <= GarrisonEnterM) { direct = true; _fieldT[k] = 0f; }
+            }
+            // standing inside a building's footprint (coming out, or on rubble): walk out freely
+            if (!direct && NavGrid.Blocked(pool.X[id], pool.Z[id])) { direct = true; _fieldT[k] = 0f; }
             if (_fieldT[k] > 0f)
             {
                 // stuck behind a building: follow the obstacle-aware flow field toward the unit's destination
                 _fieldT[k] -= dt;
-                var goal = Order == OrderKind.Move || Order == OrderKind.Occupy ? OrderPos : Anchor;
+                var goal = Order == OrderKind.Move || Order == OrderKind.Occupy || Order == OrderKind.Garrison ? OrderPos : Anchor;
                 var nf = NavFields.Get(goal.X, goal.Y);
                 float fx0 = pool.X[id], fz0 = pool.Z[id];
                 if (nf.TryStep(fx0, fz0, out float fx, out float fz))
@@ -456,6 +597,8 @@ public partial class Unit : Node3D
                 _fieldT[k] = 0f;
             }
             var s = SlotWorld(k);
+            // not at the walls yet: march in formation with the unit, then file in through the door once it's there
+            if (Order == OrderKind.Garrison && !direct) s = (Anchor - _door).LengthSquared() > 15f * 15f ? FormationSlot(k) : _door;
             float dx = s.X - pool.X[id], dz = s.Y - pool.Z[id];
             float d2 = dx * dx + dz * dz;
             lagSum += Mathf.Sqrt(d2); lagN++;
@@ -464,7 +607,8 @@ public partial class Unit : Node3D
             float m = Mathf.Min((d > 2.5f ? run : walk) * (0.94f + 0.12f * ((k * 37) % 17) / 16f), d) / d;
             float x = pool.X[id], z = pool.Z[id];
             float ox = x, oz = z;
-            NavGrid.Move(ref x, ref z, dx * m, dz * m);
+            if (direct) { x += dx * m; z += dz * m; }
+            else NavGrid.Move(ref x, ref z, dx * m, dz * m);
             pool.X[id] = x; pool.Z[id] = z;
             float mv2 = (x - ox) * (x - ox) + (z - oz) * (z - oz), want2 = (d * m) * (d * m);
             if (d > 3f && mv2 < 0.05f * want2) { _stuckT[k] += dt; if (_stuckT[k] > 0.4f) { _stuckT[k] = 0f; _fieldT[k] = 6f; } }
@@ -477,6 +621,8 @@ public partial class Unit : Node3D
 
     float _lag;
     float[] _stuckT, _fieldT;
+    /// <summary>PLACEHOLDER: soldiers this close to the walls of the building they're garrisoning walk straight in.</summary>
+    const float GarrisonEnterM = 11f;      // must be more than the door distance (Building.DoorToward, 9 m)
     /// <summary>The anchor slows down when the soldiers are straggling, so the unit keeps together on the march.</summary>
     float Cohesion() => 1f;   // stragglers run to catch up (RunMultiplier) instead of slowing the unit
 
@@ -504,8 +650,27 @@ public partial class Unit : Node3D
 
     const int MaxClearTargets = 16;
     readonly List<(float d2, int i)> _scan = new();
-    float _areaStop = -1f;          // >= 0: area fire is blocked this far along the line to OrderPos
-    protected bool CanFireNow => Order == OrderKind.FireAt || Order == OrderKind.Hold || (Order == OrderKind.Occupy && InTrench);
+    float _areaStop = -1f;          // >= 0: area fire is blocked this far along the line to FirePos
+    int _facing;                    // garrison: soldiers at windows facing the current target
+    public int RoundsFired;         // direct-fire bursts so far (tests / debugging)
+    /// <summary>Standing still somewhere it can shoot from: open ground, in its trench, or at the windows of its building.
+    /// Units don't fire on the march or while still getting into position.</summary>
+    protected bool Settled => Order == OrderKind.Idle || (Order == OrderKind.Occupy && InTrench) || Garrisoned;
+    protected bool CanFireNow => Fire != FireOrder.HoldFire && Settled;
+
+    /// <summary>Garrison: how many soldiers are at windows on the walls facing p (only they can fire at it).</summary>
+    int WindowsFacing(Vector2 p)
+    {
+        var pool = Battle.I.Soldiers; var b = GarrisonBuilding;
+        int n = 0;
+        for (int k = 0; k < Ids.Length && k < _windowSlots.Length; k++)
+        {
+            if (!pool.Alive[Ids[k]]) continue;
+            var (sp, nrm) = b.Slot(_windowSlots[k]);
+            if (nrm.Dot(p - sp) > 0f) n++;
+        }
+        return n;
+    }
 
     protected virtual void TickFire(float dt, double now, int alive)
     {
@@ -517,9 +682,9 @@ public partial class Unit : Node3D
             if (_targetCool <= 0f)
             {
                 _targetCool = 0.25f;
-                if (Order == OrderKind.FireAt)
+                if (Fire == FireOrder.AtPoint)
                 {
-                    horde.GatherNear(OrderPos, Mathf.Max(_stats.FireAreaRadiusM, OrderRadius), 64, Targets);
+                    horde.GatherNear(FirePos, Mathf.Max(_stats.FireAreaRadiusM, OrderRadius), 64, Targets);
                     Targets.RemoveAll(i => (horde.PosOf(i) - Anchor).Length() > _stats.RangeM);
                 }
                 else
@@ -539,17 +704,24 @@ public partial class Unit : Node3D
                 {
                     if (Targets.Count >= MaxClearTargets) break;
                     var p = horde.PosOf(i);
-                    if (vis.IsVisible(p.X, p.Y) && vis.ShotClear(Anchor.X, Anchor.Y, p.X, p.Y, out _)) Targets.Add(i);
+                    var o = FireOrigin(p);
+                    if (vis.IsVisible(p.X, p.Y) && vis.ShotClear(o.X, o.Y, p.X, p.Y, out _)) Targets.Add(i);
                 }
                 _areaStop = -1f;
-                if (Order == OrderKind.FireAt && !vis.ShotClear(Anchor.X, Anchor.Y, OrderPos.X, OrderPos.Y, out _areaStop)) { }
+                if (Fire == FireOrder.AtPoint) { var o = FireOrigin(FirePos); if (!vis.ShotClear(o.X, o.Y, FirePos.X, FirePos.Y, out _areaStop)) { } }
+                // garrison: only the soldiers at windows on the side facing the enemy can shoot
+                if (Garrisoned)
+                {
+                    Vector2 face = Fire == FireOrder.AtPoint ? FirePos : (Targets.Count > 0 ? horde.PosOf(Targets[0]) : Anchor);
+                    _facing = WindowsFacing(face);
+                }
             }
             // "Fire" at a point shoots at that area whether or not anything is in it (suppressive / bait fire).
             // "Hold position" only fires when a zombie is in range.
-            bool areaFire = Order == OrderKind.FireAt && (OrderPos - Anchor).Length() <= _stats.RangeM;
+            bool areaFire = Fire == FireOrder.AtPoint && (FirePos - Anchor).Length() <= _stats.RangeM;
             if (Targets.Count > 0 || areaFire)
             {
-                int shooters = _stats.RatePerSoldier ? alive : 1;
+                int shooters = _stats.RatePerSoldier ? (Garrisoned ? _facing : alive) : 1;
                 _shotAccum += shooters * _stats.ShotsPerMinute / 60f * dt;
                 int n = (int)_shotAccum;
                 _shotAccum -= n;
@@ -557,8 +729,8 @@ public partial class Unit : Node3D
                 var T = Terrain.Instance;
                 for (int s = 0; s < n; s++)
                 {
-                    shooting = true;
-                    Vector2 aim = OrderPos;
+                    shooting = true; RoundsFired++;
+                    Vector2 aim = FirePos;
                     if (OrderRadius > 0f)
                     {
                         // an area, not a point: bursts are sprayed over the whole disc
@@ -577,16 +749,17 @@ public partial class Unit : Node3D
                     }
                     if (z >= 0) aim = horde.PosOf(z);
                     else if (!areaFire) break;
+                    var from = FireOrigin(aim);
                     if (tracers < 2 && rng.Randf() < 0.15f)
                     {
                         tracers++;
                         var tip = aim;
-                        if (z < 0 && _areaStop >= 0f) { var dd = aim - Anchor; tip = Anchor + dd.Normalized() * _areaStop; }
-                        Battle.I.AddTracer(new Vector3(Anchor.X, T.HeightAt(Anchor.X, Anchor.Y) + 1.4f, Anchor.Y), new Vector3(tip.X, T.HeightAt(tip.X, tip.Y) + 1f, tip.Y));
+                        if (z < 0 && _areaStop >= 0f) { var dd = aim - from; tip = from + dd.Normalized() * _areaStop; }
+                        Battle.I.AddTracer(new Vector3(from.X, T.HeightAt(from.X, from.Y) + 1.4f, from.Y), new Vector3(tip.X, T.HeightAt(tip.X, tip.Y) + 1f, tip.Y));
                     }
                     if (z >= 0)
                     {
-                        float dist = (aim - Anchor).Length();
+                        float dist = (aim - from).Length();
                         float t = Mathf.Clamp(dist / _stats.RangeM, 0f, 1f);
                         if (rng.Randf() < Mathf.Lerp(_stats.HitChanceNear, _stats.HitChanceFar, t)) horde.Damage(z, _stats.Damage);
                     }

@@ -25,9 +25,10 @@ public partial class ArtilleryGun : Unit
         return o;
     }
 
-    public override void OrderHold() { Order = OrderKind.Hold; }   // fire at will: engage the closest visible zombie in range
+    // fire at will (base OrderFireAtWill): engage the closest visible zombie in range
     public override void OrderDigIn() { }                      // guns don't dig in (placeholder)
     public override void OrderOccupy(Trench t, float dAlong = -1f) { }             // nor occupy trenches (placeholder)
+    public override bool CanGarrison(Building b) => false;                         // nor garrison buildings
 
     protected override void BuildWeapon()
     {
@@ -44,7 +45,8 @@ public partial class ArtilleryGun : Unit
         _reload -= dt;
         // fire at will: aim at the closest visible zombie between min and max range
         Vector2 willPos = default; bool haveWill = false;
-        if (Order == OrderKind.Hold && alive > 0 && _reload <= 0f)
+        bool firing = Order != OrderKind.Move;     // guns don't fire on the move
+        if (firing && Fire == FireOrder.AtWill && alive > 0 && _reload <= 0f)
         {
             var vis = Battle.I.Vision;
             horde.GatherNear(Anchor, s.MaxRangeM, 64, _blast);
@@ -57,10 +59,10 @@ public partial class ArtilleryGun : Unit
                 best = d2; willPos = zp; haveWill = true;
             }
         }
-        bool will = Order == OrderKind.Hold && haveWill;
-        if ((Order == OrderKind.FireAt || will) && alive > 0)
+        bool will = Fire == FireOrder.AtWill && haveWill;
+        if (firing && (Fire == FireOrder.AtPoint || will) && alive > 0)
         {
-            var aimPos = will ? willPos : OrderPos;
+            var aimPos = will ? willPos : FirePos;
             float orderRadius = will ? 0f : OrderRadius;
             float dist = (aimPos - Anchor).Length();
             if (dist >= s.MinRangeM && dist <= s.MaxRangeM && _reload <= 0f)
