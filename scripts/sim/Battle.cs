@@ -322,6 +322,7 @@ public partial class Battle : Node3D
         if (SimTime >= _autoNextLog)
         {
             _autoNextLog += 20;
+            { var sb2 = new System.Text.StringBuilder("[Anchors]"); foreach (var u in Units) if (u is RifleSquad) sb2.Append($" {u.UnitName}=({u.Anchor.X:F0},{u.Anchor.Y:F0}) {u.Order}"); GD.Print(sb2.ToString()); }
             GD.Print("[Auto] sample:" + Horde.DebugSample());
             GD.Print($"[Auto] meanX={Horde.MeanX():F0} visible={Horde.VisibleCount}");
             GD.Print($"[Auto] t={SimTime:F0}s zombies={Horde.Alive} moving={Horde.Moving} fighting={Horde.Fighting} soldiers={Soldiers.AliveCount} infected={Soldiers.InfectedAlive} rises={Horde.PendingRises} sources={Sound.ActiveCount} audibleCells={Sound.AudibleCells} visionMs={LastVisionMs:F1} stepMs={LastStepMs:F2} renderMs={LastRenderMs:F2} fps={Engine.GetFramesPerSecond():F0} result={Result}");

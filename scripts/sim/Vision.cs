@@ -12,6 +12,7 @@ public class Vision
 {
     public const float Cell = 10f;
     public bool Enabled = true;
+    public int Viewers, Updates, Failures; public string LastError = "";     // shown on the HUD so a frozen fog is diagnosable
 
     // PLACEHOLDERS (not in the design doc)
     public float GroundEyeM = 12f;         // eye height used only to decide which ground is lit (zombies still use EyeHeightM)
@@ -232,7 +233,8 @@ public class Vision
             Apply();
         }
         var viewers = Gather(units, pool);
-        _task = Task.Run(() => Compute(viewers));
+        Viewers = viewers.Length; Updates++;
+        _task = Task.Run(() => { try { Compute(viewers); } catch (System.Exception e) { LastError = e.GetBaseException().GetType().Name + ": " + e.GetBaseException().Message; Failures++; throw; } });
     }
 
     /// <summary>Synchronous version for scene start.</summary>
