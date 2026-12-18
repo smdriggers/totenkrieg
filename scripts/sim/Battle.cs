@@ -187,14 +187,14 @@ public partial class Battle : Node3D
     Unit _tSquad, _tMg; Building _tBld, _tBldMg; int _tStage, _tRounds; int _tFails;
     void Check(bool ok, string what) { GD.Print($"[Check] {(ok ? "PASS" : "FAIL")} {what}"); if (!ok) _tFails++; }
 
-    /// <summary>The nearest standing building that unit u fits in whole.</summary>
-    Building NearestFitting(Unit u, Building not = null)
+    /// <summary>The nearest standing building (of at most maxCap places) that unit u fits in whole.</summary>
+    Building NearestFitting(Unit u, Building not = null, int maxCap = int.MaxValue)
     {
         Building best = null; float bd = float.MaxValue;
         foreach (var n in GetTree().GetNodesInGroup("buildings"))
         {
             var b = (Building)n;
-            if (b == not || !u.CanGarrison(b)) continue;
+            if (b == not || b.EffectiveCapacity > maxCap || !u.CanGarrison(b)) continue;
             float d = (new Vector2(b.GlobalPosition.X, b.GlobalPosition.Z) - u.Anchor).LengthSquared();
             if (d < bd) { bd = d; best = b; }
         }
@@ -337,6 +337,138 @@ public partial class Battle : Node3D
         }
     }
     int _tGotShots, _tSawAssault, _tChecked90; double _tStage3T, _tStage2T;
+
+    Unit _tDet, _tDet2, _tOpen, _tTrenchSq; Trench _tTrench;
+
+    /// <summary>A mouse click at p through the real input path (PlayerController first, then the GUI).</summary>
+    void Click(Vector2 p)
+    {
+        foreach (var down in new[] { true, false })
+            GetViewport().PushInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = down, Position = p, GlobalPosition = p }, true);
+    }
+
+    /// <summary>Every soldier is on exactly one unit's roll, and the pool agrees which.</summary>
+    bool RollsConsistent()
+    {
+        var seen = new HashSet<int>();
+        foreach (var u in Units)
+        {
+            if (u.Ids.Length != u.SoldierCount) return false;
+            foreach (var id in u.Ids) if (!seen.Add(id) || Soldiers.Units[Soldiers.UnitIdx[id]] != u) return false;
+        }
+        return seen.Count == Soldiers.Count;
+    }
+
+    /// <summary>--mode=split: the unit card and its slider (by simulated mouse clicks), splitting in the open, in a building and in
+    /// a trench, a detachment garrisoning a house its company can't, and zombies attacking a detachment.</summary>
+    void AutoSplit()
+    {
+        var ui = GetNode<PlayerController>("Player"); var card = ui.Card; var u = _tSquad;
+        Vector2 Mid(Control c) => c.GetGlobalRect().GetCenter();
+        // headless starts with a 64x64 window: too small for the HUD to be clicked
+        if (GetWindow().Size.X < 1600) { GetWindow().Size = new Vector2I(1600, 900); return; }
+        switch (_tStage)
+        {
+            case 0:
+                Check(!card.Visible, "no card with nothing selected");
+                Check(u.Split(0) == null && u.Split(u.AliveSoldiers) == null && u.Split(-5) == null && u.SoldierCount == 200, "splits leaving either side empty are refused");
+                Check(!_tMg.CanSplit && _tMg.Split(2) == null, "an MG team can't be split");
+                u.OrderFireAtWill();
+                Click(GetViewport().GetCamera3D().UnprojectPosition(u.GlobalPosition));
+                _tStage = 1; break;
+            case 1:
+                Check(ui.Selection.Count == 1 && ui.Selection[0] == u && card.Visible && card.Shown == u, "clicking a company shows its card");
+                Check(!card.SplitOpen, "slider hidden until Split is pressed");
+                Click(Mid(card.SplitButton)); _tStage = 2; break;
+            case 2:
+                Check(card.SplitOpen && ui.Selection.Count == 1, "Split button opens the slider and the click keeps the selection");
+                _tStage = 3; break;         // a frame for the layout
+            case 3:
+                Check(GetViewport().GetVisibleRect().Encloses(card.GetGlobalRect()) && card.GetGlobalRect().End.Y <= 840f, $"the open card is on screen, clear of the order buttons ({card.GetGlobalRect()})");
+                Click(Mid(card.CancelButton)); _tStage = 4; break;
+            case 4:
+                Check(!card.SplitOpen && u.SoldierCount == 200, "Cancel closes the slider and changes nothing");
+                Click(Mid(card.SplitButton)); _tStage = 5; break;
+            case 5:
+                card.Slider.Value = 30; _tStage = 6; break;
+            case 6:
+                _tStage2T = SimTime; _tRounds = Units.Count;
+                Click(Mid(card.ConfirmButton)); _tStage = 7; break;
+            case 7:
+            {
+                _tStage = 8;
+                _tDet = ui.Selection.Count == 1 ? ui.Selection[0] : null;
+                Check(_tDet != null && _tDet != u && Units.Count == _tRounds + 1 && Units.Contains(_tDet), "confirm makes a new unit and selects it");
+                if (_tDet == null || _tDet == u) { GD.Print($"[Check] split done, failures={_tFails}"); GetTree().Quit(); return; }
+                Check(_tDet.AliveSoldiers == 60 && u.AliveSoldiers == 140 && _tDet.SoldierCount == 60 && u.SoldierCount == 140, $"30% of 200: {_tDet.AliveSoldiers} detached, {u.AliveSoldiers} stay");
+                Check(RollsConsistent(), "every soldier on exactly one roll");
+                Check(card.Shown == _tDet && !card.SplitOpen, "card now shows the detachment");
+                Check(_tDet.Fire == FireOrder.AtWill && _tDet.Order == OrderKind.Idle && _tDet.Stats == u.Stats, "detachment inherits the fire order and stands in the open");
+                float gap = (_tDet.Anchor - u.Anchor).Length();
+                Check(gap >= (_tDet.FrontageM + u.FrontageM) * 0.5f && gap < 80f, $"detachment is beside its company ({gap:F0} m between centres)");
+                // the nearest house that takes the detachment but not the company
+                var small = NearestFitting(_tDet, null, _tDet.AliveSoldiers + 79);
+                GD.Print($"[S] {_tDet.UnitName} -> {small?.DisplayName} cap {small?.EffectiveCapacity}");
+                Check(small != null && !u.OrderGarrison(small), "company of 140 refused by the house");
+                Check(small != null && _tDet.OrderGarrison(small), "detachment of 60 accepted by the same house");
+                _tBld = small;
+                // a second detachment is left in the open for the zombies, and another company splits in a trench
+                _tOpen = u.Split(20);
+                Check(_tOpen != null && _tOpen.UnitName != _tDet.UnitName && u.AliveSoldiers == 120, $"a company can be split again ({_tOpen?.UnitName})");
+                _tOpen.CeaseFire(); u.CeaseFire();
+                _tTrenchSq = Units.FindAll(x => x is RifleSquad)[3];
+                var o = _tTrenchSq.Anchor + new Vector2(30f, 0f);
+                _tTrench = TrenchNet.Create("TestTrench", new[] { o + new Vector2(0, -45), o, o + new Vector2(0, 45) }, 0.6f);
+                _tTrenchSq.OrderOccupy(_tTrench, _tTrench.LengthM * 0.5f);
+                break;
+            }
+            case 8:
+                if (!_tTrenchSq.InTrench) { if (SimTime > _tStage2T + 200) { Check(false, "company reached its trench"); _tStage = 9; } break; }
+            {
+                _tStage = 9;
+                var d = _tTrenchSq.Split(50);
+                Check(d != null && _tTrenchSq.InTrench && _tTrenchSq.OccupyTrench == _tTrench && _tTrenchSq.AliveSoldiers == 150, "company keeps its trench after a split");
+                Check(d != null && d.OccupyTrench == null && d.Order == OrderKind.Idle, "its detachment is out of the trench");
+                Check(RollsConsistent(), "rolls consistent after the trench split");
+                var open = _tOpen.Anchor;
+                Horde.SpawnDisc(new Vector3(open.X, 0, open.Y), 8f, 60);
+                _tStage3T = SimTime;
+                break;
+            }
+            case 9:
+            {
+                int hurt = 0; foreach (var id in _tOpen.Ids) if (Soldiers.Hits[id] > 0 || !Soldiers.Alive[id]) hurt++;
+                if (hurt == 0 && SimTime < _tStage3T + 60) break;
+                _tStage = 10;
+                Check(hurt > 0, $"zombies attack a detachment ({hurt} hit)");
+                break;
+            }
+            case 10:
+                if (!_tDet.InBuilding && SimTime < _tStage2T + 2500) break;
+                _tStage = 11; _tStage3T = SimTime;
+                Check(_tDet.InBuilding && _tDet.GarrisonBuilding == _tBld, $"detachment garrisoned {_tBld.DisplayName} (t={SimTime:F0})");
+                break;
+            case 11:
+            {
+                if (SimTime < _tStage3T + 30) break;
+                _tStage = 12; _tStage3T = SimTime;
+                Check(SoldiersInside(_tDet, _tBld) == _tDet.AliveSoldiers, $"all of it inside the walls ({SoldiersInside(_tDet, _tBld)}/{_tDet.AliveSoldiers})");
+                int before = _tDet.AliveSoldiers;
+                _tDet2 = _tDet.Split(_tDet.SplitSize(50f));
+                Check(_tDet2 != null && _tDet.InBuilding && _tDet2.GarrisonBuilding == null && _tDet.AliveSoldiers + _tDet2.AliveSoldiers == before, "a garrison can be split: the rest holds the building");
+                Check(_tBld.Reserved == _tDet.AliveSoldiers, $"the windows it left are free ({_tBld.Reserved}/{_tBld.EffectiveCapacity} taken)");
+                break;
+            }
+            case 12:
+                if (SimTime < _tStage3T + 45) break;
+                _tStage = 13;
+                Check(SoldiersInside(_tDet2, _tBld) == 0 && SoldiersInside(_tDet, _tBld) == _tDet.AliveSoldiers, "the split-off half came out, the rest is still in");
+                Check(RollsConsistent(), "rolls consistent at the end");
+                GD.Print($"[Check] split done, failures={_tFails}");
+                GetTree().Quit();
+                break;
+        }
+    }
     bool _fogTest;
     string _shotPath; int _shotFrame = 90, _frame; bool _shotQuit;
 
@@ -415,13 +547,14 @@ public partial class Battle : Node3D
     void AutoTest(float real)
     {
         _autoRealT += real;
-        if (_autoRealT > 1f && (_autoMode == "trenchfire" || _autoMode == "garrison"))
+        bool scripted = _autoMode is "trenchfire" or "garrison" or "split";
+        if (_autoRealT > 1f && scripted)
         {
             _tSquad ??= Units.Find(u => u is RifleSquad);
             _tMg ??= Units.Find(u => u is MgTeam);
-            if (_autoMode == "trenchfire") AutoTrenchFire(); else AutoGarrison();
+            if (_autoMode == "trenchfire") AutoTrenchFire(); else if (_autoMode == "garrison") AutoGarrison(); else AutoSplit();
         }
-        if (_autoPhase == 0 && _autoRealT > 1f && _autoMode != "trenchfire" && _autoMode != "garrison")
+        if (_autoPhase == 0 && _autoRealT > 1f && !scripted)
         {
             _autoPhase = 1;
             // aim the guns and an MG at the middle of the zombie mass, a few km away

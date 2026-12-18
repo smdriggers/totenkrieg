@@ -4,4 +4,6 @@ using Godot;
 [Tool, GlobalClass]
 public partial class RifleSquad : Unit
 {
+    public override bool CanSplit => AliveSoldiers >= 2;
+    protected override Unit NewDetachment() => new RifleSquad();
 }

@@ -35,12 +35,20 @@ public class SoldierPool
     public int Add(Unit u, float x, float z)
     {
         int i = Count++;
-        int ui = Units.IndexOf(u);
-        if (ui < 0) { Units.Add(u); ui = Units.Count - 1; }
-        X[i] = x; Z[i] = z; Alive[i] = true; UnitIdx[i] = ui;
+        X[i] = x; Z[i] = z; Alive[i] = true; UnitIdx[i] = IndexOf(u);
         AliveCount++;
         return i;
     }
+
+    int IndexOf(Unit u)
+    {
+        int ui = Units.IndexOf(u);
+        if (ui < 0) { Units.Add(u); ui = Units.Count - 1; }
+        return ui;
+    }
+
+    /// <summary>Soldier i now belongs to unit u (company split). Position, wounds and infection go with him.</summary>
+    public void Transfer(int i, Unit u) { UnitIdx[i] = IndexOf(u); }
 
     public void Step(float dt, Horde horde)
     {

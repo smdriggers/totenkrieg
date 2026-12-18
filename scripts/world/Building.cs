@@ -68,6 +68,9 @@ public partial class Building : Node3D
         return res;
     }
 
+    /// <summary>u holds only these of its window slots from now on (part of it was split off); the rest are free again.</summary>
+    public void Keep(Unit u, int[] slots) { if (_reserved.ContainsKey(u)) _reserved[u] = slots; }
+
     public void Release(Unit u)
     {
         if (_reserved.Remove(u)) GarrisonMap.Rebuild();
