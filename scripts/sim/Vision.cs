@@ -225,7 +225,7 @@ public class Vision
     /// <summary>Start a new sweep if the last one has finished (and apply its result). Call a few times a second.</summary>
     public void Update(List<Unit> units, SoldierPool pool)
     {
-        if (!Enabled) return;
+        if (!Enabled || Frozen) return;
         if (_task != null)
         {
             if (!_task.IsCompleted) return;
@@ -299,7 +299,7 @@ public class Vision
         (Visible, _back) = (_back, Visible);
         (_rgba, _rgbaBack) = (_rgbaBack, _rgba);
         _img.SetData(_tn, _tn, false, Image.Format.Rgba8, _rgba);
-        _tex.Update(_img);
+        PushTexture();
     }
 
     void Sweep(Viewer v, byte[] vis)
@@ -360,6 +360,20 @@ public class Vision
         int i = (int)((x + _half) / Cell), j = (int)((z + _half) / Cell);
         bool ok = i >= 0 && j >= 0 && i < _n && j < _n;
         return $"at selected: vis={(ok ? Visible[j * _n + i] : -1)} alpha={(ok ? DebugAlpha(x, z) : -1)}, lit texels {lit}";
+    }
+
+    public bool Frozen;
+
+    /// <summary>Hand the current image to the decal. A Decal keeps its own copy of its texture and ignores ImageTexture.Update(), so the fog never moved on screen: give it a fresh texture each time.</summary>
+    void PushTexture()
+    {
+        _tex = ImageTexture.CreateFromImage(_img);
+        if (_decal != null) _decal.TextureAlbedo = _tex;
+    }
+    public void DebugLightAll()
+    {
+        var all = new byte[_tn * _tn * 4]; for (int k = 3; k < all.Length; k += 4) all[k] = 0;
+        Frozen = true; _img.SetData(_tn, _tn, false, Image.Format.Rgba8, all); PushTexture();
     }
 
     public void DebugSave(string path) { _img.SavePng(path); }

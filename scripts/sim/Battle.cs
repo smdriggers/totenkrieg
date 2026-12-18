@@ -105,6 +105,7 @@ public partial class Battle : Node3D
             if (a.StartsWith("--shotframe=")) _shotFrame = int.Parse(a.Substring(12));
             if (a == "--shotquit") _shotQuit = true;
             if (a == "--visdump") foreach (var u in Units) GD.Print($"[Vis] {u.UnitName} " + Vision.DebugNear(u.Anchor.X, u.Anchor.Y, 150f));
+            if (a == "--fogtest") _fogTest = true;
             if (a == "--nofog") Vision.SetEnabled(false);
         }
         GD.Print($"[Battle] ready: {Horde.Alive} zombies, {Soldiers.AliveCount} soldiers, {Units.Count} units, field cell {Sound.Settings?.FieldCellM}");
@@ -170,6 +171,7 @@ public partial class Battle : Node3D
         DrawFx(real);
         LastRenderMs = rs.Elapsed.TotalMilliseconds;
         if (_auto) AutoTest(real);
+        if (_fogTest && _frame == 60) { Vision.DebugLightAll(); GD.Print("[FogTest] texture set to fully lit"); }
         _frame++;
         if (_shotPath != null && _frame == _shotFrame)
         {
@@ -182,6 +184,7 @@ public partial class Battle : Node3D
     }
 
     Trench _tnet; string _autoMode = "guns"; double _autoNextTrench;
+    bool _fogTest;
     string _shotPath; int _shotFrame = 90, _frame; bool _shotQuit;
 
     void CheckOutcome()
@@ -284,6 +287,11 @@ public partial class Battle : Node3D
                 int k = 0;
                 foreach (var u in Units) if (u is RifleSquad && k < 3) { u.OrderMoveFormation(new Vector2(-480f, -200f + k * 160f), Mathf.Pi * 0.5f, 140f); k++; }
             }
+            if (_autoMode == "far")
+            {
+                var s6 = Units.FindAll(u => u is RifleSquad)[5];
+                s6.OrderMoveFormation(new Vector2(-3700f, 300f), -Mathf.Pi * 0.5f, 60f);
+            }
             if (_autoMode == "dip")
             {
                 var s6 = Units.FindAll(u => u is RifleSquad)[5];
@@ -310,6 +318,12 @@ public partial class Battle : Node3D
                 int i = 0;
                 foreach (var u in Units) if (u is RifleSquad && i < 3) { u.OrderOccupy(tr, tr.LengthM * 0.5f + (i - 1) * 90f); i++; }
             }
+        }
+        if (_autoMode == "far")
+        {
+            var s6 = Units.FindAll(u => u is RifleSquad)[5];
+            var rig = GetNodeOrNull<Node3D>("CameraRig");
+            if (rig != null) rig.GlobalPosition = new Vector3(s6.Anchor.X, 0f, s6.Anchor.Y);
         }
         if (_autoMode == "dip" && SimTime >= _autoNextLog)
         {
