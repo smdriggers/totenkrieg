@@ -82,7 +82,7 @@ public partial class ArtilleryGun : Unit
                 if (s.FireSound != null) sound.Pulse(muzzle, s.FireSound);   // the report, shot for shot
                 _shells.Add((now + s.FlightTimeS, impact));
                 Battle.I.AddShell(muzzle, new Vector3(impact.X, T.HeightAt(impact.X, impact.Y), impact.Y), now, now + s.FlightTimeS);
-                ShotsFired++;
+                ShotsFired++; PerfLog.Fired++;
                 var d = aimPos - Anchor;
                 if (d.LengthSquared() > 1f) Heading = Mathf.Atan2(d.X, d.Y);
             }
@@ -90,7 +90,7 @@ public partial class ArtilleryGun : Unit
         for (int i = _shells.Count - 1; i >= 0; i--)
         {
             if (_shells[i].t > now) continue;
-            var p = _shells[i].p; _shells.RemoveAt(i);
+            var p = _shells[i].p; _shells.RemoveAt(i); PerfLog.Impacts++;
             var pos = new Vector3(p.X, T.HeightAt(p.X, p.Y) + 0.5f, p.Y);
             if (s.BurstSound != null) sound.Pulse(pos, s.BurstSound);
             horde.InRadius(p, s.BlastRadiusM, _blast);

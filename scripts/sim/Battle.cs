@@ -62,7 +62,7 @@ public partial class Battle : Node3D
         NavGrid.Reset(10000f);
     }
 
-    public override void _ExitTree() { Vision?.Dispose(); }
+    public override void _ExitTree() { Vision?.Dispose(); PerfLog.Stop(); }
 
     public override void _Ready()
     {
@@ -113,6 +113,7 @@ public partial class Battle : Node3D
             if (a == "--shotquit") _shotQuit = true;
             if (a == "--visdump") foreach (var u in Units) GD.Print($"[Vis] {u.UnitName} " + Vision.DebugNear(u.Anchor.X, u.Anchor.Y, 150f));
             if (a == "--fogtest") _fogTest = true;
+            if (a.StartsWith("--perflog=")) PerfLog.Start(a.Substring(10), GetViewport());
             if (a == "--nofog") Vision.SetEnabled(false);
         }
         GD.Print($"[Battle] ready: {Horde.Alive} zombies, {Soldiers.AliveCount} soldiers, {Units.Count} units, field cell {Sound.Settings?.FieldCellM}");
@@ -145,13 +146,15 @@ public partial class Battle : Node3D
     void Step(float dt)
     {
         SimTime += dt;
-        Sound.Tick(SimTime);
-        Horde.Step(dt, SimTime);
-        Soldiers.Step(dt, Horde);
-        foreach (var u in Units) u.Step(dt, SimTime);
+        long pt = PerfLog.Now;
+        Sound.Tick(SimTime); pt = PerfLog.Add(PerfLog.P.Sound, pt);
+        Horde.Step(dt, SimTime); pt = PerfLog.Add(PerfLog.P.Horde, pt);
+        Soldiers.Step(dt, Horde); pt = PerfLog.Add(PerfLog.P.Soldiers, pt);
+        foreach (var u in Units) { u.Step(dt, SimTime); pt = PerfLog.Add(u is ArtilleryGun ? PerfLog.P.Guns : PerfLog.P.Units, pt); }
         for (int i = Units.Count - 1; i >= 0; i--) Units[i].TickRejoin();     // may remove that unit from the list
         _visT -= dt;
         if (_visT <= 0f) { _visT = 0.3f; var vsw = Stopwatch.StartNew(); Vision.Update(Units, Soldiers); LastVisionMs = vsw.Elapsed.TotalMilliseconds; }
+        PerfLog.Add(PerfLog.P.Vision, pt);
     }
 
     public override void _Process(double delta)
@@ -174,10 +177,13 @@ public partial class Battle : Node3D
         var rs = Stopwatch.StartNew();
         var cam = GetViewport().GetCamera3D();
         Vector3 cp = cam != null ? cam.GlobalPosition : Vector3.Zero;
-        Horde.Render(cp, Vision);
+        long pt = PerfLog.Now;
+        Horde.Render(cp, Vision); pt = PerfLog.Add(PerfLog.P.HordeRender, pt);
         foreach (var u in Units) u.Render(cp);
-        DrawFx(real);
+        pt = PerfLog.Add(PerfLog.P.UnitRender, pt);
+        DrawFx(real); PerfLog.Add(PerfLog.P.Fx, pt);
         LastRenderMs = rs.Elapsed.TotalMilliseconds;
+        PerfLog.Frame(this);
         if (_auto) AutoTest(real);
         if (_fogTest && _frame == 60) { Vision.DebugLightAll(); GD.Print("[FogTest] texture set to fully lit"); }
         _frame++;
@@ -729,7 +735,7 @@ public partial class Battle : Node3D
             foreach (var sp in GetTree().GetNodesInGroup("zombie_spawners")) { var s = (ZombieSpawner)sp; c += new Vector2(s.GlobalPosition.X, s.GlobalPosition.Z); n++; }
             c /= Mathf.Max(n, 1);
             GD.Print($"[Auto] zombie centroid {c}");
-            if (_autoMode == "nearguns")
+            if (_autoMode is "nearguns" or "gunsonly")
             {
                 foreach (var u in Units) if (u is ArtilleryGun) u.OrderFireAt(new Vector2(u.Anchor.X + 700f, u.Anchor.Y));
             }
@@ -738,9 +744,9 @@ public partial class Battle : Node3D
                 foreach (var u in Units) if (u is ArtilleryGun) u.OrderFireAt(c);
             }
             // one MG fires toward the zombies to draw them in; squads hold position and fire at will
-            if (_autoMode != "silent" && _autoMode != "nearguns")
+            if (_autoMode != "silent" && _autoMode != "nearguns" && _autoMode != "gunsonly")
                 foreach (var u in Units) if (u is MgTeam) { u.OrderFireAt(u.Anchor + (c - u.Anchor).Normalized() * 200f); break; }
-            if (_autoMode != "melee" && _autoMode != "trench" && _autoMode != "form" && _autoMode != "nearguns") foreach (var u in Units) if (u is RifleSquad) u.OrderFireAtWill();
+            if (_autoMode != "melee" && _autoMode != "trench" && _autoMode != "form" && _autoMode != "nearguns" && _autoMode != "gunsonly") foreach (var u in Units) if (u is RifleSquad) u.OrderFireAtWill();
             if (_autoMode == "form")
             {
                 int k = 0;

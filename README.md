@@ -56,6 +56,8 @@ Units start holding fire and zombies stand still until they hear something. Ther
 `Godot..._console.exe --headless --path . -- --autotest --scale=16 --limit=3000 --mode=guns|melee|silent`
 prints a status line every 20 sim-seconds. `--mode=trenchfire` (limit 130), `--mode=garrison` (limit 900), `--mode=split`, `--mode=merge` and `--mode=card` (limit 3000, quit when done) run scripted checks of trench fire orders, building garrisons, company splitting and rejoining, and the unit card (including simulated clicks on the unit card) and print `[Check] PASS/FAIL` lines. `--shot=path.png --shotframe=120 --shotquit --cam=x,z,dist,yawDeg,pitchDeg` takes a screenshot.
 
+`--perflog=file.csv` writes one row per frame (frame time, time per part of the sim and drawing, garbage collection, shots and impacts in that frame) when the game closes. With `--autotest --mode=gunsonly --scale=1` (only the guns fire, 700 m ahead) it shows what a volley costs. Run it in a window: headless hides stalls on the drawing side.
+
 ## Placeholders (not in the design doc — all editable)
 
 Everything marked PLACEHOLDER in `UnitStats`/`ZombieStats`: weapon ranges, rates of fire, hit chances, soldier wounds-to-down (3), chance a first wound infects (35%) and delay before rising (12 s), dig time (300 s) and trench protection, artillery range/reload/flight/blast, crew sizes (MG 4, gun 6), forest/village occlusion (-12 / -8 dB), per-zombie speed spread and target scatter. Dug-in/trench protection is "chance a zombie hit is negated".

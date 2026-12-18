@@ -452,7 +452,7 @@ public partial class Horde : Node3D
             for (int b = old; b < nb; b++) { _nearS[b] = new float[RBlock * MmLayer.FloatsPerInstance]; _farS[b] = new float[RBlock * MmLayer.FloatsPerInstance]; }
         }
         int high = _high;
-        System.Threading.Tasks.Parallel.For(0, nb, b =>
+        FrameJobs.For(nb, b =>
         {
             int i0 = b * RBlock, i1 = System.Math.Min(high, i0 + RBlock);
             var ns = _nearS[b]; var fs = _farS[b];
