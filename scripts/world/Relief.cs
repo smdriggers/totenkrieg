@@ -14,9 +14,12 @@ public static class Relief
     public const float Cell = 2f;
     public const int ChunkCells = 120;
     public const int LCut = 0, LFill = 1, LCrater = 2, LPile = 3;
+    /// <summary>Derived layers kept equal to the sums (so a height lookup is one bilinear sample, not four): everything, and everything but built works.</summary>
+    const int LAll = 4, LNoWorks = 5;
     public static int N;            // vertices per side
     public static float Half;
     static int _nc;
+    static bool[] _touched;         // per chunk: has any layer been written?
     static float[][][] _L;          // [layer][chunk] -> ChunkCells+1 squared (null = all zero)
     public static bool Ready => _L != null;
 
@@ -28,8 +31,9 @@ public static class Relief
         Half = mapSize * 0.5f;
         N = Mathf.RoundToInt(mapSize / Cell) + 1;
         _nc = (N - 1 + ChunkCells - 1) / ChunkCells;
-        _L = new float[4][][];
-        for (int l = 0; l < 4; l++) _L[l] = new float[_nc * _nc][];
+        _L = new float[6][][];
+        for (int l = 0; l < 6; l++) _L[l] = new float[_nc * _nc][];
+        _touched = new bool[_nc * _nc];
         _blocks.Clear();
     }
 
@@ -45,9 +49,21 @@ public static class Relief
         return c == null ? 0f : c[(j - cj * ChunkCells) * CW + (i - ci * ChunkCells)];
     }
 
+    /// <summary>Set a layer value, keeping the summed layers in step.</summary>
     static void Put(int layer, int i, int j, float v)
     {
+        float old = At(layer, i, j);
+        if (v == old) return;
+        Write(layer, i, j, v);
+        float d = v - old;
+        Write(LAll, i, j, At(LAll, i, j) + d);
+        if (layer >= LCrater) Write(LNoWorks, i, j, At(LNoWorks, i, j) + d);
+    }
+
+    static void Write(int layer, int i, int j, float v)
+    {
         int ci = Math.Min(i / ChunkCells, _nc - 1), cj = Math.Min(j / ChunkCells, _nc - 1);
+        _touched[cj * _nc + ci] = true;
         var arr = _L[layer][cj * _nc + ci] ??= new float[CW * CW];
         arr[(j - cj * ChunkCells) * CW + (i - ci * ChunkCells)] = v;
         // vertices on a chunk border are shared with the neighbour: keep both copies equal
@@ -59,6 +75,7 @@ public static class Relief
 
     static void PutRaw(int layer, int ci, int cj, int li, int lj, float v)
     {
+        _touched[cj * _nc + ci] = true;
         var arr = _L[layer][cj * _nc + ci] ??= new float[CW * CW];
         arr[lj * CW + li] = v;
     }
@@ -78,11 +95,20 @@ public static class Relief
 
     // ---------------------------------------------------------------- sampling
 
+    /// <summary>True if no chunk the bilinear footprint of (x,z) touches has ever been edited (the common case far from the fighting).</summary>
+    static bool Untouched(float x, float z)
+    {
+        int i = (int)Mathf.Floor((x + Half) / Cell), j = (int)Mathf.Floor((z + Half) / Cell);
+        int c0 = Math.Clamp(i / ChunkCells, 0, _nc - 1), c1 = Math.Clamp((i + 1) / ChunkCells, 0, _nc - 1);
+        int r0 = Math.Clamp(j / ChunkCells, 0, _nc - 1), r1 = Math.Clamp((j + 1) / ChunkCells, 0, _nc - 1);
+        return !_touched[r0 * _nc + c0] && !_touched[r0 * _nc + c1] && !_touched[r1 * _nc + c0] && !_touched[r1 * _nc + c1];
+    }
+
     /// <summary>Total height change from all layers at world x,z.</summary>
-    public static float Delta(float x, float z) => _L == null ? 0f : Bil(LCut, x, z) + Bil(LFill, x, z) + Bil(LCrater, x, z) + Bil(LPile, x, z);
+    public static float Delta(float x, float z) => _L == null || Untouched(x, z) ? 0f : Bil(LAll, x, z);
 
     /// <summary>Height change excluding built works (the parapet the shooter fires over).</summary>
-    public static float DeltaNoWorks(float x, float z) => _L == null ? 0f : Bil(LCrater, x, z) + Bil(LPile, x, z);
+    public static float DeltaNoWorks(float x, float z) => _L == null || Untouched(x, z) ? 0f : Bil(LNoWorks, x, z);
 
     // ---------------------------------------------------------------- edits
 
