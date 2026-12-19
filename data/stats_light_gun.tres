@@ -10,3 +10,6 @@ Tint = Color(0.34, 0.34, 0.3, 1)
 MoveSpeedMps = 1.3
 FireSound = ExtResource("1_8dedn")
 ScatterM = 25.0
+MaxAmmo = 50.0
+AmmoPerSoldier = false
+SupplyPerRound = 25.0

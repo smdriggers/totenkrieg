@@ -14,3 +14,5 @@ HitChanceNear = 0.08
 HitChanceFar = 0.01
 FireSound = ExtResource("1_f1xj6")
 FireAreaRadiusM = 60.0
+MaxAmmo = 5500.0
+AmmoPerSoldier = false

@@ -719,15 +719,163 @@ public partial class Battle : Node3D
             case 2:
                 int fired = u is ArtilleryGun g ? g.ShotsFired : u.RoundsFired;
                 if (fired == 0 && SimTime < _tStage3T + 30) { _tStage--; return; }
+                if (u.Fire != FireOrder.HoldFire) { u.CeaseFire(); _cWait = 2; _tStage--; return; }     // so the card, drawn last frame, has caught up
                 Check(card.Visible && card.Shown == u, $"{kind}: clicking {u.UnitName} shows its card");
                 Check(card.HealthText == $"{u.SoldierCount - 3} fit   1 wounded   1 infected   1 lost", $"{kind}: health \"{card.HealthText}\"");
-                Check(fired > 0 && card.AmmoShown == 1f, $"{kind}: ammo bar still full after firing ({fired} shots)");
+                Check(fired > 0 && card.AmmoShown < 1f && Mathf.Abs(card.AmmoShown - u.Ammo / u.MaxAmmo) < 0.001f, $"{kind}: ammo bar went down after firing ({fired} shots, \"{card.StoreShown}\")");
                 Check(card.SplitButton.Visible == (u is RifleSquad) && !card.RejoinButton.Visible, $"{kind}: Split only for infantry");
                 Check(GetViewport().GetVisibleRect().Encloses(card.GetGlobalRect()), $"{kind}: card on screen ({card.GetGlobalRect()})");
                 if (_shotPath != null) GetViewport().GetTexture().GetImage().SavePng($"{_shotPath}_{kind}.png");
                 break;
         }
     }
+    SupplyTruck _t1, _t2; Unit _sGun, _sSq2; SupplyDepot _sDepot;
+    float _sCargo, _sAmmo, _sAmmo2; bool _sLowInRange, _sMovedCargo, _sPriorityOk; double _sT0;
+    Dictionary<Unit, float> _sBefore;
+
+    /// <summary>Supply points' worth of ammunition gained by all units since _sBefore was taken.</summary>
+    float SupplyGained() { float g = 0f; foreach (var (u, a) in _sBefore) g += (u.Ammo - a) * u.Stats.SupplyPerRound; return g; }
+    void SupplySnapshot(SupplyTruck t)
+    {
+        _sBefore = new(); foreach (var u in Units) if (u.Armed) _sBefore[u] = u.Ammo;
+        _sCargo = t.Cargo; _sT0 = SimTime;
+    }
+
+    /// <summary>--mode=supply: firing uses ammunition, an empty unit stops, trucks resupply units near them when stopped (and only
+    /// then), the emptiest first, and load up at the depot; the cards show it.</summary>
+    void AutoSupply()
+    {
+        var ui = GetNode<PlayerController>("Player"); var card = ui.Card; var sq = _tSquad; var mg = _tMg;
+        if (GetWindow().Size.X < 1600) { GetWindow().Size = new Vector2I(1600, 900); return; }
+        var fireAt = new Vector2(sq.Anchor.X + 350f, sq.Anchor.Y);
+        switch (_tStage)
+        {
+            case 0:
+            {
+                _t1 = Units.Find(u => u.UnitName == "Truck 1") as SupplyTruck; _t2 = Units.Find(u => u.UnitName == "Truck 2") as SupplyTruck;
+                _sGun = Units.Find(u => u is ArtilleryGun); _sSq2 = Units.FindAll(u => u is RifleSquad)[1];
+                _sDepot = GetTree().GetFirstNodeInGroup(SupplyDepot.Group) as SupplyDepot;
+                Check(_t1 != null && _t2 != null && _sDepot != null, "the level has two trucks and a depot");
+                if (_t1 == null || _t2 == null || _sDepot == null) { GetTree().Quit(); return; }
+                Check(_t1.AtDepot() == _sDepot && _t2.AtDepot() == _sDepot && !NavGrid.Blocked(_t1.Anchor.X, _t1.Anchor.Y) && !NavGrid.Blocked(_t2.Anchor.X, _t2.Anchor.Y), "trucks start at the depot on clear ground");
+                Check(_t1.Cargo == 20000f && _t1.StoreLeft == 1f, $"a truck starts full ({_t1.StoreText})");
+                Check(Units.TrueForAll(u => !u.Armed || (u.Ammo == u.MaxAmmo && u.Ammo > 0f)), $"every unit starts with full ammo (squad {sq.Ammo}, MG {mg.Ammo}, gun {_sGun.Ammo})");
+                // a truck takes no fire, dig, trench or garrison orders
+                Building any = null; foreach (var n in GetTree().GetNodesInGroup("buildings")) { any = (Building)n; break; }
+                _t1.OrderFireAtWill(); _t1.OrderFireAt(fireAt); _t1.OrderDigIn();
+                Check(_t1.Fire == FireOrder.HoldFire && _t1.Order == OrderKind.Idle && !_t1.OrderGarrison(any) && _t1.OccupyTrench == null && !_t1.CanSplit, "a truck can't fire, dig in, garrison or split");
+                sq.OrderFireAt(fireAt); mg.OrderFireAt(fireAt); _sGun.OrderFireAt(_sGun.Anchor + new Vector2(900f, 0f));
+                _sT0 = SimTime; _tStage = 1; break;
+            }
+            case 1:     // (a) ammunition goes down by exactly the rounds fired
+                if (SimTime < _sT0 + 30) break;
+                Check(sq.RoundsFired > 0 && sq.Ammo == sq.MaxAmmo - sq.RoundsFired, $"(a) squad: {sq.RoundsFired} rounds fired, ammo {sq.StoreText}");
+                Check(mg.RoundsFired > 0 && mg.Ammo == mg.MaxAmmo - mg.RoundsFired, $"(a) MG: {mg.RoundsFired} rounds fired, ammo {mg.StoreText}");
+                { int shots = ((ArtilleryGun)_sGun).ShotsFired; Check(shots > 0 && _sGun.Ammo == _sGun.MaxAmmo - shots, $"(a) gun: {shots} shells fired, ammo {_sGun.StoreText}"); }
+                // run them nearly dry
+                sq.Ammo = 100f; mg.Ammo = 100f; _sGun.Ammo = 2f;
+                _tRounds = sq.RoundsFired; _sAmmo = mg.RoundsFired; _sAmmo2 = ((ArtilleryGun)_sGun).ShotsFired;
+                _sT0 = SimTime; _tStage = 2; break;
+            case 2:     // (b) empty: no more shots, the fire order stays
+                if (SimTime < _sT0 + 40) break;
+                Check(sq.Ammo == 0f && mg.Ammo == 0f && _sGun.Ammo == 0f, "(b) ammo stops at exactly 0");
+                Check(sq.RoundsFired == _tRounds + 100 && mg.RoundsFired == (int)_sAmmo + 100 && ((ArtilleryGun)_sGun).ShotsFired == (int)_sAmmo2 + 2, "(b) each fired what it had left and then stopped");
+                Check(sq.Fire == FireOrder.AtPoint && mg.Fire == FireOrder.AtPoint && _sGun.Fire == FireOrder.AtPoint && sq.OutOfAmmo, "(b) the fire order is kept");
+                // (d) drive a truck up to them: it passes units that are empty, but hands out nothing until it stops
+                sq.CeaseFire(); mg.CeaseFire(); _sGun.CeaseFire();
+                _sSq2.Ammo = _sSq2.MaxAmmo * 0.5f;
+                SupplySnapshot(_t1);
+                _tWalkTo = new Vector2(-4680f, -200f);      // MG 1, Squad 1 and Squad 2 are all in reach of here
+                _t1.OrderMove(_tWalkTo); _sAmmo = (_tWalkTo - _t1.Anchor).Length();
+                _sLowInRange = _sMovedCargo = false; _tStage = 3; break;
+            case 3:
+                if (_t1.Order == OrderKind.Move && SimTime < _sT0 + 200)
+                {
+                    if (_t1.Reaches(sq) || _t1.Reaches(mg)) _sLowInRange = true;
+                    if (_t1.Cargo != _sCargo || SupplyGained() != 0f) _sMovedCargo = true;
+                    break;
+                }
+                Check((_t1.Anchor - _tWalkTo).Length() < 1f, $"the truck drove {_sAmmo:F0} m in {SimTime - _sT0:F0} s");
+                Check(_sLowInRange && !_sMovedCargo, "(d) moving past empty units it handed out nothing");
+                Check(_t1.Reaches(sq) && _t1.Reaches(mg) && _t1.Reaches(_sSq2) && !_t1.Reaches(_sGun), "three units in reach of the stopped truck, the gun isn't");
+                SupplySnapshot(_t1); _sPriorityOk = true; _tStage = 4; break;
+            case 4:     // (c) stopped: the emptiest fill first, the cargo pays for it
+                // Squad 2 (half full) must wait until the two empty units have caught up with it
+                if (_sSq2.Ammo > _sBefore[_sSq2] + 1f && (sq.StoreLeft < 0.49f || mg.StoreLeft < 0.49f)) _sPriorityOk = false;
+                if (SimTime < _sT0 + 10) break;
+                {
+                    float gave = _sCargo - _t1.Cargo, want = 300f * (float)(SimTime - _sT0);
+                    Check(gave > 0f && Mathf.Abs(gave - want) < 2f, $"(c) rate: {gave:F0} points in {SimTime - _sT0:F1} s (300/s)");
+                    Check(Mathf.Abs(gave - SupplyGained()) < 2f, $"(c) cargo paid {gave:F0}, units gained {SupplyGained():F0}");
+                }
+                // an empty unit with a fire order starts again by itself once it has rounds
+                _tRounds = mg.RoundsFired; mg.OrderFireAt(fireAt);
+                _tStage = 5; break;
+            case 5:
+                if (_sSq2.Ammo > _sBefore[_sSq2] + 1f && (sq.StoreLeft < 0.49f || mg.StoreLeft < 0.49f)) _sPriorityOk = false;
+                if (SimTime < _sT0 + 12) break;
+                Check(mg.RoundsFired > _tRounds, "a resupplied unit fires again");
+                mg.CeaseFire(); _tStage = 6; break;
+            case 6:
+                if (_sSq2.Ammo > _sBefore[_sSq2] + 1f && (sq.StoreLeft < 0.49f || mg.StoreLeft < 0.49f)) _sPriorityOk = false;
+                if (_t1.Cargo > 0f && (sq.StoreLeft < 1f || mg.StoreLeft < 1f || _sSq2.StoreLeft < 1f) && SimTime < _sT0 + 120) break;
+                Check(_sPriorityOk, "(c) the half-full squad waited for the emptier units");
+                // 12,000 + 5,500 + 6,000 is more than one load, so the truck runs dry before everyone is full
+                Check(_t1.Cargo == 0f && _t1.HandingOut == 0f && sq.StoreLeft < 1f, $"(c) the truck ran empty ({_t1.StoreText}); squad {sq.StoreText}, MG {mg.StoreText}, squad 2 {_sSq2.StoreText}");
+                _sAmmo = sq.Ammo; _sT0 = SimTime; _tStage = 7; break;
+            case 7:
+                if (SimTime < _sT0 + 3) break;
+                Check(_t1.Cargo == 0f && sq.Ammo == _sAmmo, "an empty truck gives nothing");
+                // the other truck fills them right up, and then keeps the rest of its load
+                SupplySnapshot(_t2); _t2.OrderMove(_tWalkTo + new Vector2(0f, 8f));
+                _t1.OrderMove(new Vector2(_sDepot.GlobalPosition.X + 35f, _sDepot.GlobalPosition.Z - 20f));
+                _sMovedCargo = false; _tStage = 8; break;
+            case 8:     // (e) the empty truck loads at the depot once it stops
+                if (_t1.Order == OrderKind.Move && SimTime < _sT0 + 200) { if (_t1.Cargo != 0f) _sMovedCargo = true; break; }
+                Check(!_sMovedCargo && _t1.AtDepot() == _sDepot, "(e) back at the depot, nothing loaded before it stopped");
+                _sCargo = _t1.Cargo; _sT0 = SimTime; _tStage = 9; break;
+            case 9:
+                if (SimTime < _sT0 + 5) break;
+                { float got = _t1.Cargo - _sCargo, want = 2000f * (float)(SimTime - _sT0); Check(Mathf.Abs(got - Mathf.Min(want, 20000f - _sCargo)) < 5f, $"(e) loaded {got:F0} points in {SimTime - _sT0:F1} s (2,000/s)"); }
+                _tStage = 10; break;
+            case 10:
+                if (SimTime < _sT0 + 12) break;
+                Check(_t1.Cargo == 20000f, $"(e) full again and no more than full ({_t1.StoreText})");
+                _tStage = 11; break;
+            case 11:
+                if ((_t2.Order == OrderKind.Move || sq.StoreLeft < 1f || mg.StoreLeft < 1f || _sSq2.StoreLeft < 1f) && SimTime < _sT0 + 200) break;
+                Check(sq.Ammo == sq.MaxAmmo && mg.Ammo == mg.MaxAmmo && _sSq2.Ammo == _sSq2.MaxAmmo, "the second truck filled everyone, no more than full");
+                Check(_t2.Cargo > 0f && Mathf.Abs(CargoUsed(_t2) - SupplyGained()) < 2f, $"and kept the rest ({_t2.StoreText})");
+                // shells: 25 points each
+                SupplySnapshot(_t1); _t1.OrderMove(_sGun.Anchor + new Vector2(25f, 0f)); _sT0 = SimTime; _tStage = 12; break;
+            case 12:
+                if (_sGun.Ammo < _sGun.MaxAmmo && SimTime < _sT0 + 200) break;
+                Check(_sGun.Ammo == 50f && Mathf.Abs(_sCargo - _t1.Cargo - 50f * 25f) < 2f, $"50 shells cost {_sCargo - _t1.Cargo:F0} points (25 each)");
+                // splitting and rejoining share the ammunition out and put it back
+                sq.Ammo = 6000f;
+                _tDet = sq.Split(50);
+                Check(_tDet != null && Mathf.Abs(_tDet.Ammo - 1500f) < 1f && Mathf.Abs(sq.Ammo - 4500f) < 1f, $"a quarter of the squad takes a quarter of its ammo ({_tDet?.Ammo:F0} + {sq.Ammo:F0})");
+                _tDet.OrderRejoin(); _sT0 = SimTime; _tStage = 13; break;
+            case 13:
+                if (Units.Contains(_tDet) && SimTime < _sT0 + 60) break;
+                // Truck 2 is still parked beside them, so there may be more by now, never less
+                Check(!Units.Contains(_tDet) && sq.Ammo >= 5999f && sq.Ammo <= sq.MaxAmmo, $"rejoined with its ammo ({sq.StoreText})");
+                // the truck's card
+                GetNode<RtsCamera>("CameraRig").FocusOn(_t2.GlobalPosition); _tStage = 14; break;
+            case 14:
+                Click(GetViewport().GetCamera3D().UnprojectPosition(_t2.GlobalPosition)); _sT0 = SimTime; _tStage = 15; break;
+            case 15:
+                // let it finish filling Squad 1 first, so the numbers stand still while they are compared
+                if (SimTime < _sT0 + 2 || (_t2.Cargo != _sCargo && SimTime < _sT0 + 60)) { _sCargo = _t2.Cargo; break; }     // the card was drawn last frame
+                Check(ui.Selection.Count == 1 && card.Visible && card.Shown == _t2, $"clicking a truck shows its card (shown: {card.Shown?.UnitName})");
+                Check(card.StoreShown == $"Cargo {_t2.Cargo:N0} / 20,000" && Mathf.Abs(card.AmmoShown - _t2.Cargo / 20000f) < 0.001f, $"the card shows its cargo (\"{card.StoreShown}\", bar {card.AmmoShown:P0}; on board {_t2.Cargo:F1})");
+                Check(!card.SplitButton.Visible && !card.RejoinButton.Visible, "no Split or Rejoin on a truck's card");
+                if (_shotPath != null) GetViewport().GetTexture().GetImage().SavePng($"{_shotPath}_truck.png");
+                GD.Print($"[Check] supply done, failures={_tFails}");
+                GetTree().Quit(); break;
+        }
+    }
+    float CargoUsed(SupplyTruck t) => t.Stats.SupplyCapacity - t.Cargo;
     bool _fogTest;
     string _shotPath; int _shotFrame = 90, _frame; bool _shotQuit;
 
@@ -806,12 +954,12 @@ public partial class Battle : Node3D
     void AutoTest(float real)
     {
         _autoRealT += real;
-        bool scripted = _autoMode is "trenchfire" or "garrison" or "split" or "merge" or "card" or "walkpast";
+        bool scripted = _autoMode is "trenchfire" or "garrison" or "split" or "merge" or "card" or "walkpast" or "supply";
         if (_autoRealT > 1f && scripted)
         {
             _tSquad ??= Units.Find(u => u is RifleSquad);
             _tMg ??= Units.Find(u => u is MgTeam);
-            if (_autoMode == "trenchfire") AutoTrenchFire(); else if (_autoMode == "garrison") AutoGarrison(); else if (_autoMode == "split") AutoSplit(); else if (_autoMode == "merge") AutoMerge(); else if (_autoMode == "walkpast") AutoWalkPast(); else AutoCard();
+            if (_autoMode == "trenchfire") AutoTrenchFire(); else if (_autoMode == "garrison") AutoGarrison(); else if (_autoMode == "split") AutoSplit(); else if (_autoMode == "merge") AutoMerge(); else if (_autoMode == "walkpast") AutoWalkPast(); else if (_autoMode == "supply") AutoSupply(); else AutoCard();
         }
         if (_autoPhase == 0 && _autoRealT > 1f && !scripted)
         {

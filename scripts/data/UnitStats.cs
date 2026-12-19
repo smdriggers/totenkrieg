@@ -44,6 +44,21 @@ public partial class UnitStats : Resource
     [Export] public float BlastKillChance { get; set; } = 0.85f;
     [Export] public SoundProfile BurstSound { get; set; }
 
+    [ExportGroup("Ammunition")]
+    /// <summary>PLACEHOLDER: rounds (or shells) carried when full. Per living soldier if AmmoPerSoldier, otherwise for the whole unit.</summary>
+    [Export] public float MaxAmmo { get; set; } = 60f;
+    [Export] public bool AmmoPerSoldier { get; set; } = true;
+    /// <summary>PLACEHOLDER: supply points a truck spends to replace one round (or shell).</summary>
+    [Export] public float SupplyPerRound { get; set; } = 1f;
+
+    [ExportGroup("Supply truck")]
+    /// <summary>PLACEHOLDER: supply points carried when full. Only used by SupplyTruck.</summary>
+    [Export] public float SupplyCapacity { get; set; } = 0f;
+    /// <summary>PLACEHOLDER: how far a stopped truck hands out supply, to a unit's nearest soldier.</summary>
+    [Export] public float ResupplyRangeM { get; set; } = 60f;
+    /// <summary>PLACEHOLDER: supply points a truck hands out per second, to all units together.</summary>
+    [Export] public float ResupplyRatePerS { get; set; } = 300f;
+
     [ExportGroup("Survivability (melee wounds)")]
     /// <summary>PLACEHOLDER: zombie hits needed to put a soldier down.</summary>
     [Export] public int WoundsToDown { get; set; } = 3;

@@ -30,12 +30,13 @@ public partial class PlayerController : CanvasLayer
         _sel = MakeLabel(new Vector2(12, 74), 15);
         _help = MakeLabel(Vector2.Zero, 14);
         _help.SetAnchorsPreset(Control.LayoutPreset.BottomLeft);
-        _help.Position = new Vector2(12, -172);
+        _help.Position = new Vector2(12, -192);
         _help.Text =
             "LMB select (drag a box, Shift adds)   Ctrl+A all units   RMB move (RMB-drag = draw a line to form up along it, facing away from the camera side)  |  RMB on a trench = occupy it  |  RMB on a building = garrison it\n" +
             "Select one unit to see its card. Infantry: Split breaks off a detachment (choose the share with the slider), Rejoin sends a detachment back to its company\n" +
             "F then LMB = fire at point, drag = fire at area   H fire at will   X cease fire (fire orders don't move units out of a trench or building)   G dig in (joins nearby trench ends)\n" +
             "T then LMB-drag = dig a trench along that line (dug exactly on the line; ends within 25 m of another trench join it; hold Shift to not connect)\n" +
+            "Supply trucks: park one near units that are short of ammunition and it fills them up; park it by the supply depot to load again\n" +
             "WASD pan   Q/E rotate   wheel zoom   MMB drag orbit   screen edges scroll   Shift = faster\n" +
             "Space pause   1-5 sim speed (x1 x2 x4 x8 x16)   F4 sound rings   F2 occlusion areas   F3 / button: fog of war on/off   F1 hide this";
         _fogBtn = new Button { Text = "Fog of war: ON", FocusMode = Control.FocusModeEnum.None };
@@ -51,11 +52,11 @@ public partial class PlayerController : CanvasLayer
         _bar.GrowHorizontal = Control.GrowDirection.Both; _bar.GrowVertical = Control.GrowDirection.Begin;
         _bar.OffsetTop = -52; _bar.OffsetBottom = -10;
         AddChild(_bar);
-        AddOrderButton("Fire at point [F]", () => { if (_selected.Count > 0) { _fireArmed = true; _digArmed = false; } }, false);
-        AddOrderButton("Fire at will [H]", () => { foreach (var u in _selected) u.OrderFireAtWill(); }, false);
-        AddOrderButton("Cease fire [X]", () => { foreach (var u in _selected) u.CeaseFire(); }, false);
-        _infantryBtns.Add(AddOrderButton("Dig in [G]", () => { foreach (var u in _selected) if (u is not ArtilleryGun) u.OrderDigIn(); }, true));
-        _infantryBtns.Add(AddOrderButton("Dig trench [T]", () => { if (_selected.Any(u => u is not ArtilleryGun)) { _digArmed = true; _fireArmed = false; } }, true));
+        _fireBtns.Add(AddOrderButton("Fire at point [F]", () => { if (AnyArmed) { _fireArmed = true; _digArmed = false; } }, false));
+        _fireBtns.Add(AddOrderButton("Fire at will [H]", () => { foreach (var u in _selected) u.OrderFireAtWill(); }, false));
+        _fireBtns.Add(AddOrderButton("Cease fire [X]", () => { foreach (var u in _selected) u.CeaseFire(); }, false));
+        _infantryBtns.Add(AddOrderButton("Dig in [G]", () => { foreach (var u in _selected) if (u.OnFoot) u.OrderDigIn(); }, true));
+        _infantryBtns.Add(AddOrderButton("Dig trench [T]", () => { if (_selected.Any(u => u.OnFoot)) { _digArmed = true; _fireArmed = false; } }, true));
         _bar.Visible = false;
 
         Card = new UnitCard { Name = "UnitCard" };
@@ -75,7 +76,8 @@ public partial class PlayerController : CanvasLayer
     }
 
     HBoxContainer _bar;
-    readonly List<Button> _infantryBtns = new();
+    readonly List<Button> _infantryBtns = new(), _fireBtns = new();
+    bool AnyArmed => _selected.Any(u => u.Armed);
 
     Button AddOrderButton(string text, System.Action act, bool _)
     {
@@ -117,9 +119,9 @@ public partial class PlayerController : CanvasLayer
         _sel.Text = SelectionText();
         // the card is for one unit of any kind
         var one = _selected.Count == 1 && _selected[0].AliveSoldiers > 0 ? _selected[0] : null;
-        Card.Display(one, one == null ? "" : $"{PositionText(one)}, {FireText(one)}");
-        _bar.Visible = _selected.Count > 0;
-        bool anyInf = _selected.Any(u => u is not ArtilleryGun);
+        Card.Display(one, one == null ? "" : $"{PositionText(one)}, {TaskText(one)}");
+        _bar.Visible = AnyArmed;
+        bool anyInf = _selected.Any(u => u.OnFoot);
         foreach (var btn in _infantryBtns) btn.Visible = anyInf;
         if (b.Result != Outcome.Running)
         {
@@ -134,7 +136,7 @@ public partial class PlayerController : CanvasLayer
         if (_selected.Count == 0) return "";
         var lines = new List<string> { $"Selected: {_selected.Count} unit(s)" };
         foreach (var u in _selected.Take(14))
-            lines.Add($"  {u.UnitName}  [{u.AliveSoldiers}/{u.SoldierCount}]  {PositionText(u)}, {FireText(u)}");
+            lines.Add($"  {u.UnitName}  [{u.AliveSoldiers}/{u.SoldierCount}]  {PositionText(u)}, {TaskText(u)}{(u is SupplyTruck ? $" ({u.StoreText})" : "")}");
         if (_selected.Count > 14) lines.Add("  ...");
         return string.Join("\n", lines);
     }
@@ -148,6 +150,14 @@ public partial class PlayerController : CanvasLayer
             (u.InBuilding ? "garrisoning " : "moving into ") + $"{u.GarrisonBuilding.DisplayName} ({u.GarrisonBuilding.Reserved}/{u.GarrisonBuilding.EffectiveCapacity})",
         _ => ""
     };
+
+    /// <summary>What the unit is doing besides where it is: its fire order, or a truck's supply work.</summary>
+    static string TaskText(Unit u)
+    {
+        if (u is SupplyTruck t)
+            return t.Loading > 0f ? "loading at the depot" : t.HandingOut > 0f ? "handing out supply" : t.Cargo < 1f ? "empty" : "carrying supply";
+        return FireText(u) + (u.OutOfAmmo ? ", OUT OF AMMO" : "");
+    }
 
     static string FireText(Unit u) => u.Fire switch
     {
@@ -225,10 +235,10 @@ public partial class PlayerController : CanvasLayer
                 case Key.Key5: b.TimeScale = 16; break;
                 case Key.Escape: _fireArmed = false; _digArmed = false; Card.CloseSplit(); break;
                 case Key.T: if (_selected.Count > 0) { _digArmed = true; _fireArmed = false; } break;
-                case Key.F: if (_selected.Count > 0) _fireArmed = true; break;
+                case Key.F: if (AnyArmed) _fireArmed = true; break;
                 case Key.H: foreach (var u in _selected) u.OrderFireAtWill(); break;
                 case Key.X: foreach (var u in _selected) u.CeaseFire(); break;
-                case Key.G: foreach (var u in _selected) if (u is not ArtilleryGun) u.OrderDigIn(); break;
+                case Key.G: foreach (var u in _selected) if (u.OnFoot) u.OrderDigIn(); break;
                 case Key.A:
                     if (k.CtrlPressed) { _selected.Clear(); foreach (var u in b.Units) if (u.AliveSoldiers > 0) _selected.Add(u); RefreshSel(); }
                     break;
@@ -351,6 +361,7 @@ public partial class PlayerController : CanvasLayer
         int ok = 0, far = 0;
         foreach (var u in _selected)
         {
+            if (!u.Armed) continue;
             float range = u.Stats.RangeM;
             if (u is ArtilleryGun) range = u.Stats.MaxRangeM;
             if ((pt - u.Anchor).Length() > range) { far++; continue; }
@@ -393,7 +404,7 @@ public partial class PlayerController : CanvasLayer
 
     void DigTrenchOrder(Vector2 sa, Vector2 sb, bool noConnect)
     {
-        var us = _selected.Where(u => u is not ArtilleryGun && u.AliveSoldiers > 0).ToList();
+        var us = _selected.Where(u => u.OnFoot && u.AliveSoldiers > 0).ToList();
         if (us.Count == 0 || (sb - sa).Length() < 10f) { Toast("Dig trench: drag a line on the map"); return; }
         if (!GroundAt(sa, out var ha) || !GroundAt(sb, out var hb)) return;
         var A = new Vector2(ha.X, ha.Z); var B = new Vector2(hb.X, hb.Z);
@@ -434,7 +445,7 @@ public partial class PlayerController : CanvasLayer
     void GarrisonOrder(Building b)
     {
         var bp = new Vector2(b.GlobalPosition.X, b.GlobalPosition.Z);
-        var us = _selected.Where(u => u is not ArtilleryGun && u.AliveSoldiers > 0).OrderBy(u => (u.Anchor - bp).LengthSquared()).ToList();
+        var us = _selected.Where(u => u.OnFoot && u.AliveSoldiers > 0).OrderBy(u => (u.Anchor - bp).LengthSquared()).ToList();
         if (us.Count == 0) { Toast("Only infantry and MG teams can garrison a building"); return; }
         var sent = new List<string>(); var full = new List<string>();
         foreach (var u in us)
@@ -468,7 +479,7 @@ public partial class PlayerController : CanvasLayer
             // units take adjacent stretches of the trench, centred on the clicked point and spreading both ways from it
             float dClick = tr.NearestDistanceAlong(pt);
             float spacing = 1f / tr.SoldiersPerMetre;
-            var us = _selected.Where(u => u is not ArtilleryGun && u.AliveSoldiers > 0)
+            var us = _selected.Where(u => u.OnFoot && u.AliveSoldiers > 0)
                               .OrderBy(u => tr.NearestDistanceAlong(u.Anchor)).ToList();
             var widths = us.Select(u => Mathf.Min(u.AliveSoldiers * spacing, tr.LengthM)).ToList();
             float cur = dClick - widths.Sum() * 0.5f;
@@ -477,11 +488,19 @@ public partial class PlayerController : CanvasLayer
                 us[i].OrderOccupy(tr, cur + widths[i] * 0.5f);
                 cur += widths[i];
             }
+            MoveGroup(_selected.Where(u => u is SupplyTruck).ToList(), pt);      // trucks drive up to the trench
             return;
         }
+        MoveGroup(_selected, pt);
+    }
+
+    /// <summary>Move units to pt, keeping their places relative to each other.</summary>
+    static void MoveGroup(List<Unit> us, Vector2 pt)
+    {
+        if (us.Count == 0) return;
         var c = Vector2.Zero;
-        foreach (var u in _selected) c += u.Anchor;
-        c /= _selected.Count;
-        foreach (var u in _selected) u.OrderMove(pt + (u.Anchor - c));
+        foreach (var u in us) c += u.Anchor;
+        c /= us.Count;
+        foreach (var u in us) u.OrderMove(pt + (u.Anchor - c));
     }
 }

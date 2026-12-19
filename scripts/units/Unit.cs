@@ -174,9 +174,23 @@ public partial class Unit : Node3D
     /// <summary>How far to either side of the weapon the crew stand in the portrait.</summary>
     protected virtual float PortraitCrewM => 0.9f;
 
-    /// <summary>Share of its ammunition the unit has left (1 = full), shown as the card's ammo bar. Always full for now
-    /// (designer's decision): firing doesn't drain it.</summary>
-    public virtual float AmmoLeft => 1f;
+    // ---- ammunition
+    /// <summary>Rounds (shells for a gun) left in the whole unit. Every shot uses one; below one, it can't fire.
+    /// A supply truck can add part of a shell at a time, so this isn't always whole.</summary>
+    public float Ammo;
+    /// <summary>Most the unit can carry. Where it is per soldier it falls with losses: survivors take up what they can carry.</summary>
+    public float MaxAmmo => _stats.AmmoPerSoldier ? _stats.MaxAmmo * AliveSoldiers : _stats.MaxAmmo;
+    public bool OutOfAmmo => Armed && Ammo < 1f;
+
+    /// <summary>The bar on the unit's card: what it is called, how full it is (0-1) and the numbers. Ammunition, or a truck's cargo.</summary>
+    public virtual string StoreName => "Ammo";
+    public virtual float StoreLeft => MaxAmmo > 0f ? Mathf.Clamp(Ammo / MaxAmmo, 0f, 1f) : 0f;
+    public virtual string StoreText => $"{Mathf.Floor(Ammo):N0} / {MaxAmmo:N0}";
+
+    /// <summary>Soldiers on foot: they can dig, occupy trenches and garrison buildings. Not guns or trucks.</summary>
+    public virtual bool OnFoot => true;
+    /// <summary>Has a weapon, so it takes fire orders.</summary>
+    public virtual bool Armed => true;
 
     /// <summary>The unit's roll by condition: unhurt, wounded, infected (will turn), and lost (dead or turned).</summary>
     public (int fit, int wounded, int infected, int lost) Health()
@@ -197,7 +211,7 @@ public partial class Unit : Node3D
     }
 
     /// <summary>Called by Battle at start: creates the individual soldiers in the pool.</summary>
-    public void Activate()
+    public virtual void Activate()
     {
         Active = true;
         Anchor = new Vector2(GlobalPosition.X, GlobalPosition.Z);
@@ -211,6 +225,7 @@ public partial class Unit : Node3D
             Ids[k] = pool.Add(this, p.X, p.Y);
         }
         AliveSoldiers = _count;
+        Ammo = MaxAmmo;
     }
 
     public Vector2 SlotWorld(int k)
@@ -487,6 +502,7 @@ public partial class Unit : Node3D
         d._stats = _stats; d._count = n; d._ranks = _ranks; d._spacing = _spacing; d.FormationRanks = FormationRanks;
         d.DetailLodM = DetailLodM; d.CapsuleLodM = CapsuleLodM;
         d.Fire = Fire; d.FirePos = FirePos; d.OrderRadius = OrderRadius;
+        d.Ammo = Ammo * n / AliveSoldiers; Ammo -= d.Ammo;      // everyone takes his own rounds along
 
         // who goes: the men nearest the detachment's place, so the two parts don't cross
         int left = _count - n;
@@ -630,7 +646,8 @@ public partial class Unit : Node3D
         Order = OrderKind.Move; OrderPos = RejoinPoint(t);
     }
 
-    float DistanceToSoldiers(Vector2 p)
+    /// <summary>Distance from p to the nearest living soldier of this unit.</summary>
+    public float DistanceToSoldiers(Vector2 p)
     {
         var pool = Battle.I.Soldiers; float best = float.MaxValue;
         foreach (var id in Ids) if (pool.Alive[id]) best = Mathf.Min(best, (new Vector2(pool.X[id], pool.Z[id]) - p).LengthSquared());
@@ -657,6 +674,7 @@ public partial class Unit : Node3D
                   .Concat(Ids.Where(i => !pool.Alive[i])).Concat(d.Ids.Where(i => !pool.Alive[i])).ToArray();
         foreach (var id in d.Ids) pool.Transfer(id, this);
         _count += d._count; AliveSoldiers = live.Length + joining.Length;
+        Ammo = Mathf.Min(Ammo + d.Ammo, MaxAmmo);
         Offsets = BuildOffsets();
         _ring.Mesh = RingMesh();
         foreach (var l in new[] { _l0, _l1, _l2 }) l.Cap = Mathf.Max(l.Cap, _count);
@@ -712,6 +730,7 @@ public partial class Unit : Node3D
         }
         AliveSoldiers = alive;
         if (alive == 0) { StopSound(); return; }
+        Ammo = Mathf.Min(Ammo, MaxAmmo);
 
         // order movement of the anchor
         switch (Order)
@@ -917,7 +936,7 @@ public partial class Unit : Node3D
     readonly List<(float d2, int i)> _scan = new();
     float _areaStop = -1f;          // >= 0: area fire is blocked this far along the line to FirePos
     int _facing;                    // garrison: soldiers at windows facing the current target
-    public int RoundsFired;         // direct-fire bursts so far (tests / debugging)
+    public int RoundsFired;         // rounds fired so far, each costing one of Ammo (tests / debugging)
     /// <summary>Standing still somewhere it can shoot from: open ground, in its trench, or at the windows of its building.
     /// Units don't fire on the march or while still getting into position.</summary>
     protected bool Settled => Order == OrderKind.Idle || (Order == OrderKind.Occupy && InTrench) || Garrisoned;
@@ -941,7 +960,7 @@ public partial class Unit : Node3D
     {
         var horde = Battle.I.Horde; var rng = Battle.I.Rng;
         bool shooting = false;
-        if (CanFireNow)
+        if (CanFireNow && Ammo >= 1f)
         {
             _targetCool -= dt;
             if (_targetCool <= 0f)
@@ -990,11 +1009,12 @@ public partial class Unit : Node3D
                 _shotAccum += shooters * _stats.ShotsPerMinute / 60f * dt;
                 int n = (int)_shotAccum;
                 _shotAccum -= n;
+                n = Mathf.Min(n, (int)Ammo);
                 int tracers = 0;
                 var T = Terrain.Instance;
                 for (int s = 0; s < n; s++)
                 {
-                    shooting = true; RoundsFired++;
+                    shooting = true;
                     Vector2 aim = FirePos;
                     if (OrderRadius > 0f)
                     {
@@ -1014,6 +1034,7 @@ public partial class Unit : Node3D
                     }
                     if (z >= 0) aim = horde.PosOf(z);
                     else if (!areaFire) break;
+                    RoundsFired++; Ammo -= 1f;
                     var from = FireOrigin(aim);
                     if (tracers < 2 && rng.Randf() < 0.15f)
                     {

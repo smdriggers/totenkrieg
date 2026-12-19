@@ -19,10 +19,10 @@ From a terminal: `dotnet build` then `Godot_..._mono_win64.exe --path .`
 | F, then LMB (or drag) | fire at that point; drag a circle to fire at an area (guns land shells all over it, MGs spray it) |
 | H | fire at will at anything visible in range |
 | X | cease fire (hold fire) |
-| Select one unit | its card (bottom right): picture, strength, how many are fit / wounded / infected / lost, ammo bar (always full for now: firing doesn't drain it), position and fire order |
+| Select one unit | its card (bottom right): picture, strength, how many are fit / wounded / infected / lost, ammo left (bar and numbers; a supply truck shows its cargo instead), position and fire order |
 | Unit card: **Rejoin** | on a detachment's card: march back to its company and merge with it |
 | Unit card: **Split** | select one infantry company to see its card; Split opens a slider for the share to break off as a detachment (Confirm / Cancel, Esc cancels) |
-| G | dig in (digs a trench across the unit's front over time; guns can't) |
+| G | dig in (digs a trench across the unit's front over time; guns and trucks can't) |
 | WASD / screen edges | pan (Shift = faster) |
 | Q / E | rotate |
 | Wheel | zoom |
@@ -40,21 +40,25 @@ Units start holding fire and zombies stand still until they hear something. Ther
 
 **Rejoining.** A detachment's card has a Rejoin button: it marches back to its company, wherever that is, and falls in on arrival (at once if it is already within 15 m of the company, PLACEHOLDER). Soldiers bring their wounds and infection; the company keeps its own orders, position and fire order. Any order that moves or halts the detachment cancels it. If the company is in a building, everyone must fit, checked both when ordered and on arrival; a trench takes any number, in extra ranks. If the company was wiped out, the detachment joins the nearest other detachment of it.
 
+**Ammunition.** Every shot uses one round (guns: one shell). A unit that runs out stops firing but keeps its fire order, so it starts again by itself once it is resupplied; its card and the selection list say OUT OF AMMO. Infantry ammunition counts per living soldier: when men fall, the survivors take over as much as they can carry. A detachment takes its share of the company's ammunition and brings it back when it rejoins.
+
+**Supply trucks.** Two trucks start at the supply depot between the batteries, on the safe (west) edge. Select and move them like any unit (right-click; they drive straight, not along roads). A truck that is **stopped** hands supply to every unit within its gold ring that is short of ammunition, the emptiest (by percentage) first, until they are full or the truck is empty. A unit counts as in range if its nearest soldier is. Nothing is handed out or loaded while the truck moves. To load again, park it inside the depot's ring (both rings show while a truck is selected); the depot never runs out for now. Trucks have no weapon and can't dig in, occupy trenches or garrison; right-clicking a trench drives them up to it. A truck is lost for use if its crew is killed.
+
 **Fog of war:** units see up to their vision range (600 m placeholder) unless terrain relief, forest (12 m), buildings or hedges (1.8 m) block the line. Zombies you can't see are hidden and units won't shoot them; unseen ground is darkened. Sight is swept from several viewpoints per unit on a worker thread.
 
 ## What's where (everything is a normal node or Resource)
 
-* `scenes/levels/level_01.tscn` — the level. Terrain, roads (Path3D), hedgerows (Path3D), trenches (Path3D), houses, forests, field patches, occlusion areas, 5 `ZombieSpawner` nodes, 6 squads, 4 MG teams, 2 batteries (4 guns each). Move, resize and reshape any of it in the 3D editor; the Path3D curve points drag like normal.
+* `scenes/levels/level_01.tscn` — the level. Terrain, roads (Path3D), hedgerows (Path3D), trenches (Path3D), houses, forests, field patches, occlusion areas, 5 `ZombieSpawner` nodes, 6 squads, 4 MG teams, 2 batteries (4 guns each), 2 supply trucks, a `SupplyDepot`. Move, resize and reshape any of it in the 3D editor; the Path3D curve points drag like normal.
 * `data/*.tres` — editable stats: `stats_*.tres` (units), `zombie_stats.tres`, `sound_settings.tres` (45 dB floor, 343 m/s, 1 s fade, flow-field cell size) and one `sound_*.tres` per sound source with its dB at 1 m and a note on where the number came from.
 * `scripts/sim` — `SoundSystem` (combined flow field), `Horde` (10,000 individuals, MultiMesh, two levels of detail), `SoldierPool`, `Battle`.
-* `scripts/units` — `Unit` base + `RifleSquad`, `MgTeam`, `ArtilleryGun`.
-* `scripts/world` — terrain and level furniture.
+* `scripts/units` — `Unit` base + `RifleSquad`, `MgTeam`, `ArtilleryGun`, `SupplyTruck`.
+* `scripts/world` — terrain and level furniture, including `SupplyDepot`.
 * `tools/build_level.gd` — regenerates the level scene and the .tres files from scratch. **Running it overwrites hand edits to the scene and data files.**
 
 ## Testing without a window
 
 `Godot..._console.exe --headless --path . -- --autotest --scale=16 --limit=3000 --mode=guns|melee|silent`
-prints a status line every 20 sim-seconds. `--mode=trenchfire` (limit 130), `--mode=garrison` (limit 900), `--mode=split`, `--mode=merge`, `--mode=card` and `--mode=walkpast` (limit 3000, quit when done) run scripted checks of trench fire orders, building garrisons, company splitting and rejoining, and the unit card (including simulated clicks on the unit card) and print `[Check] PASS/FAIL` lines. `--shot=path.png --shotframe=120 --shotquit --cam=x,z,dist,yawDeg,pitchDeg` takes a screenshot.
+prints a status line every 20 sim-seconds. `--mode=trenchfire` (limit 130), `--mode=garrison` (limit 900), `--mode=split`, `--mode=merge`, `--mode=card`, `--mode=supply` and `--mode=walkpast` (limit 3000, quit when done) run scripted checks of trench fire orders, building garrisons, company splitting and rejoining, ammunition and supply trucks, and the unit card (including simulated clicks on the unit card) and print `[Check] PASS/FAIL` lines. `--shot=path.png --shotframe=120 --shotquit --cam=x,z,dist,yawDeg,pitchDeg` takes a screenshot.
 
 `--perflog=file.csv` writes one row per frame (frame time, time per part of the sim and drawing, garbage collection, shots and impacts in that frame) when the game closes. With `--autotest --mode=gunsonly --scale=1` (only the guns fire, 700 m ahead) it shows what a volley costs. Run it in a window: headless hides stalls on the drawing side.
 
@@ -62,9 +66,19 @@ prints a status line every 20 sim-seconds. `--mode=trenchfire` (limit 130), `--m
 
 Everything marked PLACEHOLDER in `UnitStats`/`ZombieStats`: weapon ranges, rates of fire, hit chances, soldier wounds-to-down (3), chance a first wound infects (35%) and delay before rising (12 s), dig time (300 s) and trench protection, artillery range/reload/flight/blast, crew sizes (MG 4, gun 6), forest/village occlusion (-12 / -8 dB), per-zombie speed spread and target scatter. Dug-in/trench protection is "chance a zombie hit is negated".
 
+Ammunition and supply (`UnitStats`, in `data/stats_*.tres`; depot values on the `SupplyDepot` node):
+
+| | Full load | Lasts (firing non-stop) | Supply points per round |
+|---|---|---|---|
+| Rifle squad | 60 rounds per soldier (200 men: 12,000) | 5 min | 1 |
+| MG team | 5,500 rounds | 5 min | 1 |
+| Light field gun | 50 shells | 5 min | 25 |
+
+Supply truck: 20,000 points, 8 m/s, crew of 2, hands out 300 points/s in total to units within 60 m. Depot: loads 2,000 points/s per truck within 60 m, endless.
+
 ## Not in milestone 1
 
-Fog of war, miasma, supply lines, strategic map, special zombies, friendly fire, line of sight, heavy artillery, trucks, tanks, zeppelins, flamethrowers, Blender assets/animation.
+Miasma, runners, ambulances, trucks following roads, strategic map, special zombies, friendly fire, line of sight, heavy artillery, tanks, zeppelins, flamethrowers, Blender assets/animation.
 
 ## Relief (topography)
 

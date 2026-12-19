@@ -63,12 +63,14 @@ func _make_resources() -> Dictionary:
 	u.set("DisplayName", "Rifleman (Gewehr 98)"); u.set("Tint", Color(0.42, 0.45, 0.36))
 	u.set("RangeM", 450.0); u.set("ShotsPerMinute", 12.0); u.set("RatePerSoldier", true)
 	u.set("HitChanceNear", 0.18); u.set("HitChanceFar", 0.015); u.set("FireSound", d["snd_squad"])
+	u.set("MaxAmmo", 60.0); u.set("AmmoPerSoldier", true); u.set("SupplyPerRound", 1.0)
 	d["stats_rifle"] = _save(u, "res://data/stats_rifleman.tres")
 
 	u = _cs("data/UnitStats.cs")
 	u.set("DisplayName", "MG08 team"); u.set("Tint", Color(0.30, 0.33, 0.30))
 	u.set("RangeM", 1200.0); u.set("ShotsPerMinute", 1100.0); u.set("RatePerSoldier", false)
 	u.set("HitChanceNear", 0.08); u.set("HitChanceFar", 0.01); u.set("FireAreaRadiusM", 60.0); u.set("FireSound", d["snd_mg"])
+	u.set("MaxAmmo", 5500.0); u.set("AmmoPerSoldier", false); u.set("SupplyPerRound", 1.0)
 	d["stats_mg"] = _save(u, "res://data/stats_mg_team.tres")
 
 	u = _cs("data/UnitStats.cs")
@@ -76,7 +78,14 @@ func _make_resources() -> Dictionary:
 	u.set("MinRangeM", 300.0); u.set("MaxRangeM", 5500.0); u.set("ReloadS", 6.0); u.set("FlightTimeS", 8.0)
 	u.set("ScatterM", 25.0); u.set("BlastRadiusM", 12.0); u.set("BlastKillChance", 0.85)
 	u.set("FireSound", d["snd_gun"])   # BurstSound left empty: shell bursts no longer lure zombies (set it to re-enable)
+	u.set("MaxAmmo", 50.0); u.set("AmmoPerSoldier", false); u.set("SupplyPerRound", 25.0)
 	d["stats_gun"] = _save(u, "res://data/stats_light_gun.tres")
+
+	u = _cs("data/UnitStats.cs")
+	u.set("DisplayName", "Supply truck"); u.set("Tint", Color(0.36, 0.37, 0.30)); u.set("MoveSpeedMps", 8.0)
+	u.set("MaxAmmo", 0.0); u.set("AmmoPerSoldier", false)
+	u.set("SupplyCapacity", 20000.0); u.set("ResupplyRangeM", 60.0); u.set("ResupplyRatePerS", 300.0)
+	d["stats_truck"] = _save(u, "res://data/stats_supply_truck.tres")
 	return d
 
 # ---------------------------------------------------------------- helpers
@@ -452,6 +461,13 @@ func _make_level(res: Dictionary) -> void:
 			var gun: Node = _cs("units/ArtilleryGun.cs")
 			gun.set("UnitName", "%s%d" % [["A", "B"][bi], g + 1]); gun.set("Stats", res["stats_gun"]); gun.set("SoldierCount", 6)
 			_add(bat, gun, "Gun_%d" % (g + 1), Vector3(0, 0, -30 + g * 20), -90)
+	for i in 2:
+		var truck: Node = _cs("units/SupplyTruck.cs")
+		truck.set("UnitName", "Truck %d" % (i + 1)); truck.set("Stats", res["stats_truck"]); truck.set("SoldierCount", 2)
+		_add(units, truck, "Truck_%d" % (i + 1), Vector3(-4890, 0, -20 + i * 40), -90)
+
+	# ---- supply depot between the batteries, at the safe edge; trucks start within its reach
+	_add(lvl, _cs("world/SupplyDepot.cs"), "SupplyDepot", Vector3(-4930, 0, 0), -90)
 
 	# camera + HUD
 	var rig: Node = load(S + "ui/RtsCamera.cs").new()
