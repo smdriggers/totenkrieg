@@ -7,4 +7,5 @@ script = ExtResource("1_7wkfv")
 SourceName = "HE shell burst"
 LevelDb = 165.0
 DurationS = 2.5
+HearingRangeM = 3000.0
 Note = "PLACEHOLDER level for a light HE shell detonating, 1 m reference. Shot-for-shot event at the impact point."

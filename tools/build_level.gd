@@ -34,25 +34,25 @@ func _make_resources() -> Dictionary:
 	# 105 mm howitzer 183. Treated here as dB at 1 m. PLACEHOLDER tuning, edit in the inspector.
 	sp = _cs("data/SoundProfile.cs")
 	sp.set("SourceName", "Squad firing (Gewehr 98)")
-	sp.set("LevelDb", 160.0); sp.set("ReferenceDistanceM", 1.0); sp.set("AddCountDb", true)
+	sp.set("LevelDb", 160.0); sp.set("ReferenceDistanceM", 1.0); sp.set("AddCountDb", true); sp.set("HearingRangeM", 1500.0)
 	sp.set("Note", "Per-rifle peak ~160 dB at 1 m (firearms span 150-165 dB at the shooter). A squad adds 10*log10(N shooters) as a whole activity.")
 	d["snd_squad"] = _save(sp, "res://data/sound_squad_firing.tres")
 
 	sp = _cs("data/SoundProfile.cs")
 	sp.set("SourceName", "MG08 firing")
-	sp.set("LevelDb", 158.0); sp.set("ReferenceDistanceM", 1.0); sp.set("AddCountDb", false)
+	sp.set("LevelDb", 158.0); sp.set("ReferenceDistanceM", 1.0); sp.set("AddCountDb", false); sp.set("HearingRangeM", 2500.0)
 	sp.set("Note", "Modern MGs measure 153-160 dB at the gunner (M60 155, M249 159.5). Whole-activity source while firing.")
 	d["snd_mg"] = _save(sp, "res://data/sound_mg08_firing.tres")
 
 	sp = _cs("data/SoundProfile.cs")
 	sp.set("SourceName", "7.7 cm field gun report")
-	sp.set("LevelDb", 175.0); sp.set("ReferenceDistanceM", 1.0); sp.set("DurationS", 2.0)
+	sp.set("LevelDb", 175.0); sp.set("ReferenceDistanceM", 1.0); sp.set("DurationS", 2.0); sp.set("HearingRangeM", 5000.0)
 	sp.set("Note", "PLACEHOLDER. 105 mm howitzer measures ~183 dB at crew position, 155 mm ~178; a light 77 mm gun set a little lower. Shot-for-shot event.")
 	d["snd_gun"] = _save(sp, "res://data/sound_gun_report.tres")
 
 	sp = _cs("data/SoundProfile.cs")
 	sp.set("SourceName", "HE shell burst")
-	sp.set("LevelDb", 165.0); sp.set("ReferenceDistanceM", 1.0); sp.set("DurationS", 2.5)
+	sp.set("LevelDb", 165.0); sp.set("ReferenceDistanceM", 1.0); sp.set("DurationS", 2.5); sp.set("HearingRangeM", 3000.0)
 	sp.set("Note", "PLACEHOLDER level for a light HE shell detonating, 1 m reference. Shot-for-shot event at the impact point.")
 	d["snd_burst"] = _save(sp, "res://data/sound_shell_burst.tres")
 

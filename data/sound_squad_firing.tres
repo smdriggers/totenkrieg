@@ -6,4 +6,5 @@
 script = ExtResource("1_rmv5i")
 SourceName = "Squad firing (Gewehr 98)"
 AddCountDb = true
+HearingRangeM = 1500.0
 Note = "Per-rifle peak ~160 dB at 1 m (firearms span 150-165 dB at the shooter). A squad adds 10*log10(N shooters) as a whole activity."

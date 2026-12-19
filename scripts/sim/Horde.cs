@@ -18,6 +18,7 @@ public partial class Horde : Node3D
 
     float[] X, Z, Hp, Atk, Jx, Jz, Spd, Lx, Lz;   // Lx,Lz: last sound heard (the spot to keep shambling to)
     bool[] HasLast;
+    float[] Agit, SX, SZ;   // how roused (0..1) and by what place: what a zombie passes on to idle ones near it
     float[] PX, PZ;     // where it was before its last step: a wanderer is drawn gliding from there, not hopping every eighth step
     float[] StuckT, DetourT, DetX, DetZ, Gx, Gz, FieldT;
     bool[] Heard;
@@ -51,6 +52,7 @@ public partial class Horde : Node3D
         X = new float[Capacity]; Z = new float[Capacity]; Hp = new float[Capacity]; Atk = new float[Capacity];
         Jx = new float[Capacity]; Jz = new float[Capacity]; Spd = new float[Capacity]; Mode = new byte[Capacity];
         PX = new float[Capacity]; PZ = new float[Capacity];
+        Agit = new float[Capacity]; SX = new float[Capacity]; SZ = new float[Capacity];
         Lx = new float[Capacity]; Lz = new float[Capacity]; HasLast = new bool[Capacity];
         Tgt = new int[Capacity]; SeekT = new float[Capacity];
         Gx = new float[Capacity]; Gz = new float[Capacity]; FieldT = new float[Capacity];
@@ -79,7 +81,7 @@ public partial class Horde : Node3D
         }
         WanderT[i] = Rng.Randf() * Stats.WanderLegMaxS; WdX[i] = 0f; WdZ[i] = 0f;
         HasLast[i] = false; Wake[i] = 0f; Heard[i] = false; SteerT[i] = Rng.Randf() * 0.5f; SCos[i] = 1f; SSin[i] = 0f; GF[i] = 1f; Tgt[i] = -1; SeekT[i] = Rng.Randf() * 0.5f; StuckT[i] = 0f; DetourT[i] = 0f; FieldT[i] = 0f;
-        X[i] = x; Z[i] = z; PX[i] = x; PZ[i] = z; Hp[i] = Stats.HitPoints; Atk[i] = Rng.Randf() * Stats.AttackIntervalS; Mode[i] = 1;
+        X[i] = x; Z[i] = z; PX[i] = x; PZ[i] = z; Agit[i] = 0f; Hp[i] = Stats.HitPoints; Atk[i] = Rng.Randf() * Stats.AttackIntervalS; Mode[i] = 1;
         float a = Rng.Randf() * Mathf.Tau, r = Mathf.Sqrt(Rng.Randf()) * Stats.TargetJitterM;
         Jx[i] = Mathf.Cos(a) * r; Jz[i] = Mathf.Sin(a) * r;
         Spd[i] = Stats.SpeedMps * (1f + Rng.RandfRange(-Stats.SpeedVariation, Stats.SpeedVariation));
@@ -143,6 +145,7 @@ public partial class Horde : Node3D
         }
 
         var vis = Battle.I?.Vision;
+        if (now >= _nextStir) { _nextStir = now + StirEveryS; MapStirring(); }
         int nb = (_high + SBlock - 1) / SBlock;
         while (_blocks.Count < nb) _blocks.Add(new Block());
         int high = _high;
@@ -166,6 +169,52 @@ public partial class Horde : Node3D
             mv += blk.Moving; ft += blk.Fighting;
         }
         Moving = mv; Fighting = ft;
+    }
+
+    // ---- chain reaction: a coarse map of where roused zombies are, refreshed now and then and only read while they think
+    const double StirEveryS = 1.0;
+    double _nextStir;
+    float _stirCell; int _stirN;
+    int[] _stirCount; float[] _stirS, _stirX, _stirZ;
+    readonly List<int> _stirUsed = new();
+
+    void MapStirring()
+    {
+        if (_stirCount == null)
+        {
+            _stirCell = Mathf.Max(10f, Stats.StirCellM); _stirN = Mathf.CeilToInt(_half * 2f / _stirCell);
+            _stirCount = new int[_stirN * _stirN]; _stirS = new float[_stirN * _stirN]; _stirX = new float[_stirN * _stirN]; _stirZ = new float[_stirN * _stirN];
+        }
+        foreach (int c in _stirUsed) { _stirCount[c] = 0; _stirS[c] = 0f; }
+        _stirUsed.Clear();
+        for (int i = 0; i < _high; i++)
+        {
+            if (Mode[i] < 2 || Agit[i] < Stats.StirMin) continue;
+            int cx = (int)((X[i] + _half) / _stirCell), cz = (int)((Z[i] + _half) / _stirCell);
+            if (cx < 0 || cz < 0 || cx >= _stirN || cz >= _stirN) continue;
+            int c = cz * _stirN + cx;
+            if (_stirCount[c]++ == 0) _stirUsed.Add(c);
+            if (Agit[i] > _stirS[c]) { _stirS[c] = Agit[i]; _stirX[c] = SX[i]; _stirZ[c] = SZ[i]; }
+        }
+    }
+
+    /// <summary>An idle zombie beside a roused group may set off after what they are after. True if it did.</summary>
+    bool TryStir(int i, float x, float z, float dt, ref Rand rng)
+    {
+        if (_stirUsed.Count == 0 || rng.Randf() >= Stats.StirChancePerS * dt) return false;
+        int cx = (int)((x + _half) / _stirCell), cz = (int)((z + _half) / _stirCell);
+        int best = -1; float bs = 0f;
+        for (int b = System.Math.Max(0, cz - 1); b <= System.Math.Min(_stirN - 1, cz + 1); b++)
+            for (int a = System.Math.Max(0, cx - 1); a <= System.Math.Min(_stirN - 1, cx + 1); a++)
+            {
+                int c = b * _stirN + a;
+                if (_stirCount[c] >= Stats.StirMinMovers && _stirS[c] > bs) { bs = _stirS[c]; best = c; }
+            }
+        if (best < 0 || bs * Stats.StirPassOn < Stats.StirMin) return false;
+        Agit[i] = bs * Stats.StirPassOn;
+        SX[i] = Gx[i] = _stirX[best]; SZ[i] = Gz[i] = _stirZ[best];
+        Lx[i] = SX[i] + Jx[i]; Lz[i] = SZ[i] + Jz[i]; HasLast[i] = true;
+        return true;
     }
 
     const int SBlock = 1024;
@@ -202,6 +251,7 @@ public partial class Horde : Node3D
         }
         float x = X[i], z = Z[i];
         PX[i] = x; PZ[i] = z;
+        if (Agit[i] > 0f) Agit[i] = Mathf.Max(0f, Agit[i] - dt / Stats.CalmDownS);
         // melee
         int s = _soldiers.Nearest(x, z, meleeR);
         if (s >= 0)
@@ -244,6 +294,7 @@ public partial class Horde : Node3D
             {
                 float px = _soldiers.X[tg] - x, pz = _soldiers.Z[tg] - z;
                 float pd = Mathf.Sqrt(px * px + pz * pz);
+                Agit[i] = 1f; SX[i] = _soldiers.X[tg]; SZ[i] = _soldiers.Z[tg];
                 if (pd > 0.05f)
                 {
                     Advance(i, px / pd, pz / pd, Mathf.Min(Spd[i] * dt, pd), dt, ref blk.Rng);
@@ -258,8 +309,10 @@ public partial class Horde : Node3D
         {
             tx = src.Pos.X + Jx[i]; tz = src.Pos.Z + Jz[i];
             Lx[i] = tx; Lz[i] = tz; HasLast[i] = true; Gx[i] = src.Pos.X; Gz[i] = src.Pos.Z;          // remember where the last sound was
+            Agit[i] = 1f; SX[i] = src.Pos.X; SZ[i] = src.Pos.Z;
         }
         else if (HasLast[i]) { tx = Lx[i]; tz = Lz[i]; }      // nothing audible now: keep shambling to the last sound
+        else if (TryStir(i, x, z, dt, ref blk.Rng)) { tx = Lx[i]; tz = Lz[i]; }
         else { Mode[i] = 1; Wander(i, dt, ref blk.Rng); return; }
         float dx = tx - x, dz = tz - z;
         float d2 = dx * dx + dz * dz;
