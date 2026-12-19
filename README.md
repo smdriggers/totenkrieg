@@ -22,6 +22,9 @@ From a terminal: `dotnet build` then `Godot_..._mono_win64.exe --path .`
 | Select one unit | its card (bottom right): picture, strength, how many are fit / wounded / infected / lost, ammo left (bar and numbers; a supply truck shows its cargo instead), position and fire order |
 | Unit card: **Rejoin** | on a detachment's card: march back to its company and merge with it |
 | Unit card: **Split** | select one infantry company to see its card; Split opens a slider for the share to break off as a detachment (Confirm / Cancel, Esc cancels) |
+| B, then LMB | mark a forward supply hub (on an empty hub: remove it) |
+| L, then LMB | selected trucks and distribution teams work for the clicked hub (open ground: start one there) |
+| U | selected trucks unload where they stand |
 | G | dig in (digs a trench across the unit's front over time; guns and trucks can't) |
 | WASD / screen edges | pan (Shift = faster) |
 | Q / E | rotate |
@@ -44,23 +47,33 @@ Units start holding fire and zombies stand still until they hear something. Ther
 
 **Ammunition.** Every shot uses one round (guns: one shell). A unit that runs out stops firing but keeps its fire order, so it starts again by itself once it is resupplied; its card and the selection list say OUT OF AMMO. Infantry ammunition counts per living soldier: when men fall, the survivors take over as much as they can carry. A detachment takes its share of the company's ammunition and brings it back when it rejoins.
 
-**Supply trucks.** Two trucks start at the supply depot between the batteries, on the safe (west) edge. Select and move them like any unit (right-click; they drive straight, not along roads). A truck that is **stopped** hands supply to every unit within its gold ring that is short of ammunition, the emptiest (by percentage) first, until they are full or the truck is empty. A unit counts as in range if its nearest soldier is. Nothing is handed out or loaded while the truck moves. To load again, park it inside the depot's ring (both rings show while a truck is selected); the depot never runs out for now. Trucks have no weapon and can't dig in, occupy trenches or garrison; right-clicking a trench drives them up to it. A truck is lost for use if its crew is killed.
+**Supply trucks.** Six trucks start at the supply depot between the batteries, on the safe (west) edge. Select and move them like any unit (right-click; they drive straight, not along roads). Trucks have no weapon and can't dig in, occupy trenches or garrison; right-clicking a trench drives them up to it. A truck is lost for use if its crew is killed. Nothing is ever handed out, loaded or unloaded while a truck moves.
+
+* **Loop.** Select trucks, press **L** (or the button) and click a hub, or open ground to start one there. Each truck then loads at the depot, drives to the hub, unloads everything onto the pile, drives back and repeats until it gets a move order. What is on board goes first, unless the truck stands at the depot and can fill up.
+* **Unload here (U).** The truck puts its whole load on the ground where it stands: onto a hub within 25 m, else as a new hub.
+* **By hand.** A truck without a hub that is stopped hands supply to every unit within its gold ring that is short of ammunition, the emptiest (by percentage) first. To load, park it inside the depot's ring (shown while a truck or team is selected); the depot never runs out for now.
+
+**Forward supply hubs.** A hub is a pile of supplies on open ground; its label shows how much is on it and how many trucks and teams work for it, and the crates pile up with the stock. Press **B** and click to mark an empty one (green preview = allowed, red = not: in a building, off the map or beside the depot); B on an empty hub removes it and stops whoever worked for it. A pile holds any amount. It does nothing by itself: distribution teams take the supplies to the units. Hubs can also be placed in the level (`SupplyHub` node, `StartStock`).
+
+**Distribution teams.** Six teams (6 men and a handcart, unarmed) start in front of the depot. Select them, press **L** and click a hub: each loads from the pile, walks to the unit in the hub's area (400 m, the big amber circle) with the smallest share of its ammunition left, counting what other teams are already bringing it, hands over, and goes on to the next or back for more. Only units below 80% get a delivery. Teams follow a unit that moves, go to the door of a garrisoned building, and wait at the hub when nobody is short or the pile is empty. They don't avoid zombies. A move order ends the work; without a hub a team works by hand like a truck (15 m ring), and loads when stopped at a hub or the depot.
+
+Ctrl+A and box selection leave out trucks and teams that are working for a hub (unless the box holds nothing else), so moving the army doesn't stop its supply. Click one to pick it out.
 
 **Fog of war:** units see up to their vision range (600 m placeholder) unless terrain relief, forest (12 m), buildings or hedges (1.8 m) block the line. Zombies you can't see are hidden and units won't shoot them; unseen ground is darkened. Sight is swept from several viewpoints per unit on a worker thread.
 
 ## What's where (everything is a normal node or Resource)
 
-* `scenes/levels/level_01.tscn` — the level. Terrain, roads (Path3D), hedgerows (Path3D), trenches (Path3D), houses, forests, field patches, occlusion areas, 5 `ZombieSpawner` nodes, 6 squads, 4 MG teams, 2 batteries (4 guns each), 2 supply trucks, a `SupplyDepot`. Move, resize and reshape any of it in the 3D editor; the Path3D curve points drag like normal.
-* `data/*.tres` — editable stats: `stats_*.tres` (units), `zombie_stats.tres`, `sound_settings.tres` (45 dB floor, 343 m/s, 1 s fade, flow-field cell size) and one `sound_*.tres` per sound source with its dB at 1 m and a note on where the number came from.
+* `scenes/levels/level_01.tscn` — the level. Terrain, roads (Path3D), hedgerows (Path3D), trenches (Path3D), houses, forests, field patches, occlusion areas, 5 `ZombieSpawner` nodes, 6 squads, 4 MG teams, 2 batteries (4 guns each), 6 supply trucks, 6 distribution teams, a `SupplyDepot`. Move, resize and reshape any of it in the 3D editor; the Path3D curve points drag like normal.
+* `data/*.tres` — editable stats: `stats_*.tres` (units), `zombie_stats.tres`, `sound_settings.tres` (45 dB floor, 343 m/s, 1 s fade, flow-field cell size) `supply_settings.tres` (forward hubs) and one `sound_*.tres` per sound source with its dB at 1 m and a note on where the number came from.
 * `scripts/sim` — `SoundSystem` (combined flow field), `Horde` (10,000 individuals, MultiMesh, two levels of detail), `SoldierPool`, `Battle`.
-* `scripts/units` — `Unit` base + `RifleSquad`, `MgTeam`, `ArtilleryGun`, `SupplyTruck`.
-* `scripts/world` — terrain and level furniture, including `SupplyDepot`.
+* `scripts/units` — `Unit` base + `RifleSquad`, `MgTeam`, `ArtilleryGun`, `SupplyTruck` and `SupplyTeam` (both `SupplyCarrier`).
+* `scripts/world` — terrain and level furniture, including `SupplyDepot` and `SupplyHub`.
 * `tools/build_level.gd` — regenerates the level scene and the .tres files from scratch. **Running it overwrites hand edits to the scene and data files.**
 
 ## Testing without a window
 
 `Godot..._console.exe --headless --path . -- --autotest --scale=16 --limit=3000 --mode=guns|melee|silent`
-prints a status line every 20 sim-seconds. `--mode=trenchfire` (limit 130), `--mode=garrison` (limit 900), `--mode=split`, `--mode=merge`, `--mode=card`, `--mode=supply`, `--mode=walkpast` and `--mode=snag` (limit 3000, quit when done; snag needs `--limit=100000`) run scripted checks of trench fire orders, building garrisons, company splitting and rejoining, ammunition and supply trucks, units getting round buildings (`snag`: squads, small groups, MG teams and trucks march past and through 453 buildings from 8 directions, 480 runs; it fails if a unit doesn't arrive, a soldier away from his place moves under 2 m in 10 s, or soldiers are still adrift 60 s after their unit arrives), and the unit card (including simulated clicks on the unit card) and print `[Check] PASS/FAIL` lines. `--shot=path.png --shotframe=120 --shotquit --cam=x,z,dist,yawDeg,pitchDeg` takes a screenshot.
+prints a status line every 20 sim-seconds. `--mode=trenchfire` (limit 130), `--mode=garrison` (limit 900), `--mode=split`, `--mode=merge`, `--mode=card`, `--mode=supply`, `--mode=hubs` (limit 20000), `--mode=walkpast` and `--mode=snag` (limit 3000, quit when done; snag needs `--limit=100000`) run scripted checks of trench fire orders, building garrisons, company splitting and rejoining, ammunition and supply trucks, hubs with truck loops and distribution teams, units getting round buildings (`snag`: squads, small groups, MG teams, trucks and distribution teams march past and through 453 buildings from 8 directions; it fails if a unit doesn't arrive, a soldier away from his place moves under 2 m in 10 s, or soldiers are still adrift 60 s after their unit arrives), and the unit card (including simulated clicks on the unit card) and print `[Check] PASS/FAIL` lines. `--shot=path.png --shotframe=120 --shotquit --cam=x,z,dist,yawDeg,pitchDeg` takes a screenshot.
 
 `--perflog=file.csv` writes one row per frame (frame time, time per part of the sim and drawing, garbage collection, shots and impacts in that frame) when the game closes. With `--autotest --mode=gunsonly --scale=1` (only the guns fire, 700 m ahead) it shows what a volley costs. Run it in a window: headless hides stalls on the drawing side.
 
@@ -68,7 +81,7 @@ prints a status line every 20 sim-seconds. `--mode=trenchfire` (limit 130), `--m
 
 Everything marked PLACEHOLDER in `UnitStats`/`ZombieStats`: weapon ranges, rates of fire, hit chances, soldier wounds-to-down (3), chance a first wound infects (35%) and delay before rising (12 s), dig time (300 s) and trench protection, artillery range/reload/flight/blast, crew sizes (MG 4, gun 6), forest/village occlusion (-12 / -8 dB), per-zombie speed spread and target scatter. Dug-in/trench protection is "chance a zombie hit is negated".
 
-Ammunition and supply (`UnitStats`, in `data/stats_*.tres`; depot values on the `SupplyDepot` node):
+Ammunition and supply (`UnitStats`, in `data/stats_*.tres`; hub values in `data/supply_settings.tres`, depot values on the `SupplyDepot` node):
 
 | | Full load | Lasts (firing non-stop) | Supply points per round |
 |---|---|---|---|
@@ -76,7 +89,7 @@ Ammunition and supply (`UnitStats`, in `data/stats_*.tres`; depot values on the 
 | MG team | 5,500 rounds | 5 min | 1 |
 | Light field gun | 50 shells | 5 min | 25 |
 
-Supply truck: 20,000 points, 8 m/s, crew of 2, hands out 300 points/s in total to units within 60 m. Depot: loads 2,000 points/s per truck within 60 m, endless.
+Supply truck: 20,000 points, 8 m/s, crew of 2, hands out 300 points/s in total to units within 60 m, unloads 1,000 points/s onto a hub. Distribution team: 3,000 points, 2.2 m/s, 6 men, hands out 300 points/s within 15 m, delivers to units below 80% (`DeliverBelow`), goes back for more when under 20% of its load is left (`ReloadBelow`). Hub: 400 m area, 30 m reach for loading and unloading, 500 points/s loaded per team, drops within 25 m join it. Depot: loads 2,000 points/s per truck within 60 m, endless.
 
 ## Not in milestone 1
 

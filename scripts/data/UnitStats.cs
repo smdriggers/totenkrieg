@@ -51,13 +51,19 @@ public partial class UnitStats : Resource
     /// <summary>PLACEHOLDER: supply points a truck spends to replace one round (or shell).</summary>
     [Export] public float SupplyPerRound { get; set; } = 1f;
 
-    [ExportGroup("Supply truck")]
-    /// <summary>PLACEHOLDER: supply points carried when full. Only used by SupplyTruck.</summary>
+    [ExportGroup("Supply trucks and teams")]
+    /// <summary>PLACEHOLDER: supply points carried when full. Only used by SupplyTruck and SupplyTeam.</summary>
     [Export] public float SupplyCapacity { get; set; } = 0f;
-    /// <summary>PLACEHOLDER: how far a stopped truck hands out supply, to a unit's nearest soldier.</summary>
+    /// <summary>PLACEHOLDER: how far a stopped truck or team hands out supply, to a unit's nearest soldier.</summary>
     [Export] public float ResupplyRangeM { get; set; } = 60f;
-    /// <summary>PLACEHOLDER: supply points a truck hands out per second, to all units together.</summary>
+    /// <summary>PLACEHOLDER: supply points a truck or team hands out per second, to all units together.</summary>
     [Export] public float ResupplyRatePerS { get; set; } = 300f;
+    /// <summary>PLACEHOLDER: supply points a truck puts on a forward hub per second.</summary>
+    [Export] public float UnloadRatePerS { get; set; } = 1000f;
+    /// <summary>PLACEHOLDER: a hub's distribution teams go to units with less than this share of their ammunition left.</summary>
+    [Export] public float DeliverBelow { get; set; } = 0.8f;
+    /// <summary>PLACEHOLDER: after a delivery, a team with less than this share of its load left goes back to the hub instead of on to the next unit.</summary>
+    [Export] public float ReloadBelow { get; set; } = 0.2f;
 
     [ExportGroup("Survivability (melee wounds)")]
     /// <summary>PLACEHOLDER: zombie hits needed to put a soldier down.</summary>

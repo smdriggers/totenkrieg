@@ -13,6 +13,10 @@ public partial class Battle : Node3D
     [Export] public float TimeScale { get; set; } = 1f;
     [Export] public bool Paused { get; set; }
     [Export] public SoundSettings SoundSettingsRes { get; set; }
+    /// <summary>Numbers shared by all forward supply hubs.</summary>
+    [Export] public SupplySettings SupplySettingsRes { get; set; }
+    /// <summary>Forward hubs made so far this battle (numbers their names).</summary>
+    public int HubsMade;
 
     public Terrain Terrain;
     public SoundSystem Sound;
@@ -954,12 +958,12 @@ public partial class Battle : Node3D
     void AutoTest(float real)
     {
         _autoRealT += real;
-        bool scripted = _autoMode is "trenchfire" or "garrison" or "split" or "merge" or "card" or "walkpast" or "supply" or "snag";
+        bool scripted = _autoMode is "trenchfire" or "garrison" or "split" or "merge" or "card" or "walkpast" or "supply" or "hubs" or "snag";
         if (_autoRealT > 1f && scripted)
         {
             _tSquad ??= Units.Find(u => u is RifleSquad);
             _tMg ??= Units.Find(u => u is MgTeam);
-            if (_autoMode == "trenchfire") AutoTrenchFire(); else if (_autoMode == "garrison") AutoGarrison(); else if (_autoMode == "split") AutoSplit(); else if (_autoMode == "merge") AutoMerge(); else if (_autoMode == "walkpast") AutoWalkPast(); else if (_autoMode == "supply") AutoSupply(); else if (_autoMode == "snag") AutoSnag(); else AutoCard();
+            if (_autoMode == "trenchfire") AutoTrenchFire(); else if (_autoMode == "garrison") AutoGarrison(); else if (_autoMode == "split") AutoSplit(); else if (_autoMode == "merge") AutoMerge(); else if (_autoMode == "walkpast") AutoWalkPast(); else if (_autoMode == "supply") AutoSupply(); else if (_autoMode == "hubs") AutoHubs(); else if (_autoMode == "snag") AutoSnag(); else AutoCard();
         }
         if (_autoPhase == 0 && _autoRealT > 1f && !scripted)
         {

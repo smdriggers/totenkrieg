@@ -29,7 +29,7 @@ public partial class Battle
     static readonly float[] SnagOffsets = { 0f, 0.6f, -0.6f, 1.1f };   // sideways offset of the line of march, in half-diagonals of the building
     const int SnagAngles = 8;
 
-    static string SnagKind(Unit u) => u is SupplyTruck ? "truck" : u is MgTeam ? "mg" : u.AliveSoldiers <= 5 ? "few men" : u.AliveSoldiers < 100 ? "det" : "squad";
+    static string SnagKind(Unit u) => u is SupplyTruck ? "truck" : u is SupplyTeam ? "team" : u is MgTeam ? "mg" : u.AliveSoldiers <= 5 ? "few men" : u.AliveSoldiers < 100 ? "det" : "squad";
 
     void AutoSnag()
     {
@@ -46,7 +46,7 @@ public partial class Battle
             foreach (var u in squads.Take(squads.Count - 1)) _snagUnits.Add((u, "squad"));
             foreach (var d in dets) _snagUnits.Add((d, SnagKind(d)));
             foreach (var u in Units.FindAll(u => u is MgTeam)) _snagUnits.Add((u, "mg"));
-            foreach (var u in Units.FindAll(u => u is SupplyTruck)) _snagUnits.Add((u, "truck"));
+            foreach (var u in Units.FindAll(u => u is SupplyCarrier)) _snagUnits.Add((u, SnagKind(u)));
             GD.Print($"[Snag] {_snagBlds.Count} buildings, {_snagUnits.Count} units: " + string.Join(", ", _snagUnits.Select(p => $"{p.u.UnitName}({p.kind},{p.u.AliveSoldiers})")));
             StartSnagWave();
             return;

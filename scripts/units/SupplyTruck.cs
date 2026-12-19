@@ -1,42 +1,21 @@
-using System.Collections.Generic;
 using Godot;
 
 /// <summary>
-/// A supply truck. It carries generic supply points and, while stopped, hands them to units nearby that are short of ammunition,
-/// the emptiest first. Stopped at a SupplyDepot it loads up again. Unarmed; its crew ride in the cab.
+/// A supply truck. Assigned to a forward hub it runs a loop on its own: load at the depot, drive to the hub, unload everything onto the
+/// pile, drive back. Without one it hands its cargo to units nearby while stopped, and loads when stopped at the depot. Its crew ride in the cab.
 /// </summary>
 [Tool, GlobalClass]
-public partial class SupplyTruck : Unit
+public partial class SupplyTruck : SupplyCarrier
 {
-    /// <summary>Supply points on board.</summary>
-    public float Cargo;
-    /// <summary>Points handed out / loaded per second in the last step (0 = idle). For the status text.</summary>
-    public float HandingOut { get; private set; }
-    public float Loading { get; private set; }
+    enum Leg { ToDepot, AtDepot, ToHub, AtHub }
+    Leg _leg;
+    SupplyHub _dump;        // unloading once, where it stands (no loop)
+    const float HubParkM = 12f, DepotParkM = 30f;       // how far from the middle of the pile / depot trucks on a loop stop
 
-    MeshInstance3D _rangeRing;
-    readonly List<Unit> _short = new();
-
-    public override bool OnFoot => false;
-    public override bool Armed => false;
-    public override void OrderDigIn() { }
-    public override void OrderOccupy(Trench t, float dAlong = -1f) { }
-    public override void OrderDigOn(Trench t, float dAlong) { }
-    public override bool CanGarrison(Building b) => false;
-    public override void OrderFireAt(Vector2 p, float radius = 0f) { }
-    public override void OrderFireAtWill() { }
-
-    public override string StoreName => "Cargo";
-    public override float StoreLeft => Stats.SupplyCapacity > 0f ? Mathf.Clamp(Cargo / Stats.SupplyCapacity, 0f, 1f) : 0f;
-    public override string StoreText => $"{Cargo:N0} / {Stats.SupplyCapacity:N0}";
+    /// <summary>Full trips to the hub finished on the current loop.</summary>
+    public int Trips { get; private set; }
 
     protected override float PortraitCrewM => 2.2f;
-
-    public override void Activate()
-    {
-        base.Activate();
-        Cargo = Stats.SupplyCapacity;
-    }
 
     protected override Vector2[] BuildOffsets()
     {
@@ -63,37 +42,59 @@ public partial class SupplyTruck : Unit
                 Part(wheel, new Vector3(x, 0.5f, z), dark, new Vector3(0, 0, 90));
     }
 
-    public override void _Ready()
+    // ---------------------------------------------------------------- orders
+
+    /// <summary>Run supplies from the depot to hub h until told otherwise. What is on board goes first, unless it stands at the depot and can fill up.</summary>
+    public override void Assign(SupplyHub h)
     {
-        base._Ready();
-        _rangeRing = RangeRing.Make("ResupplyRing", Stats.ResupplyRangeM, new Color(0.9f, 0.75f, 0.3f, 0.35f));
-        AddChild(_rangeRing);
+        base.Assign(h);
+        Trips = 0;
+        if (AtDepot() != null && Space > 0f) { Halt(); _leg = Leg.AtDepot; }
+        else if (Cargo >= 1f) GoToHub();
+        else GoToDepot();
     }
 
-    public override void _Process(double delta)
+    public override void StopWork() { base.StopWork(); _dump = null; }
+
+    /// <summary>Stop here and put the whole load on the ground: onto the hub beside the truck if there is one, else as a new hub.
+    /// Returns why not, or null.</summary>
+    public string OrderUnloadHere()
     {
-        base._Process(delta);
-        if (_rangeRing != null) _rangeRing.Visible = Active && Selected && AliveSoldiers > 0;
-    }
-
-    /// <summary>Stopped, so it can load and unload.</summary>
-    public bool Stopped => Order == OrderKind.Idle;
-
-    /// <summary>Whether u is close enough to be supplied: its nearest living soldier counts, as a company covers a lot of ground.</summary>
-    public bool Reaches(Unit u) => u.DistanceToSoldiers(Anchor) <= Stats.ResupplyRangeM;
-
-    /// <summary>The depot this truck stands at, or null.</summary>
-    public SupplyDepot AtDepot()
-    {
-        foreach (var n in GetTree().GetNodesInGroup(SupplyDepot.Group))
+        if (Cargo < 1f) return $"{UnitName} is empty";
+        var h = SupplyHub.Near(Anchor, SupplyHub.Settings.MergeM);
+        if (h == null)
         {
-            var d = (SupplyDepot)n;
-            if ((new Vector2(d.GlobalPosition.X, d.GlobalPosition.Z) - Anchor).Length() <= d.RadiusM) return d;
+            var problem = SupplyHub.Problem(Anchor);
+            if (problem != null) return problem;
+            h = SupplyHub.Create(Anchor);
         }
+        StopWork(); Halt();
+        _dump = h;
         return null;
     }
 
-    /// <summary>No weapon: this is where the truck does its own work each step instead.</summary>
+    void GoToHub() { _leg = Leg.ToHub; DriveTo(ParkingSpot(Hub.Pos, HubParkM)); }
+
+    void GoToDepot()
+    {
+        var d = SupplyDepot.Nearest(Hub.Pos);
+        if (d == null) { GiveUp("no depot to load at"); return; }
+        _leg = Leg.ToDepot; DriveTo(ParkingSpot(d.Pos, Mathf.Min(DepotParkM, d.RadiusM * 0.5f)));
+    }
+
+    void GiveUp(string why) { StopWork(); Halt(); Battle.I.Notify($"{UnitName}: {why}, supply loop stopped"); }
+
+    public override string WorkText()
+    {
+        if (!Working) return base.WorkText();
+        return $"supply loop to {Hub.HubName}: " + _leg switch
+        {
+            Leg.ToDepot => "going back to load", Leg.AtDepot => "loading at the depot", Leg.ToHub => "taking supplies up", _ => "unloading"
+        };
+    }
+
+    // ---------------------------------------------------------------- simulation step
+
     protected override void TickFire(float dt, double now, int alive)
     {
         // the crew ride along, whatever the walking code did with them
@@ -104,50 +105,37 @@ public partial class SupplyTruck : Unit
             var p = SlotWorld(k);
             pool.X[Ids[k]] = p.X; pool.Z[Ids[k]] = p.Y;
         }
-
-        HandingOut = Loading = 0f;
-        if (!Stopped || dt <= 0f) return;
-        HandingOut = Resupply(Mathf.Min(Cargo, Stats.ResupplyRatePerS * dt)) / dt;
-        var depot = AtDepot();
-        if (depot == null) return;
-        float load = Mathf.Min(Stats.SupplyCapacity - Cargo, depot.RefillPerS * dt);
-        Cargo += load; Loading = load / dt;
+        base.TickFire(dt, now, alive);
     }
 
-    /// <summary>Hand out up to budget points, the unit with the smallest share of its ammunition first. Returns the points handed out.</summary>
-    float Resupply(float budget)
+    protected override void TickWork(float dt, double now)
     {
-        if (budget <= 0f) return 0f;
-        _short.Clear();
-        foreach (var u in Battle.I.Units)
-            if (u.AliveSoldiers > 0 && u.Ammo < u.MaxAmmo && Reaches(u)) _short.Add(u);
-        _short.Sort((a, b) => a.StoreLeft.CompareTo(b.StoreLeft));
-        float left = budget;
-        foreach (var u in _short)
+        if (_dump != null) { if (!IsInstanceValid(_dump) || _dump.IsQueuedForDeletion() || UnloadOnto(_dump, dt)) _dump = null; return; }
+        if (!Working) { base.TickWork(dt, now); return; }
+        if (!Stopped) return;
+        switch (_leg)
         {
-            float cost = Mathf.Max(0.001f, u.Stats.SupplyPerRound);
-            float points = Mathf.Min(left, (u.MaxAmmo - u.Ammo) * cost);
-            u.Ammo = Mathf.Min(u.MaxAmmo, u.Ammo + points / cost);
-            left -= points;
-            if (left <= 0f) break;
+            case Leg.ToDepot:
+                if (AtDepot() != null) _leg = Leg.AtDepot; else GiveUp("can't get to the depot");
+                break;
+            case Leg.AtDepot:
+                LoadAtDepot(dt);
+                if (Space <= 0f) GoToHub();
+                break;
+            case Leg.ToHub:
+                if (AtHub) _leg = Leg.AtHub; else GiveUp($"can't get to {Hub.HubName}");
+                break;
+            case Leg.AtHub:
+                if (UnloadOnto(Hub, dt)) { Trips++; GoToDepot(); }
+                break;
         }
-        Cargo = Mathf.Max(0f, Cargo - (budget - left));
-        return budget - left;
     }
-}
 
-/// <summary>A faint flat ring on the ground showing a supply radius.</summary>
-public static class RangeRing
-{
-    public static MeshInstance3D Make(string name, float radiusM, Color col) => new()
+    /// <summary>Move cargo onto the pile. True once the truck is empty.</summary>
+    bool UnloadOnto(SupplyHub h, float dt)
     {
-        Name = name, Visible = false, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-        Mesh = new TorusMesh { InnerRadius = Mathf.Max(0.1f, radiusM - 0.5f), OuterRadius = Mathf.Max(0.2f, radiusM), Rings = 96, RingSegments = 4 },
-        Position = new Vector3(0, 0.5f, 0),
-        MaterialOverride = new StandardMaterial3D
-        {
-            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = col, NoDepthTest = true,
-            Transparency = BaseMaterial3D.TransparencyEnum.Alpha
-        }
-    };
+        float n = Mathf.Min(Cargo, Stats.UnloadRatePerS * dt);
+        Cargo -= n; h.Stock += n; Unloading = n / dt;
+        return Cargo <= 0f;
+    }
 }

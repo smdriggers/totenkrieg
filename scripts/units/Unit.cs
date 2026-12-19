@@ -663,6 +663,19 @@ public partial class Unit : Node3D
         Order = OrderKind.Move; OrderPos = RejoinPoint(t);
     }
 
+    /// <summary>Where the living soldier of this unit nearest p stands (the unit's centre if nobody is left).</summary>
+    public Vector2 NearestSoldier(Vector2 p)
+    {
+        var pool = Battle.I.Soldiers; float best = float.MaxValue; var at = Anchor;
+        foreach (var id in Ids)
+        {
+            if (!pool.Alive[id]) continue;
+            var s = new Vector2(pool.X[id], pool.Z[id]); float d = (s - p).LengthSquared();
+            if (d < best) { best = d; at = s; }
+        }
+        return at;
+    }
+
     /// <summary>Distance from p to the nearest living soldier of this unit.</summary>
     public float DistanceToSoldiers(Vector2 p)
     {

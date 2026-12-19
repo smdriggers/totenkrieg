@@ -14,6 +14,19 @@ public partial class SupplyDepot : Node3D
     [Export] public bool SnapToGround { get; set; } = true;
 
     MeshInstance3D _ring;
+    public Vector2 Pos => new(GlobalPosition.X, GlobalPosition.Z);
+
+    /// <summary>The depot p is close enough to load at, or null.</summary>
+    public static SupplyDepot Near(Vector2 p) { var d = Nearest(p); return d != null && (d.Pos - p).Length() <= d.RadiusM ? d : null; }
+    /// <summary>The depot closest to p, or null if the level has none.</summary>
+    public static SupplyDepot Nearest(Vector2 p)
+    {
+        SupplyDepot best = null; float bd = float.MaxValue;
+        if (Battle.I == null) return null;
+        foreach (var n in Battle.I.GetTree().GetNodesInGroup(Group))
+            if (n is SupplyDepot d && (d.Pos - p).LengthSquared() < bd) { bd = (d.Pos - p).LengthSquared(); best = d; }
+        return best;
+    }
 
     public override void _EnterTree() { AddToGroup(Group); }
 
@@ -44,7 +57,7 @@ public partial class SupplyDepot : Node3D
     {
         if (Engine.IsEditorHint() || Battle.I == null || _ring == null) return;
         bool show = false;
-        foreach (var u in Battle.I.Units) if (u is SupplyTruck && u.Selected && u.AliveSoldiers > 0) { show = true; break; }
+        foreach (var u in Battle.I.Units) if (u is SupplyCarrier && u.Selected && u.AliveSoldiers > 0) { show = true; break; }
         _ring.Visible = show;
     }
 }

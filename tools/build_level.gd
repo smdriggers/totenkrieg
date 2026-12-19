@@ -57,6 +57,7 @@ func _make_resources() -> Dictionary:
 	d["snd_burst"] = _save(sp, "res://data/sound_shell_burst.tres")
 
 	d["sound_settings"] = _save(_cs("data/SoundSettings.cs"), "res://data/sound_settings.tres")
+	d["supply_settings"] = _save(_cs("data/SupplySettings.cs"), "res://data/supply_settings.tres")
 	d["zombie_stats"] = _save(_cs("data/ZombieStats.cs"), "res://data/zombie_stats.tres")
 
 	var u: Object = _cs("data/UnitStats.cs")
@@ -86,6 +87,12 @@ func _make_resources() -> Dictionary:
 	u.set("MaxAmmo", 0.0); u.set("AmmoPerSoldier", false)
 	u.set("SupplyCapacity", 20000.0); u.set("ResupplyRangeM", 60.0); u.set("ResupplyRatePerS", 300.0)
 	d["stats_truck"] = _save(u, "res://data/stats_supply_truck.tres")
+
+	u = _cs("data/UnitStats.cs")
+	u.set("DisplayName", "Distribution team"); u.set("Tint", Color(0.50, 0.42, 0.28))
+	u.set("MaxAmmo", 0.0); u.set("AmmoPerSoldier", false)
+	u.set("SupplyCapacity", 3000.0); u.set("ResupplyRangeM", 15.0)
+	d["stats_team"] = _save(u, "res://data/stats_supply_team.tres")
 	return d
 
 # ---------------------------------------------------------------- helpers
@@ -285,6 +292,7 @@ func _wood(parent: Node, c: Vector2, hx: float, hz: float, yaw: float, density: 
 func _make_level(res: Dictionary) -> void:
 	lvl = load(S + "sim/Battle.cs").new()
 	lvl.name = "Level01"
+	lvl.set("SupplySettingsRes", res["supply_settings"])
 
 	# environment and light
 	var we := WorldEnvironment.new()
@@ -461,10 +469,15 @@ func _make_level(res: Dictionary) -> void:
 			var gun: Node = _cs("units/ArtilleryGun.cs")
 			gun.set("UnitName", "%s%d" % [["A", "B"][bi], g + 1]); gun.set("Stats", res["stats_gun"]); gun.set("SoldierCount", 6)
 			_add(bat, gun, "Gun_%d" % (g + 1), Vector3(0, 0, -30 + g * 20), -90)
-	for i in 2:
+	var truck_at := [Vector3(-4890, 0, -20), Vector3(-4890, 0, 20), Vector3(-4890, 0, -40), Vector3(-4890, 0, 40), Vector3(-4906, 0, -20), Vector3(-4906, 0, 20)]
+	for i in truck_at.size():
 		var truck: Node = _cs("units/SupplyTruck.cs")
 		truck.set("UnitName", "Truck %d" % (i + 1)); truck.set("Stats", res["stats_truck"]); truck.set("SoldierCount", 2)
-		_add(units, truck, "Truck_%d" % (i + 1), Vector3(-4890, 0, -20 + i * 40), -90)
+		_add(units, truck, "Truck_%d" % (i + 1), truck_at[i], -90)
+	for i in 6:
+		var team: Node = _cs("units/SupplyTeam.cs")
+		team.set("UnitName", "Team %d" % (i + 1)); team.set("Stats", res["stats_team"]); team.set("SoldierCount", 6)
+		_add(units, team, "Team_%d" % (i + 1), Vector3(-4860, 0, -50 + i * 20), -90)
 
 	# ---- supply depot between the batteries, at the safe edge; trucks start within its reach
 	_add(lvl, _cs("world/SupplyDepot.cs"), "SupplyDepot", Vector3(-4930, 0, 0), -90)
