@@ -10,6 +10,7 @@ public partial class Forest : OcclusionArea
     [Export] public int Seed { get => _seed; set { _seed = value; OnChanged(); } }
 
     MultiMeshInstance3D _trunks, _crowns;
+    const float TrunkSeenM = 700f;     // further off than this the crowns hide the trunks anyway
 
     public override void _EnterTree()
     {
@@ -61,8 +62,8 @@ public partial class Forest : OcclusionArea
         var rng = new RandomNumberGenerator { Seed = (ulong)_seed };
         var inv = GlobalTransform.AffineInverse();
         var gt = GlobalTransform;
-        var trunkMesh = new CylinderMesh { TopRadius = 0.18f, BottomRadius = 0.28f, Height = 4f, RadialSegments = 5, Rings = 1 };
-        var crownMesh = new CylinderMesh { TopRadius = 0f, BottomRadius = 2.6f, Height = 8f, RadialSegments = 6, Rings = 1 };
+        var trunkMesh = new CylinderMesh { TopRadius = 0.18f, BottomRadius = 0.28f, Height = 4f, RadialSegments = 3, Rings = 0, CapTop = false, CapBottom = false };
+        var crownMesh = new CylinderMesh { TopRadius = 0f, BottomRadius = 2.6f, Height = 8f, RadialSegments = 4, Rings = 0, CapTop = false, CapBottom = false };
         var trunks = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = trunkMesh, InstanceCount = count };
         var crowns = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = crownMesh, InstanceCount = count };
         for (int i = 0; i < count; i++)
@@ -76,7 +77,7 @@ public partial class Forest : OcclusionArea
             trunks.SetInstanceTransform(i, new Transform3D(b, local + new Vector3(0, 2f * s, 0)));
             crowns.SetInstanceTransform(i, new Transform3D(b, local + new Vector3(0, (4f + 4f) * s - 0.5f * s, 0)));
         }
-        var tm = new MultiMeshInstance3D { Name = "Trunks", Multimesh = trunks, MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.32f, 0.22f, 0.14f) }, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+        var tm = new MultiMeshInstance3D { Name = "Trunks", VisibilityRangeEnd = TrunkSeenM, Multimesh = trunks, MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.32f, 0.22f, 0.14f) }, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
         var cm = new MultiMeshInstance3D { Name = "Crowns", Multimesh = crowns, MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.12f, 0.30f, 0.14f) }, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
         _trunks = tm; _crowns = cm;
         AddChild(tm);

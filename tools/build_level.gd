@@ -450,7 +450,7 @@ func _make_level(res: Dictionary) -> void:
 
 	# ---- zombies: spread over the map east of x = -3000 as awake packs that wander (a slight lean toward the safe west edge)
 	var zs: Node = _cs("world/ZombieSpawner.cs")
-	zs.set("Shape", 1); zs.set("RectSizeM", Vector2(8000, 10000)); zs.set("Count", 50000); zs.set("Seed", 100)
+	zs.set("Shape", 1); zs.set("RectSizeM", Vector2(8000, 10000)); zs.set("Count", 120000); zs.set("Seed", 100)
 	zs.set("Trickle", false); zs.set("Clustered", true)
 	_add(spawners, zs, "Spawner_Map", Vector3(1000, 0, 0))
 

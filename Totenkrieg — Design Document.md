@@ -245,5 +245,5 @@ The first three items are parked for now.
 
 **Where the build differs from this document**
 
-- First level horde: 50,000 zombies in the build, 10,000 in Section 13.
+- First level horde: 120,000 zombies in the build, 10,000 in Section 13.
 - Zombie speed: 2.5 m/s when pursuing (0.8 m/s wandering) in the build, about 1.3 m/s in Section 7.
