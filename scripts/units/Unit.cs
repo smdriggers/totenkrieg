@@ -105,6 +105,7 @@ public partial class Unit : Node3D
 
     public virtual float ProtectionFor(int soldierIdx)
     {
+        if (IsRunner(soldierIdx)) return 0f;       // out in the open
         if (Order == OrderKind.Occupy && InTrench && OccupyTrench != null && IsInstanceValid(OccupyTrench)) return OccupyTrench.Protection;
         if (Order == OrderKind.Garrison && InBuilding && GarrisonBuilding != null && IsInstanceValid(GarrisonBuilding)) return GarrisonBuilding.Protection;
         return 0f;
@@ -529,6 +530,7 @@ public partial class Unit : Node3D
         var alive = Enumerable.Range(0, Ids.Length).Where(k => pool.Alive[Ids[k]]);
         // at windows: the highest slots go, as any low run of slots still covers every wall (see Building.Slot)
         alive = windows ? alive.OrderByDescending(k => _windowSlots[Mathf.Min(k, _windowSlots.Length - 1)]) : alive.OrderByDescending(k => Out(Ids[k]));
+        alive = alive.OrderBy(k => IsRunner(Ids[k]));       // men away as runners only if there is nobody else (keeps the order above)
         var go = alive.Take(n).ToHashSet();
         d.Ids = go.Select(k => Ids[k]).ToArray();
 
@@ -537,6 +539,7 @@ public partial class Unit : Node3D
         foreach (var id in d.Ids) pool.Transfer(id, d);
         Battle.I.Units.Add(d);
         SupplyHub.OnSplit(this, d);
+        HandOverRunners(d);
         d.ReassignSlots();
 
         // this unit closes up where it is
@@ -664,26 +667,21 @@ public partial class Unit : Node3D
         Order = OrderKind.Move; OrderPos = RejoinPoint(t);
     }
 
-    /// <summary>Where the living soldier of this unit nearest p stands (the unit's centre if nobody is left).</summary>
+    /// <summary>Where the living soldier of this unit nearest p stands, runners aside (the unit's centre if nobody is left).</summary>
     public Vector2 NearestSoldier(Vector2 p)
     {
         var pool = Battle.I.Soldiers; float best = float.MaxValue; var at = Anchor;
         foreach (var id in Ids)
         {
-            if (!pool.Alive[id]) continue;
+            if (!pool.Alive[id] || IsRunner(id)) continue;
             var s = new Vector2(pool.X[id], pool.Z[id]); float d = (s - p).LengthSquared();
             if (d < best) { best = d; at = s; }
         }
         return at;
     }
 
-    /// <summary>Distance from p to the nearest living soldier of this unit.</summary>
-    public float DistanceToSoldiers(Vector2 p)
-    {
-        var pool = Battle.I.Soldiers; float best = float.MaxValue;
-        foreach (var id in Ids) if (pool.Alive[id]) best = Mathf.Min(best, (new Vector2(pool.X[id], pool.Z[id]) - p).LengthSquared());
-        return Mathf.Sqrt(best);
-    }
+    /// <summary>Distance from p to the nearest living soldier of this unit, runners aside.</summary>
+    public float DistanceToSoldiers(Vector2 p) => (NearestSoldier(p) - p).Length();
 
     /// <summary>Take every soldier of d (wounds, infection and the fallen on its roll included) into this unit, which keeps its own
     /// orders, position and fire order. d is removed from the battle.</summary>
@@ -704,6 +702,7 @@ public partial class Unit : Node3D
         Ids = live.Select(k => Ids[k]).Concat(joining)
                   .Concat(Ids.Where(i => !pool.Alive[i])).Concat(d.Ids.Where(i => !pool.Alive[i])).ToArray();
         foreach (var id in d.Ids) pool.Transfer(id, this);
+        d.HandOverRunners(this);
         _count += d._count; AliveSoldiers = live.Length + joining.Length;
         Ammo = Mathf.Min(Ammo + d.Ammo, MaxAmmo);
         Offsets = BuildOffsets();
@@ -752,7 +751,7 @@ public partial class Unit : Node3D
     public void PlaceAt(Vector2 p, float heading)
     {
         OrderMove(p);
-        Order = OrderKind.Idle; Anchor = p; Heading = heading;
+        Order = OrderKind.Idle; Anchor = p; Heading = heading; _runners.Clear();
         var pool = Battle.I.Soldiers;
         for (int k = 0; k < Ids.Length; k++) { var s = FormationSlot(k); pool.X[Ids[k]] = s.X; pool.Z[Ids[k]] = s.Y; }
     }
@@ -772,6 +771,7 @@ public partial class Unit : Node3D
         AliveSoldiers = alive;
         if (alive == 0) { StopSound(); return; }
         Ammo = Mathf.Min(Ammo, MaxAmmo);
+        TickRunners(dt, now);
 
         // order movement of the anchor
         switch (Order)
@@ -880,7 +880,7 @@ public partial class Unit : Node3D
         for (int k = 0; k < Ids.Length; k++)
         {
             int id = Ids[k];
-            if (!pool.Alive[id]) continue;
+            if (!pool.Alive[id] || (_runners.Count > 0 && IsRunner(id))) continue;
             float x = pool.X[id], z = pool.Z[id];
             // garrisoning: soldiers make for the door, and once close to the walls go straight in to their windows
             bool direct = false;
@@ -1051,7 +1051,7 @@ public partial class Unit : Node3D
         int n = 0;
         for (int k = 0; k < Ids.Length && k < _windowSlots.Length; k++)
         {
-            if (!pool.Alive[Ids[k]]) continue;
+            if (!pool.Alive[Ids[k]] || IsRunner(Ids[k])) continue;
             var (sp, nrm) = b.Slot(_windowSlots[k]);
             if (nrm.Dot(p - sp) > 0f) n++;
         }
@@ -1107,7 +1107,7 @@ public partial class Unit : Node3D
             bool areaFire = Fire == FireOrder.AtPoint && (FirePos - Anchor).Length() <= _stats.RangeM;
             if (Targets.Count > 0 || areaFire)
             {
-                int shooters = _stats.RatePerSoldier ? (Garrisoned ? _facing : alive) : 1;
+                int shooters = _stats.RatePerSoldier ? (Garrisoned ? _facing : alive - RunnersOut) : 1;
                 _shotAccum += shooters * _stats.ShotsPerMinute / 60f * dt;
                 int n = (int)_shotAccum;
                 _shotAccum -= n;

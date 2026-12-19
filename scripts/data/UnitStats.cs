@@ -54,6 +54,9 @@ public partial class UnitStats : Resource
     /// <summary>PLACEHOLDER: supply points a truck spends to replace one round (or shell).</summary>
     [Export] public float SupplyPerRound { get; set; } = 1f;
 
+    /// <summary>PLACEHOLDER: supply points one runner brings back from a hub when the unit has run out.</summary>
+    [Export] public float RunnerLoad { get; set; } = 300f;
+
     [ExportGroup("Supply trucks and teams")]
     /// <summary>PLACEHOLDER: supply points carried when full. Only used by SupplyTruck and SupplyTeam.</summary>
     [Export] public float SupplyCapacity { get; set; } = 0f;

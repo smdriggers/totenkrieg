@@ -346,7 +346,7 @@ public static class GarrisonMap
             if (!u.InBuilding) continue;
             foreach (var id in u.Ids)
             {
-                if (!pool.Alive[id]) continue;
+                if (!pool.Alive[id] || u.IsRunner(id)) continue;
                 float dx = pool.X[id] - x, dz = pool.Z[id] - z, d = dx * dx + dz * dz;
                 if (d < bd) { bd = d; best = id; }
             }

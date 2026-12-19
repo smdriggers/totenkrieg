@@ -141,10 +141,10 @@ public partial class Battle
                 if (SimTime < _hT0 + 250) break;
                 Check(_hA.Stopped && _hB.Stopped && (_hA.Anchor - _h1.Pos).Length() < 30f && (_hB.Anchor - _h1.Pos).Length() < 30f, "a unit that leaves the area isn't chased");
                 // the pile runs out
-                _h1.Stock = 100f; _hA.Cargo = _hB.Cargo = 0f; _tSquad.Ammo = 0f; Next(); break;
+                _h1.Stock = 100f; _hA.Cargo = _hB.Cargo = 0f; _tSquad.Ammo = 1f; Next(); break;
             case 15:
                 if (SimTime < _hT0 + 250) break;
-                Check(_h1.Stock < 1f && Mathf.Abs(_tSquad.Ammo - 100f) < 1f, $"they bring the last of it ({_tSquad.Ammo:F0} rounds)");
+                Check(_h1.Stock < 1f && Mathf.Abs(_tSquad.Ammo - 101f) < 1f, $"they bring the last of it ({_tSquad.Ammo:F0} rounds)");
                 Check(_hA.Working && _hA.Stopped && _hB.Stopped && _hA.HandingOut == 0f, $"then wait for trucks ({_hA.WorkText()})");
                 Look(_hAt); Next(); break;
             case 16: Key(Godot.Key.B); Click(ScreenOf(_hAt)); Next(); break;
@@ -171,7 +171,7 @@ public partial class Battle
                 Check(SoldiersInside(_hA, _hBld) == 0, "the team stayed outside the building");
                 // ---- a truck that is lost, and a target that is wiped out, don't break anything
                 _hT1.Assign(_h1); foreach (var id in _hT1.Ids) Fell(id);
-                _hMg.Ammo = 0f; _hTrips = _hA.Trips; Next(); break;
+                _hMg.Ammo = 1f; _hTrips = _hA.Trips; Next(); break;
             case 21:
                 if (_hA.Delivering != _hMg && SimTime < _hT0 + 200) break;
                 foreach (var id in _hMg.Ids) Fell(id);

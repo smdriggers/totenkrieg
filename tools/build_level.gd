@@ -71,7 +71,7 @@ func _make_resources() -> Dictionary:
 	u.set("DisplayName", "MG08 team"); u.set("Tint", Color(0.30, 0.33, 0.30))
 	u.set("RangeM", 1200.0); u.set("ShotsPerMinute", 1100.0); u.set("RatePerSoldier", false)
 	u.set("HitChanceNear", 0.08); u.set("HitChanceFar", 0.01); u.set("FireAreaRadiusM", 60.0); u.set("FireSound", d["snd_mg"])
-	u.set("MaxAmmo", 5500.0); u.set("AmmoPerSoldier", false); u.set("SupplyPerRound", 1.0)
+	u.set("RunnerLoad", 500.0); u.set("MaxAmmo", 5500.0); u.set("AmmoPerSoldier", false); u.set("SupplyPerRound", 1.0)
 	d["stats_mg"] = _save(u, "res://data/stats_mg_team.tres")
 
 	u = _cs("data/UnitStats.cs")
@@ -79,7 +79,7 @@ func _make_resources() -> Dictionary:
 	u.set("MinRangeM", 300.0); u.set("MaxRangeM", 5500.0); u.set("ReloadS", 6.0); u.set("FlightTimeS", 8.0)
 	u.set("ScatterM", 40.0); u.set("ScatterNearShare", 0.4); u.set("BlastRadiusM", 12.0); u.set("BlastKillChance", 0.85)
 	u.set("FireSound", d["snd_gun"])   # BurstSound left empty: shell bursts no longer lure zombies (set it to re-enable)
-	u.set("MaxAmmo", 50.0); u.set("AmmoPerSoldier", false); u.set("SupplyPerRound", 25.0)
+	u.set("RunnerLoad", 100.0); u.set("MaxAmmo", 50.0); u.set("AmmoPerSoldier", false); u.set("SupplyPerRound", 25.0)
 	d["stats_gun"] = _save(u, "res://data/stats_light_gun.tres")
 
 	u = _cs("data/UnitStats.cs")

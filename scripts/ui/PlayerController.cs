@@ -179,8 +179,11 @@ public partial class PlayerController : CanvasLayer
     {
         if (u is SupplyCarrier c) return c.WorkText();
         var hubs = string.Join(", ", SupplyHub.All().Where(h => h.IsTied(u)).Select(h => h.HubName));
-        return FireText(u) + (u.OutOfAmmo ? ", OUT OF AMMO" : "") + (hubs == "" ? "" : $", tied to {hubs}");
+        return FireText(u) + (u.OutOfAmmo ? ", OUT OF AMMO" : "") + RunnerText(u) + (hubs == "" ? "" : $", tied to {hubs}");
     }
+
+    static string RunnerText(Unit u) => u.RunnersOut == 0 ? "" :
+        $", {u.RunnersOut} runner{(u.RunnersOut == 1 ? "" : "s")} out{(u.RunnersLaden > 0 ? $" ({u.RunnersLaden} bringing ammo)" : "")}";
 
     static string FireText(Unit u) => u.Fire switch
     {
