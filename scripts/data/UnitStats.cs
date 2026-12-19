@@ -27,6 +27,11 @@ public partial class UnitStats : Resource
     /// <summary>PLACEHOLDER hit chance at point blank and at max range.</summary>
     [Export] public float HitChanceNear { get; set; } = 0.18f;
     [Export] public float HitChanceFar { get; set; } = 0.015f;
+    /// <summary>PLACEHOLDER: how the hit chance falls between the two. 1 = evenly; above 1 = quickly at first, then levelling off.</summary>
+    [Export] public float HitFalloff { get; set; } = 1f;
+    /// <summary>Chance that one direct-fire shot at a zombie this far away hits it.</summary>
+    public float HitChanceAt(float dist) =>
+        HitChanceFar + (HitChanceNear - HitChanceFar) * Mathf.Pow(1f - Mathf.Clamp(dist / RangeM, 0f, 1f), HitFalloff);
     [Export] public float Damage { get; set; } = 1f;
     [Export] public SoundProfile FireSound { get; set; }
     /// <summary>Radius around a Fire-at point that a unit will shoot zombies in.</summary>

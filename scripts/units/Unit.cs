@@ -1158,8 +1158,7 @@ public partial class Unit : Node3D
                     if (z >= 0)
                     {
                         float dist = (aim - from).Length();
-                        float t = Mathf.Clamp(dist / _stats.RangeM, 0f, 1f);
-                        if (rng.Randf() < Mathf.Lerp(_stats.HitChanceNear, _stats.HitChanceFar, t)) horde.Damage(z, _stats.Damage);
+                        if (rng.Randf() < _stats.HitChanceAt(dist)) horde.Damage(z, _stats.Damage);
                     }
                 }
             }

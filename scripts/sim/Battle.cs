@@ -787,7 +787,7 @@ public partial class Battle : Node3D
                 Check(sq.Fire == FireOrder.AtPoint && mg.Fire == FireOrder.AtPoint && _sGun.Fire == FireOrder.AtPoint && sq.OutOfAmmo, "(b) the fire order is kept");
                 // (d) drive a truck up to them: it passes units that are empty, but hands out nothing until it stops
                 sq.CeaseFire(); mg.CeaseFire(); _sGun.CeaseFire();
-                _sSq2.Ammo = _sSq2.MaxAmmo * 0.5f;
+                _sSq2.Ammo = _sSq2.MaxAmmo * 0.75f;
                 SupplySnapshot(_t1);
                 _tWalkTo = new Vector2(-4680f, -200f);      // MG 1, Squad 1 and Squad 2 are all in reach of here
                 _t1.OrderMove(_tWalkTo); _sAmmo = (_tWalkTo - _t1.Anchor).Length();
@@ -804,8 +804,8 @@ public partial class Battle : Node3D
                 Check(_t1.Reaches(sq) && _t1.Reaches(mg) && _t1.Reaches(_sSq2) && !_t1.Reaches(_sGun), "three units in reach of the stopped truck, the gun isn't");
                 SupplySnapshot(_t1); _sPriorityOk = true; _tStage = 4; break;
             case 4:     // (c) stopped: the emptiest fill first, the cargo pays for it
-                // Squad 2 (half full) must wait until the two empty units have caught up with it
-                if (_sSq2.Ammo > _sBefore[_sSq2] + 1f && (sq.StoreLeft < 0.49f || mg.StoreLeft < 0.49f)) _sPriorityOk = false;
+                // Squad 2 (three quarters full) must wait until the two empty units have caught up with it
+                if (_sSq2.Ammo > _sBefore[_sSq2] + 1f && (sq.StoreLeft < 0.74f || mg.StoreLeft < 0.74f)) _sPriorityOk = false;
                 if (SimTime < _sT0 + 10) break;
                 {
                     float gave = _sCargo - _t1.Cargo, want = 300f * (float)(SimTime - _sT0);
@@ -816,15 +816,15 @@ public partial class Battle : Node3D
                 _tRounds = mg.RoundsFired; mg.OrderFireAt(fireAt);
                 _tStage = 5; break;
             case 5:
-                if (_sSq2.Ammo > _sBefore[_sSq2] + 1f && (sq.StoreLeft < 0.49f || mg.StoreLeft < 0.49f)) _sPriorityOk = false;
+                if (_sSq2.Ammo > _sBefore[_sSq2] + 1f && (sq.StoreLeft < 0.74f || mg.StoreLeft < 0.74f)) _sPriorityOk = false;
                 if (SimTime < _sT0 + 12) break;
                 Check(mg.RoundsFired > _tRounds, "a resupplied unit fires again");
                 mg.CeaseFire(); _tStage = 6; break;
             case 6:
-                if (_sSq2.Ammo > _sBefore[_sSq2] + 1f && (sq.StoreLeft < 0.49f || mg.StoreLeft < 0.49f)) _sPriorityOk = false;
+                if (_sSq2.Ammo > _sBefore[_sSq2] + 1f && (sq.StoreLeft < 0.74f || mg.StoreLeft < 0.74f)) _sPriorityOk = false;
                 if (_t1.Cargo > 0f && (sq.StoreLeft < 1f || mg.StoreLeft < 1f || _sSq2.StoreLeft < 1f) && SimTime < _sT0 + 120) break;
-                Check(_sPriorityOk, "(c) the half-full squad waited for the emptier units");
-                // 12,000 + 5,500 + 6,000 is more than one load, so the truck runs dry before everyone is full
+                Check(_sPriorityOk, "(c) the three-quarters-full squad waited for the emptier units");
+                // 24,000 + 5,500 + 6,000 is more than one load, so the truck runs dry before everyone is full
                 Check(_t1.Cargo == 0f && _t1.HandingOut == 0f && sq.StoreLeft < 1f, $"(c) the truck ran empty ({_t1.StoreText}); squad {sq.StoreText}, MG {mg.StoreText}, squad 2 {_sSq2.StoreText}");
                 _sAmmo = sq.Ammo; _sT0 = SimTime; _tStage = 7; break;
             case 7:
@@ -958,12 +958,12 @@ public partial class Battle : Node3D
     void AutoTest(float real)
     {
         _autoRealT += real;
-        bool scripted = _autoMode is "trenchfire" or "garrison" or "split" or "merge" or "card" or "walkpast" or "supply" or "hubs" or "runners" or "snag" or "bounds";
+        bool scripted = _autoMode is "trenchfire" or "garrison" or "split" or "merge" or "card" or "walkpast" or "supply" or "hubs" or "runners" or "snag" or "bounds" or "rifles";
         if (_autoRealT > 1f && scripted)
         {
             _tSquad ??= Units.Find(u => u is RifleSquad);
             _tMg ??= Units.Find(u => u is MgTeam);
-            if (_autoMode == "trenchfire") AutoTrenchFire(); else if (_autoMode == "garrison") AutoGarrison(); else if (_autoMode == "split") AutoSplit(); else if (_autoMode == "merge") AutoMerge(); else if (_autoMode == "walkpast") AutoWalkPast(); else if (_autoMode == "supply") AutoSupply(); else if (_autoMode == "hubs") AutoHubs(); else if (_autoMode == "runners") AutoRunners(); else if (_autoMode == "snag") AutoSnag(); else if (_autoMode == "bounds") AutoBounds(); else AutoCard();
+            if (_autoMode == "trenchfire") AutoTrenchFire(); else if (_autoMode == "garrison") AutoGarrison(); else if (_autoMode == "split") AutoSplit(); else if (_autoMode == "merge") AutoMerge(); else if (_autoMode == "walkpast") AutoWalkPast(); else if (_autoMode == "supply") AutoSupply(); else if (_autoMode == "hubs") AutoHubs(); else if (_autoMode == "runners") AutoRunners(); else if (_autoMode == "snag") AutoSnag(); else if (_autoMode == "bounds") AutoBounds(); else if (_autoMode == "rifles") AutoRifles(); else AutoCard();
         }
         if (_autoPhase == 0 && _autoRealT > 1f && !scripted)
         {

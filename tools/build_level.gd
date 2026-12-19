@@ -62,9 +62,9 @@ func _make_resources() -> Dictionary:
 
 	var u: Object = _cs("data/UnitStats.cs")
 	u.set("DisplayName", "Rifleman (Gewehr 98)"); u.set("Tint", Color(0.42, 0.45, 0.36))
-	u.set("RangeM", 450.0); u.set("ShotsPerMinute", 12.0); u.set("RatePerSoldier", true)
-	u.set("HitChanceNear", 0.18); u.set("HitChanceFar", 0.015); u.set("FireSound", d["snd_squad"])
-	u.set("MaxAmmo", 60.0); u.set("AmmoPerSoldier", true); u.set("SupplyPerRound", 1.0)
+	u.set("RangeM", 450.0); u.set("ShotsPerMinute", 10.0); u.set("RatePerSoldier", true)
+	u.set("HitChanceNear", 0.9); u.set("HitChanceFar", 0.1); u.set("HitFalloff", 1.5); u.set("FireSound", d["snd_squad"])
+	u.set("MaxAmmo", 120.0); u.set("AmmoPerSoldier", true); u.set("SupplyPerRound", 1.0)
 	d["stats_rifle"] = _save(u, "res://data/stats_rifleman.tres")
 
 	u = _cs("data/UnitStats.cs")

@@ -82,7 +82,7 @@ Ctrl+A and box selection leave out trucks and teams that are working for a hub (
 ## Testing without a window
 
 `Godot..._console.exe --headless --path . -- --autotest --scale=16 --limit=3000 --mode=guns|melee|silent`
-prints a status line every 20 sim-seconds. `--mode=trenchfire` (limit 130), `--mode=garrison` (limit 900), `--mode=split`, `--mode=merge`, `--mode=card`, `--mode=supply`, `--mode=hubs`, `--mode=runners` and `--mode=bounds` (limit 20000), `--mode=walkpast` and `--mode=snag` (limit 3000, quit when done; snag needs `--limit=100000`) run scripted checks of trench fire orders, building garrisons, company splitting and rejoining, ammunition and supply trucks, hubs with truck loops and distribution teams, fire and advance / withdraw, units getting round buildings (`snag`: squads, small groups, MG teams, trucks and distribution teams march past and through 453 buildings from 8 directions; it fails if a unit doesn't arrive, a soldier away from his place moves under 2 m in 10 s, or soldiers are still adrift 60 s after their unit arrives), and the unit card (including simulated clicks on the unit card) and print `[Check] PASS/FAIL` lines. `--shot=path.png --shotframe=120 --shotquit --cam=x,z,dist,yawDeg,pitchDeg` takes a screenshot.
+prints a status line every 20 sim-seconds. `--mode=trenchfire` (limit 130), `--mode=garrison` (limit 900), `--mode=split`, `--mode=merge`, `--mode=card`, `--mode=supply`, `--mode=hubs`, `--mode=runners` and `--mode=bounds` (limit 20000), `--mode=rifles` (limit 3000; hit rate by distance, rate of fire, and a crowd of 600 zombies against one squad), `--mode=walkpast` and `--mode=snag` (limit 3000, quit when done; snag needs `--limit=100000`) run scripted checks of trench fire orders, building garrisons, company splitting and rejoining, ammunition and supply trucks, hubs with truck loops and distribution teams, fire and advance / withdraw, units getting round buildings (`snag`: squads, small groups, MG teams, trucks and distribution teams march past and through 453 buildings from 8 directions; it fails if a unit doesn't arrive, a soldier away from his place moves under 2 m in 10 s, or soldiers are still adrift 60 s after their unit arrives), and the unit card (including simulated clicks on the unit card) and print `[Check] PASS/FAIL` lines. `--shot=path.png --shotframe=120 --shotquit --cam=x,z,dist,yawDeg,pitchDeg` takes a screenshot.
 
 `--perflog=file.csv` writes one row per frame (frame time, time per part of the sim and drawing, garbage collection, shots and impacts in that frame) when the game closes. With `--autotest --mode=gunsonly --scale=1` (only the guns fire, 700 m ahead) it shows what a volley costs. Run it in a window: headless hides stalls on the drawing side.
 
@@ -90,11 +90,13 @@ prints a status line every 20 sim-seconds. `--mode=trenchfire` (limit 130), `--m
 
 Everything marked PLACEHOLDER in `UnitStats`/`ZombieStats`: weapon ranges, rates of fire, hit chances, soldier wounds-to-down (3), chance a first wound infects (35%) and delay before rising (12 s), dig time (300 s) and trench protection, artillery range/reload/flight/blast, crew sizes (MG 4, gun 6), forest/village occlusion (-12 / -8 dB), per-zombie speed spread and target scatter. Dug-in/trench protection is "chance a zombie hit is negated".
 
+Rifle fire (`data/stats_rifleman.tres`): 10 aimed rounds a minute per man, 120 rounds carried. Chance that a shot hits: 90% point blank, 65% at 100 m, 43% at 200 m, 25% at 300 m, 10% at the 450 m limit (`HitChanceNear`, `HitChanceFar`, `HitFalloff`). Checked against the 1952 US Army rifle trials (ORO-T-160), where experts and ordinary marksmen firing at man-sized targets averaged about 69% at 100 m and 30% at 280 m. A zombie takes 3 hits (`ZombieStats.HitPoints`).
+
 Ammunition and supply (`UnitStats`, in `data/stats_*.tres`; hub values in `data/supply_settings.tres`, depot values on the `SupplyDepot` node):
 
 | | Full load | Lasts (firing non-stop) | Supply points per round |
 |---|---|---|---|
-| Rifle squad | 60 rounds per soldier (200 men: 12,000) | 5 min | 1 |
+| Rifle squad | 120 rounds per soldier (200 men: 24,000) | 12 min | 1 |
 | MG team | 5,500 rounds | 5 min | 1 |
 | Light field gun | 50 shells | 5 min | 25 |
 
