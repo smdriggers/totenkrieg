@@ -25,6 +25,10 @@ public partial class SupplyCarrier : Unit
 
     public override bool OnFoot => false;
     public override bool Armed => false;
+    protected override bool AvoidsZombies => true;
+    /// <summary>It can't go on without running into zombies, and is waiting for the way to clear.</summary>
+    public bool WaitingForZombies => HeldSince >= 0;
+    bool _toldHeld;
     public override void OrderDigIn() { }
     public override void OrderOccupy(Trench t, float dAlong = -1f) { }
     public override void OrderDigOn(Trench t, float dAlong) { }
@@ -106,6 +110,8 @@ public partial class SupplyCarrier : Unit
     protected override void TickFire(float dt, double now, int alive)
     {
         HandingOut = Loading = Unloading = 0f;
+        if (!WaitingForZombies) _toldHeld = false;
+        else if (!_toldHeld && now - HeldSince > 3.0) { _toldHeld = true; Battle.I.Notify($"{UnitName}: zombies in the way, waiting"); }
         if (dt > 0f) TickWork(dt, now);
     }
 

@@ -13,6 +13,7 @@ public partial class Unit
     {
         public int Id; public SupplyHub Hub; public bool Back; public float Load;       // Load in supplies
         public List<Vector2> Route; public int Leg; public Vector2 Goal; public double Look;
+        public readonly ZombieAvoider Avoid = new();
     }
 
     readonly List<Runner> _runners = new();
@@ -89,12 +90,19 @@ public partial class Unit
                 }
                 if (r.Route == null || (now >= r.Look && (home - r.Goal).LengthSquared() > 25f)) { r.Goal = home; r.Route = NavPath.Find(p, home); r.Leg = 0; r.Look = now + 1.0; }
             }
-            if (r.Route != null) Run(r, ref p, SupplyHub.Settings.RunnerSpeedMps * dt);
+            if (r.Route != null)
+            {
+                // round any zombies near his way; home he goes even if they are at his unit's throat
+                float step = SupplyHub.Settings.RunnerSpeedMps * dt;
+                var did = r.Avoid.Steer(ref p, r.Route, r.Leg, step, 150f, r.Back, now, out _);
+                if (did == ZombieAvoider.Result.Replan) r.Route = null;       // planned anew next step
+                else if (did == ZombieAvoider.Result.Route) Run(r, ref p, step);
+            }
             pool.X[r.Id] = p.X; pool.Z[r.Id] = p.Y;
         }
     }
 
-    static void TurnBack(Runner r) { r.Back = true; r.Route = null; r.Look = 0; }
+    static void TurnBack(Runner r) { r.Back = true; r.Route = null; r.Look = 0; r.Avoid.Reset(); }
 
     static void Run(Runner r, ref Vector2 p, float step)
     {

@@ -77,6 +77,8 @@ public partial class UnitStats : Resource
     [Export] public float ResupplyRangeM { get; set; } = 60f;
     /// <summary>PLACEHOLDER: supplies a truck or team hands out per second, to all units together.</summary>
     [Export] public float ResupplyRatePerS { get; set; } = 10f;
+    /// <summary>Noise it makes while it moves (a truck's engine); zombies that hear it come. None: silent.</summary>
+    [Export] public SoundProfile MoveSound { get; set; }
     /// <summary>PLACEHOLDER: supplies a truck puts on a forward hub per second.</summary>
     [Export] public float UnloadRatePerS { get; set; } = 50f;
     /// <summary>PLACEHOLDER: a hub's distribution teams go to units with less than this share of their ammunition left.</summary>
