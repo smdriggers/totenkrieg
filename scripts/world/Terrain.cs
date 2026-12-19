@@ -36,7 +36,11 @@ public partial class Terrain : Node3D
     /// <summary>Terrain is smoothed to a gentle slope inside this radius around the origin.</summary>
     [Export] public float VillageFlatRadiusM { get => _flatRadius; set { _flatRadius = value; Queue(); } }
 
-    FastNoiseLite _hills, _detail, _patch;
+    /// <summary>Settlements: each Vector3 is (x, z, radius m). Ground is eased toward a gentle slope inside the radius so houses sit level.</summary>
+    [Export] public Godot.Collections.Array<Vector3> FlatSpots { get => _spots; set { _spots = value ?? new(); Queue(); } }
+    Godot.Collections.Array<Vector3> _spots = new();
+
+    FastNoiseLite _hills, _detail, _patch, _dry;
     float[] _h;
     int _n;
     float _half;
@@ -95,6 +99,15 @@ public partial class Terrain : Node3D
             float flat = _plateau + _tilt * (x - z) - 8f - _valleyDepth * Mathf.Exp(-dv * dv);
             h = Mathf.Lerp(flat + _hills.GetNoise2D(0, 0) * _hillAmp * 0.2f, h, k);
         }
+        foreach (var sp in _spots)
+        {
+            float rr = Mathf.Sqrt((x - sp.X) * (x - sp.X) + (z - sp.Y) * (z - sp.Y));
+            if (rr >= sp.Z) continue;
+            float kk = Mathf.SmoothStep(0f, 1f, Mathf.Clamp((rr - sp.Z * 0.4f) / (sp.Z * 0.6f), 0f, 1f));
+            float dvs = (x - (_valleyOffsetX + _valleySwing * Mathf.Sin(z / 1900f) + 0.35f * _valleySwing * Mathf.Sin(z / 620f + 1.3f))) / _valleyHalfWidth;
+            float flat = _plateau + _tilt * (x - z) + _hills.GetNoise2D(sp.X, sp.Y) * _hillAmp - _valleyDepth * Mathf.Exp(-dvs * dvs);
+            h = Mathf.Lerp(flat, h, kk);
+        }
         return h;
     }
 
@@ -105,6 +118,7 @@ public partial class Terrain : Node3D
         _hills = new FastNoiseLite { NoiseType = FastNoiseLite.NoiseTypeEnum.SimplexSmooth, Seed = _seed, Frequency = 1f / _hillWave, FractalOctaves = 3 };
         _detail = new FastNoiseLite { NoiseType = FastNoiseLite.NoiseTypeEnum.SimplexSmooth, Seed = _seed + 11, Frequency = 1f / _detailWave, FractalOctaves = 2 };
         _patch = new FastNoiseLite { NoiseType = FastNoiseLite.NoiseTypeEnum.Simplex, Seed = _seed + 31, Frequency = 1f / 260f };
+        _dry = new FastNoiseLite { NoiseType = FastNoiseLite.NoiseTypeEnum.SimplexSmooth, Seed = _seed + 57, Frequency = 1f / 700f, FractalOctaves = 2 };
         _half = _mapSize * 0.5f;
         _n = Mathf.RoundToInt(_mapSize / _cell) + 1;
         _h = new float[_n * _n];
@@ -233,6 +247,7 @@ public partial class Terrain : Node3D
         if (what == NotificationPredelete && _hooked) { Relief.Edited -= OnReliefEdited; _hooked = false; }
     }
 
+    static readonly Color DryGrass = new(0.46f, 0.45f, 0.25f);
     static readonly Color Grass = new(0.30f, 0.42f, 0.17f), Grass2 = new(0.36f, 0.46f, 0.19f), Steep = new(0.33f, 0.30f, 0.20f), Water = new(0.20f, 0.38f, 0.55f);
     static readonly Color Mud = new(0.24f, 0.18f, 0.12f), Spoil = new(0.38f, 0.29f, 0.19f), Scorch = new(0.17f, 0.14f, 0.11f), Flesh = new(0.44f, 0.40f, 0.36f);
 
@@ -240,6 +255,7 @@ public partial class Terrain : Node3D
     {
         float p = _patch.GetNoise2D(x, z) * 0.5f + 0.5f;
         var c = Grass.Lerp(Grass2, p);
+        c = c.Lerp(DryGrass, Mathf.SmoothStep(0.5f, 0.85f, _dry.GetNoise2D(x, z) * 0.5f + 0.5f) * 0.75f);
         c = c.Lerp(Steep, Mathf.Clamp((0.88f - nrm.Y) * 6f, 0f, 1f));
         float dstream = Mathf.Abs(x - StreamCenterX(z));
         if (dstream < 6f) c = Water;

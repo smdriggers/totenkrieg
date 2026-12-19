@@ -1,6 +1,6 @@
 # Totenkrieg — Design Document
 
-Dec 16, 2026 · @SeanD · Project: The Game Studio · Status: Idea → Design Draft · Working title: Totenkrieg
+Dec 16, 2026 (updated Dec 18, 2026) · @SeanD · Project: The Game Studio · Status: Idea → Design Draft · Working title: Totenkrieg
 
 ## 1. Concept & Premise
 
@@ -92,6 +92,28 @@ Core systems the game is built from: sound, miasma, trenches, supply lines (truc
 - Defensive positions that form lines across the map.
 - Infantry dig in; the more time they have, the further they can dig in.
 - Extra supplies can be used to board trenches, or even make them cement.
+- Being in a trench is a **position**, not a fire order. It is independent of hold fire / fire at will: a unit in a trench can be set to either, and occupying a trench does not change its fire order.
+
+### Infantry companies: splitting
+
+- Companies are splittable: the player can break part of a company off as a separate detachment, e.g. to garrison a building.
+- Splitting is **by percentage** of the company.
+- UI: selecting a company pops up a **unit card**. The card has a **Split** button; pressing it opens a **slider** to choose the percentage to break off.
+
+### Infantry companies: behaviors
+
+- Infantry companies can be given more complex behaviors than move / hold / fire:
+  - **Skirmish formation**
+  - **Fire and advance**
+  - **Fire and withdraw**
+
+### Buildings
+
+- Buildings are occupiable: infantry (including detachments split off a company) can garrison them and fire from the windows.
+
+### Weather (later)
+
+- Weather will be included eventually. Not part of the current milestone.
 
 ### Machine guns
 
@@ -100,6 +122,7 @@ Core systems the game is built from: sound, miasma, trenches, supply lines (truc
 ### Zombies (base)
 
 - Move at a gradual shuffle, about 3 mph (about 1.3 m/s).
+- Idle behavior: zombies are no longer "locked" in place until they hear something. With no sound pulling them, they **wander vaguely, with a slight bias toward the safe edge** of the map (see Section 13).
 - Combat: a zombie that reaches a soldier makes a melee attack that wounds that soldier. The wounded soldier may turn into a zombie.
 
 ### Vision and fog of war
@@ -165,9 +188,11 @@ Core systems the game is built from: sound, miasma, trenches, supply lines (truc
 
 ## 13. First Level
 
-- One section (10 km × 10 km).
+- One section (10 km × 10 km). Keep the current size.
 - 10,000 zombies.
 - Player units: 6 squads of 200 riflemen each, 4 MG teams, and 2 light artillery batteries of four pieces each.
+- **Map detail:** a more detailed map with roads, villages, forests, fields and hedgerows. Template: *Steel Division* maps (reference screenshot supplied by the designer: a road network meeting at a central village, patchwork fields, scattered forests and tree lines).
+- **Deployment (for now):** troops start at the "safe" edge of the map and must be advanced inward. Zombies wander with a slight bias toward that same edge (see Zombies (base)).
 - Win: all zombies dead.
 - Loss: all soldiers dead.
 

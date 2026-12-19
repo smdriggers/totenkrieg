@@ -12,12 +12,16 @@ public class Vision
 {
     public const float Cell = 10f;
     public bool Enabled = true;
+    public int Viewers, Updates, Failures; public string LastError = "";     // shown on the HUD so a frozen fog is diagnosable
 
     // PLACEHOLDERS (not in the design doc)
+    public float GroundEyeM = 12f;         // eye height used only to decide which ground is lit (zombies still use EyeHeightM)
     public float EyeHeightM = 1.7f;        // soldier eye height
     public float TargetHeightM = 1.0f;     // how high up a zombie must be seen to count as visible
     public float ForestHeightM = 12f;      // trees block sight at this height
     public float HedgeHeightM = 1.8f;
+    public float CloseSeeM = 30f;          // zombies this close to a soldier are always seen, even in a dip
+    public float CloseGroundM = 70f;       // ground this close to a soldier is always lit
     public float SeeThroughNearM = 40f;    // a viewer standing in forest/houses sees this far through it
 
     int _n, _tn; float _half;
@@ -185,7 +189,7 @@ public class Vision
         if (!Enabled) return true;
         int i = (int)((x + _half) / Cell), j = (int)((z + _half) / Cell);
         if (i < 0 || j < 0 || i >= _n || j >= _n) return false;
-        return Visible[j * _n + i] != 0;
+        return (Visible[j * _n + i] & 1) != 0;     // bit 1: a zombie standing there could be seen (bit 2 alone: only the bare ground)
     }
 
     /// <summary>True if a forest/building (>= 2 m) lies between two nearby points. Hedges (1.8 m) don't stop a zombie seeing.</summary>
@@ -221,14 +225,16 @@ public class Vision
     /// <summary>Start a new sweep if the last one has finished (and apply its result). Call a few times a second.</summary>
     public void Update(List<Unit> units, SoldierPool pool)
     {
-        if (!Enabled) return;
+        if (!Enabled || Frozen) return;
         if (_task != null)
         {
             if (!_task.IsCompleted) return;
+            if (_task.IsFaulted) GD.PrintErr("[Vision] sweep failed: " + _task.Exception?.GetBaseException());
             Apply();
         }
         var viewers = Gather(units, pool);
-        _task = Task.Run(() => Compute(viewers));
+        Viewers = viewers.Length; Updates++;
+        _task = Task.Run(() => { try { Compute(viewers); } catch (System.Exception e) { LastError = e.GetBaseException().GetType().Name + ": " + e.GetBaseException().Message; Failures++; throw; } });
     }
 
     /// <summary>Synchronous version for scene start.</summary>
@@ -293,7 +299,7 @@ public class Vision
         (Visible, _back) = (_back, Visible);
         (_rgba, _rgbaBack) = (_rgbaBack, _rgba);
         _img.SetData(_tn, _tn, false, Image.Format.Rgba8, _rgba);
-        _tex.Update(_img);
+        PushTexture();
     }
 
     void Sweep(Viewer v, byte[] vis)
@@ -301,17 +307,28 @@ public class Vision
         int vi = (int)((v.X + _half) / Cell), vj = (int)((v.Z + _half) / Cell);
         if (vi < 0 || vj < 0 || vi >= _n || vj >= _n) return;
         int vc = vj * _n + vi;
-        float eye = _ground[vc] + EyeHeightM;
+        float eye = _ground[vc] + EyeHeightM, eyeG = _ground[vc] + GroundEyeM;
         int steps = (int)(v.Range / Cell);
         int rays = Mathf.Max(64, (int)(Mathf.Tau * steps * 1.4f));
         bool inside = NearObstacle(vi, vj);     // in, or right beside, trees/buildings: can look out through them
         int ignore = inside ? (int)(SeeThroughNearM / Cell) : 0;
         int exitMax = inside ? (int)(SeeOutMaxM / Cell) : 0;
-        vis[vc] = 1;
+        // close in, a soldier sees everything around him whatever the ground does: zombies out to CloseSeeM, bare ground to CloseGroundM
+        int rg = (int)(CloseGroundM / Cell);
+        for (int dj = -rg; dj <= rg; dj++)
+            for (int di = -rg; di <= rg; di++)
+            {
+                int ci = vi + di, cj = vj + dj;
+                if (ci < 0 || cj < 0 || ci >= _n || cj >= _n) continue;
+                float dd = Mathf.Sqrt(di * di + dj * dj) * Cell;
+                byte cv = dd <= CloseSeeM ? (byte)3 : (dd <= CloseGroundM ? (byte)2 : (byte)0);
+                if (cv > vis[cj * _n + ci]) vis[cj * _n + ci] = cv;
+            }
+        vis[vc] = 3;
         for (int r = 0; r < rays; r++)
         {
             float a = r * Mathf.Tau / rays, dx = Mathf.Cos(a), dz = Mathf.Sin(a);
-            float maxA = -1e9f;
+            float maxA = -1e9f, maxG = -1e9f;
             bool run = inside;       // still inside the obstacle the viewer stands in: transparent until the ray leaves it
             for (int s = 1; s <= steps; s++)
             {
@@ -323,10 +340,55 @@ public class Vision
                 if (run && (_obs[c] == 0 || s > exitMax)) run = false;
                 float top = g + (s <= ignore || run ? 0f : _obs[c] * 0.1f);
                 float aT = (g + TargetHeightM - eye) / d, aTop = (top - eye) / d;
-                if (aT >= maxA) vis[c] = 1;
+                // the ground is lit wherever its surface can be seen (so dips look right); a zombie needs its body (TargetHeightM) in view too
+                // (bit 2, the lit ground, is judged from an elevated eye so hollows read as seen, as they would from a rise or a hat brim)
+                float aGr = (g - eyeG) / d;
+                byte vv = aT >= maxA ? (byte)3 : (aGr >= maxG ? (byte)2 : (byte)0);
+                if (vv > vis[c]) vis[c] = vv;
+                float aTopG = (top - eyeG) / d;
+                if (aTopG > maxG) maxG = aTopG;
                 if (aTop > maxA) maxA = aTop;
             }
         }
+    }
+
+    public int DebugAlpha(float x, float z) { int ti = (int)((x + _half) / (Cell * 2f)), tj = (int)((z + _half) / (Cell * 2f)); return _rgba[(tj * _tn + ti) * 4 + 3]; }
+
+    public string DebugAt(float x, float z)
+    {
+        int lit = 0; for (int k = 3; k < _rgba.Length; k += 4) if (_rgba[k] == 0) lit++;
+        int i = (int)((x + _half) / Cell), j = (int)((z + _half) / Cell);
+        bool ok = i >= 0 && j >= 0 && i < _n && j < _n;
+        return $"at selected: vis={(ok ? Visible[j * _n + i] : -1)} alpha={(ok ? DebugAlpha(x, z) : -1)}, lit texels {lit}";
+    }
+
+    public bool Frozen;
+
+    /// <summary>Hand the current image to the decal. A Decal keeps its own copy of its texture and ignores ImageTexture.Update(), so the fog never moved on screen: give it a fresh texture each time.</summary>
+    void PushTexture()
+    {
+        _tex = ImageTexture.CreateFromImage(_img);
+        if (_decal != null) _decal.TextureAlbedo = _tex;
+    }
+    public void DebugLightAll()
+    {
+        var all = new byte[_tn * _tn * 4]; for (int k = 3; k < all.Length; k += 4) all[k] = 0;
+        Frozen = true; _img.SetData(_tn, _tn, false, Image.Format.Rgba8, all); PushTexture();
+    }
+
+    public void DebugSave(string path) { _img.SavePng(path); }
+
+    public string DebugNear(float x, float z, float r)
+    {
+        var sb = new System.Text.StringBuilder(); int hidden = 0, tot = 0;
+        for (float dz = -r; dz <= r; dz += Cell) for (float dx = -r; dx <= r; dx += Cell)
+        {
+            int i = (int)((x + dx + _half) / Cell), j = (int)((z + dz + _half) / Cell); int c = j * _n + i; tot++;
+            if (Visible[c] == 0) { hidden++; if (hidden % 15 == 1) sb.Append($" ({x + dx:F0},{z + dz:F0}) g={_ground[c]:F1} obs={_obs[c]}"); }
+        }
+        sb.Append(" || profile:");
+        for (int k = 0; k <= 16; k++) { float px = x + 10f * k * 0.945f, pz = z + 10f * k * 0.33f; int c = (int)((pz + _half) / Cell) * _n + (int)((px + _half) / Cell); sb.Append($" {_ground[c]:F1}{(Visible[c] == 0 ? "H" : "")}"); }
+        return $"near ({x:F0},{z:F0}) r={r}: hidden {hidden}/{tot}; own ground={_ground[(int)((z + _half) / Cell) * _n + (int)((x + _half) / Cell)]:F1};{sb}";
     }
 
     public void Dispose() { if (_reliefCb != null) Relief.Edited -= _reliefCb; _reliefCb = null; }

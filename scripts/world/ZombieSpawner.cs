@@ -3,7 +3,7 @@ using Godot;
 /// <summary>
 /// Place these anywhere on the map. At battle start each one spawns Count zombies scattered evenly over a disc (RadiusM)
 /// or an axis-aligned rectangle (RectSizeM, centred on the node).
-/// Zombies stand still until they hear something.
+/// Spawned zombies wander (see ZombieStats) until they see or hear something.
 /// </summary>
 [Tool, GlobalClass]
 public partial class ZombieSpawner : Node3D
@@ -33,7 +33,9 @@ public partial class ZombieSpawner : Node3D
 
     // ---- trickle: the horde is released as packs of uneven size, speed and timing instead of all at once
     /// <summary>If true, zombies are grouped into packs released over TrickleSpanS (with lulls and surges); otherwise they all wait for sound.</summary>
-    [Export] public bool Trickle { get; set; } = true;
+    [Export] public bool Trickle { get; set; } = false;
+    /// <summary>When Trickle is off: true = scatter the zombies as awake packs (uneven sizes, PackSizeMedian/Sigma/SpreadM); false = an even scatter.</summary>
+    [Export] public bool Clustered { get; set; } = true;
     /// <summary>PLACEHOLDER: seconds from the first to the last pack release.</summary>
     [Export] public float TrickleSpanS { get; set; } = 1500f;
     /// <summary>PLACEHOLDER: seconds before the first pack is released.</summary>
@@ -49,13 +51,31 @@ public partial class ZombieSpawner : Node3D
     /// <summary>PLACEHOLDER: chance the gap before a pack is a long lull / a short surge gap.</summary>
     [Export] public float LullChance { get; set; } = 0.2f;
     [Export] public float SurgeChance { get; set; } = 0.25f;
-    /// <summary>Where released packs march (the defended line) until they hear something else.</summary>
-    [Export] public Vector2 MarchTargetM { get; set; } = new(180f, 0f);
+    /// <summary>Trickle only: where released packs march (the safe edge) until they hear something else.</summary>
+    [Export] public Vector2 MarchTargetM { get; set; } = new(-4500f, 0f);
 
     public void SpawnInto(Horde horde)
     {
         horde.Rng.Seed = (ulong)Seed;
         var rng = horde.Rng;
+        if (!Trickle && Clustered)
+        {
+            for (int left = Count; left > 0;)
+            {
+                float g = Mathf.Sqrt(-2f * Mathf.Log(Mathf.Max(rng.Randf(), 1e-6f))) * Mathf.Cos(Mathf.Tau * rng.Randf());
+                int n = Mathf.Min(Mathf.Clamp(Mathf.RoundToInt(PackSizeMedian * Mathf.Exp(PackSizeSigma * g)), 5, 4000), left); left -= n;
+                float cx, cz;
+                if (_shape == ShapeKind.Disc) { float a0 = rng.Randf() * Mathf.Tau, r0 = Mathf.Sqrt(rng.Randf()) * _radius; cx = GlobalPosition.X + Mathf.Cos(a0) * r0; cz = GlobalPosition.Z + Mathf.Sin(a0) * r0; }
+                else { cx = GlobalPosition.X + (rng.Randf() - 0.5f) * _rect.X; cz = GlobalPosition.Z + (rng.Randf() - 0.5f) * _rect.Y; }
+                float pr = PackSpreadM * Mathf.Sqrt(n);
+                for (int m = 0; m < n; m++)
+                {
+                    float a = rng.Randf() * Mathf.Tau, r = Mathf.Sqrt(rng.Randf()) * pr;
+                    horde.Spawn(cx + Mathf.Cos(a) * r, cz + Mathf.Sin(a) * r);
+                }
+            }
+            return;
+        }
         if (!Trickle)
         {
             if (_shape == ShapeKind.Disc) { horde.SpawnDisc(GlobalPosition, _radius, Count); return; }

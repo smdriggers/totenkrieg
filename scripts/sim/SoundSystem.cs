@@ -40,10 +40,13 @@ public partial class SoundSystem : Node3D
     public int ActiveCount => _snap.Length;
     public int AudibleCells;
 
-    // The heavy per-cell work (a source's static level/delay maps, and the combined best-source field) runs on worker threads.
+    // The heavy per-cell work runs off the main thread: the combined best-source field on the thread pool, and each source's static
+    // level/delay maps on one low-priority thread of their own. The maps must not go on the pool: a battery's volley asks for eight at
+    // once, and the frame's own Parallel.For (Horde.Render) then waits in the pool's queue until they are all done.
     // Zombies keep reading the previous finished field until the new one is swapped in at the start of a Tick.
     readonly System.Collections.Concurrent.ConcurrentQueue<(SoundSource s, int ver, float[] L, float[] A, float maxArr)> _done = new();
-    int _preInFlight;
+    readonly System.Collections.Concurrent.BlockingCollection<MapJob> _mapJobs = new();
+    class MapJob { public SoundSource S; public int Ver; public float X, Z, Lvl, Floor, Speed, Extra; public float[] L, A; public OcclusionArea.Snap[] Areas; }
     System.Threading.Tasks.Task _fieldJob;
     short[] _bestBack; float[] _bestLvlBack; SoundSource[] _jobSnap; int _jobAudible;
     readonly List<float[]> _deferred = new();     // arrays released while a field job may still be reading them
@@ -73,7 +76,10 @@ public partial class SoundSystem : Node3D
             MaterialOverride = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, VertexColorUseAsAlbedo = true, Transparency = BaseMaterial3D.TransparencyEnum.Alpha, NoDepthTest = false }
         };
         AddChild(_ringMi);
+        new System.Threading.Thread(MapWorker) { IsBackground = true, Name = "SoundMaps", Priority = System.Threading.ThreadPriority.BelowNormal }.Start();
     }
+
+    public override void _ExitTree() => _mapJobs.CompleteAdding();      // lets the map thread finish
 
     // ---------------------------------------------------------------- API
 
@@ -132,45 +138,110 @@ public partial class SoundSystem : Node3D
     void Precompute(SoundSource s)
     {
         int ver = ++s.Version;
-        var L = _pool.Count > 0 ? _pool.Pop() : new float[_n * _n];
-        var A = _pool.Count > 0 ? _pool.Pop() : new float[_n * _n];
-        var areas = new List<OcclusionArea.Snap>();
-        foreach (var a in OcclusionArea.All) areas.Add(a.Capture());
-        var ar = areas.ToArray();
-        float floor = Settings.FloorDb, speed = Settings.SpeedMps, extra = Settings.ExtraDbPerKm;
-        float px = s.Pos.X, pz = s.Pos.Z, lvl = s.LevelDb;
-        int n = _n; float cell = _cell, half = _half;
-        System.Threading.Interlocked.Increment(ref _preInFlight);
-        System.Threading.Tasks.Task.Run(() =>
+        if (_mapJobs.IsAddingCompleted) return;
+        var areas = new OcclusionArea.Snap[OcclusionArea.All.Count];
+        for (int k = 0; k < areas.Length; k++) areas[k] = OcclusionArea.All[k].Capture();
+        _mapJobs.Add(new MapJob
         {
-            var rowMax = new float[n];
-            System.Threading.Tasks.Parallel.For(0, n, row =>
-            {
-                float z = -half + (row + 0.5f) * cell;
-                float rm = 0f;
-                for (int col = 0; col < n; col++)
-                {
-                    float x = -half + (col + 0.5f) * cell;
-                    float dx = x - px, dz = z - pz;
-                    float d = Mathf.Sqrt(dx * dx + dz * dz);
-                    float dd = Mathf.Max(d, 1f);
-                    float l = lvl - 20f * MathF.Log10(dd) - extra * d * 0.001f;
-                    if (l >= floor)
-                    {
-                        for (int k = 0; k < ar.Length; k++)
-                            if (OcclusionArea.Hits(ar[k], px, pz, x, z)) l += ar[k].Db;
-                    }
-                    int c = row * n + col;
-                    L[c] = l >= floor ? l : -999f;
-                    A[c] = d / speed;
-                    if (l >= floor && A[c] > rm) rm = A[c];
-                }
-                rowMax[row] = rm;
-            });
-            float mx = 0f;
-            foreach (var v in rowMax) if (v > mx) mx = v;
-            _done.Enqueue((s, ver, L, A, mx));
+            S = s, Ver = ver, X = s.Pos.X, Z = s.Pos.Z, Lvl = s.LevelDb, Areas = areas,
+            Floor = Settings.FloorDb, Speed = Settings.SpeedMps, Extra = Settings.ExtraDbPerKm,
+            L = _pool.Count > 0 ? _pool.Pop() : null, A = _pool.Count > 0 ? _pool.Pop() : null,
         });
+    }
+
+    void MapWorker()
+    {
+        foreach (var j in _mapJobs.GetConsumingEnumerable())
+        {
+            float mx = 0f;
+            try
+            {
+                long pt = PerfLog.Now;
+                j.L ??= GC.AllocateUninitializedArray<float>(_n * _n);
+                j.A ??= GC.AllocateUninitializedArray<float>(_n * _n);
+                if (System.Threading.Volatile.Read(ref j.S.Version) == j.Ver) mx = ComputeMaps(j);     // else superseded while it waited
+                PerfLog.PreJob(pt);
+            }
+            catch (Exception e) { GD.PrintErr("[Sound] map job failed: " + e); continue; }
+            _done.Enqueue((j.S, j.Ver, j.L, j.A, mx));
+        }
+    }
+
+    /// <summary>Fill a source's received level and arrival delay for every cell. Returns the latest arrival at any audible cell.</summary>
+    float ComputeMaps(MapJob j)
+    {
+        int n = _n; float cell = _cell, half = _half;
+        float px = j.X, pz = j.Z, floor = j.Floor, mx = 0f;
+        var L = j.L; var A = j.A;
+        var shadows = new Shadow[j.Areas.Length];
+        for (int k = 0; k < shadows.Length; k++) shadows[k] = new Shadow(j.Areas[k], px, pz);
+        for (int row = 0; row < n; row++)
+        {
+            int b = row * n;
+            float z = -half + (row + 0.5f) * cell, dz = z - pz;
+            for (int col = 0; col < n; col++)
+            {
+                float dx = -half + (col + 0.5f) * cell - px;
+                float d = Mathf.Sqrt(dx * dx + dz * dz);
+                float l = j.Lvl - 20f * MathF.Log10(Mathf.Max(d, 1f)) - j.Extra * d * 0.001f;
+                L[b + col] = l >= floor ? l : float.NegativeInfinity;       // too quiet even in the open: occlusion can be skipped
+                A[b + col] = d / j.Speed;
+            }
+            for (int k = 0; k < shadows.Length; k++)
+            {
+                if (!shadows[k].Row(dz, cell, out float x0, out float x1)) continue;
+                int c0 = (int)Mathf.Clamp((x0 + px + half) / cell - 1.5f, 0f, n), c1 = (int)Mathf.Clamp((x1 + px + half) / cell + 1.5f, -1f, n - 1);
+                for (int col = c0; col <= c1; col++)
+                    if (OcclusionArea.Hits(j.Areas[k], px, pz, -half + (col + 0.5f) * cell, z)) L[b + col] += j.Areas[k].Db;
+            }
+            for (int c = b; c < b + n; c++)
+            {
+                if (!(L[c] >= floor)) L[c] = -999f;
+                else if (A[c] > mx) mx = A[c];
+            }
+        }
+        return mx;
+    }
+
+    /// <summary>Which cells of a map row could lie behind an occlusion area as seen from the source: a cheap, generous bound, so the exact
+    /// segment test (OcclusionArea.Hits) is only run on those cells instead of on the whole map for every forest.</summary>
+    readonly struct Shadow
+    {
+        readonly float _nearUp, _nearDn;                 // least |dz| the area reaches above (+z) and below (-z) the source
+        readonly float _up0, _up1, _dn0, _dn1;           // range of dx per unit |dz| across the area, on each side
+
+        public Shadow(in OcclusionArea.Snap a, float px, float pz)
+        {
+            float zMin = float.MaxValue, zMax = float.MinValue, xMin = float.MaxValue, xMax = float.MinValue;
+            _up0 = _dn0 = float.MaxValue; _up1 = _dn1 = float.MinValue;
+            for (int c = 0; c < 4; c++)
+            {
+                float lx = (c & 1) == 0 ? -a.Hx : a.Hx, lz = (c & 2) == 0 ? -a.Hz : a.Hz;
+                float x = a.Ox + a.C * lx + a.S * lz - px, z = a.Oz - a.S * lx + a.C * lz - pz;     // inverse of the rotation in Hits
+                zMin = Mathf.Min(zMin, z); zMax = Mathf.Max(zMax, z); xMin = Mathf.Min(xMin, x); xMax = Mathf.Max(xMax, x);
+                if (z > 0f) { _up0 = Mathf.Min(_up0, x / z); _up1 = Mathf.Max(_up1, x / z); }
+                if (z < 0f) { _dn0 = Mathf.Min(_dn0, x / -z); _dn1 = Mathf.Max(_dn1, x / -z); }
+            }
+            if (zMin <= 0f && zMax >= 0f)
+            {
+                // level with the source: the shadow runs out sideways without limit
+                if (xMin < 0f) _up0 = _dn0 = float.NegativeInfinity;
+                if (xMax > 0f) _up1 = _dn1 = float.PositiveInfinity;
+            }
+            _nearUp = zMax < 0f ? float.MaxValue : Mathf.Max(zMin, 0f);
+            _nearDn = zMin > 0f ? float.MaxValue : Mathf.Max(-zMax, 0f);
+        }
+
+        /// <summary>Range of dx (from the source) in the row at dz that may be shadowed; false if none.</summary>
+        public bool Row(float dz, float cell, out float x0, out float x1)
+        {
+            x0 = x1 = 0f;
+            float ad = Mathf.Abs(dz);
+            if ((dz >= 0f ? _nearUp : _nearDn) > ad + cell) return false;
+            float r = Mathf.Max(ad, 1e-3f);
+            x0 = (dz >= 0f ? _up0 : _dn0) * r; x1 = (dz >= 0f ? _up1 : _dn1) * r;
+            return true;
+        }
     }
 
     /// <summary>Main thread: adopt finished per-source maps.</summary>
@@ -178,7 +249,6 @@ public partial class SoundSystem : Node3D
     {
         while (_done.TryDequeue(out var r))
         {
-            System.Threading.Interlocked.Decrement(ref _preInFlight);
             if (r.ver != r.s.Version || !_all.Contains(r.s)) { Release(r.L); Release(r.A); continue; }   // superseded or retired meanwhile
             if (r.s.Lvl != null) Release(r.s.Lvl);
             if (r.s.Arr != null) Release(r.s.Arr);
@@ -246,6 +316,7 @@ public partial class SoundSystem : Node3D
         for (int i = 0; i < cnt; i++) { lv[i] = snap[i].Lvl; ar[i] = snap[i].Arr; st[i] = snap[i].Start; en[i] = snap[i].End; px[i] = snap[i].Pos.X; pz[i] = snap[i].Pos.Z; }
         _fieldJob = System.Threading.Tasks.Task.Run(() =>
         {
+            long pt = PerfLog.Now;
             int audible = 0;
             if (cnt == 0) { Array.Fill(best, (short)-1); _jobAudible = 0; return; }
             // Each source only affects the band of cells its wavefront has reached but whose sound has not yet fully faded:
@@ -299,6 +370,7 @@ public partial class SoundSystem : Node3D
                 for (int col = 0; col < n; col++) if (best[baseIdx + col] >= 0) local++;
                 return local;
             }, local => System.Threading.Interlocked.Add(ref audible, local));
+            PerfLog.FieldJob(pt);
             _jobAudible = audible;
         });
     }

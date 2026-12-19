@@ -72,7 +72,7 @@ public static class NavFields
         long key = ((long)gi << 20) | (uint)gj;
         if (_c.TryGetValue(key, out var f)) return f;
         if (_c.Count > 60) _c.Clear();
-        f = NavField.Build(gi, gj);
+        f = NavField.Build(gi, gj); PerfLog.NavBuilds++;
         _c[key] = f;
         return f;
     }

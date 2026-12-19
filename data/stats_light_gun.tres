@@ -1,13 +1,12 @@
-﻿[gd_resource type="Resource" script_class="UnitStats" format=3]
+[gd_resource type="Resource" script_class="UnitStats" format=3]
 
-[ext_resource type="Resource" path="res://data/sound_shell_burst.tres" id="1_nbj1l"]
-[ext_resource type="Resource" path="res://data/sound_gun_report.tres" id="2_rcfmd"]
-[ext_resource type="Script" path="res://scripts/data/UnitStats.cs" id="3_rkims"]
+[ext_resource type="Resource" path="res://data/sound_gun_report.tres" id="1_8dedn"]
+[ext_resource type="Script" path="res://scripts/data/UnitStats.cs" id="2_nbj1l"]
 
 [resource]
-script = ExtResource("3_rkims")
+script = ExtResource("2_nbj1l")
 DisplayName = "Light field gun"
 Tint = Color(0.34, 0.34, 0.3, 1)
 MoveSpeedMps = 1.3
-FireSound = ExtResource("2_rcfmd")
-VisionRangeM = 350.0
+FireSound = ExtResource("1_8dedn")
+ScatterM = 25.0
