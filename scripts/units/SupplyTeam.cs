@@ -13,7 +13,7 @@ public partial class SupplyTeam : SupplyCarrier
     Unit _to;               // the unit being supplied
     Unit _skip; double _skipUntil;      // one it couldn't get to: try others for a while
     double _think;          // next time to look round for a unit in need / where that unit has got to
-    const float HubParkM = 8f, SkipS = 30f;
+    const float HubParkM = 8f, SkipS = 30f, HeldSkipS = 10f;
 
     /// <summary>The unit this team is bringing supplies to, or null.</summary>
     public Unit Delivering => _job is Job.ToUnit or Job.Giving ? _to : null;
@@ -100,6 +100,8 @@ public partial class SupplyTeam : SupplyCarrier
                 if (Stopped) { _skip = _to; _skipUntil = now + SkipS; NextOrBack(now); break; }      // as near as it could get
                 if (now < _think) break;
                 _think = now + 1.0;
+                // zombies between it and the unit: see to somebody else meanwhile
+                if (WaitingForZombies && now - HeldSince > HeldSkipS) { _skip = _to; _skipUntil = now + SkipS; NextOrBack(now); break; }
                 if (!InArea(_to)) { NextOrBack(now); break; }
                 OrderPos = PlaceToMeet(_to);      // it may be on the move
                 break;

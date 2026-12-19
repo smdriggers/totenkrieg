@@ -288,7 +288,7 @@ public partial class Unit : Node3D
     {
         LeaveTrench(); LeaveBuilding();
         _hasFinal = false; Rejoining = false;
-        Order = OrderKind.Move; OrderPos = p; _route = null;
+        Order = OrderKind.Move; OrderPos = p; _route = null; _avoid.Reset();
         var d0 = p - Anchor;
         if (d0.LengthSquared() > 4f) Heading = Mathf.Atan2(d0.X, d0.Y);
         if (!InColumn) ReassignSlots();         // a column on the road keeps its order
@@ -755,7 +755,7 @@ public partial class Unit : Node3D
     public void PlaceAt(Vector2 p, float heading)
     {
         OrderMove(p);
-        Order = OrderKind.Idle; Anchor = p; Heading = heading; _runners.Clear();
+        Order = OrderKind.Idle; Anchor = p; Heading = heading; _runners.Clear(); StopSound();
         var pool = Battle.I.Soldiers;
         for (int k = 0; k < Ids.Length; k++) { var s = FormationSlot(k); pool.X[Ids[k]] = s.X; pool.Z[Ids[k]] = s.Y; }
     }
@@ -1003,6 +1003,14 @@ public partial class Unit : Node3D
     }
 
     // ---- the anchor's route round buildings (NavPath)
+    /// <summary>Whether it goes round zombies near its route (ZombieAvoider). Trucks and distribution teams.</summary>
+    protected virtual bool AvoidsZombies => false;
+    /// <summary>How far ahead it looks for them.</summary>
+    protected virtual float AvoidLookM => 150f;
+    readonly ZombieAvoider _avoid = new();
+    /// <summary>Sim time since which zombies have kept it from going on, or -1.</summary>
+    protected double HeldSince => Order == OrderKind.Move ? _avoid.HeldSince : -1;
+
     List<Vector2> _route; int _routeI; Vector2 _routeGoal; double _routeAt;
 
     /// <summary>Move the anchor up to stepLen along a route to goal, planned round buildings and re-planned when the goal
@@ -1015,7 +1023,15 @@ public partial class Unit : Node3D
             _route = NavPath.FindFastest(Anchor, goal, _stats.RoadSpeed); _routeI = 0; _routeGoal = goal; _routeAt = now;
             PlanMarch();
         }
+        float usual = stepLen;
         if (RoadNet.On(Anchor)) { _pace = Mathf.Max(0.1f, _stats.RoadSpeed); stepLen *= _pace; }
+        if (AvoidsZombies)
+        {
+            var at = Anchor;
+            var did = _avoid.Steer(ref at, _route, _routeI, stepLen, AvoidLookM, false, now, out dir);
+            if (did == ZombieAvoider.Result.Avoided) { Anchor = at; return false; }
+            if (did == ZombieAvoider.Result.Replan) { _route = null; return FollowRoute(goal, usual, now, out dir); }
+        }
         bool there = Advance(stepLen, out dir);
         NoteTrail();
         _column = !there && OnFoot && FrontageM > ColumnWiderM && _legRoad[_routeI];
@@ -1189,20 +1205,24 @@ public partial class Unit : Node3D
         UpdateSound(shooting, now, !_stats.RatePerSoldier ? 1 : Bounding ? Mathf.Max(1, MenFiring(alive)) : alive);
     }
 
-    protected void UpdateSound(bool shooting, double now, int count)
+    protected void UpdateSound(bool shooting, double now, int count) => UpdateSound(_stats.FireSound, shooting, now, count);
+
+    /// <summary>Keep the unit's noise going while it is making it (firing, or a truck's engine).</summary>
+    protected void UpdateSound(SoundProfile noise, bool shooting, double now, int count)
     {
         if (shooting) _lastShot = now;
         bool active = now - _lastShot < 0.8;
         var sound = Battle.I.Sound;
         var T = Terrain.Instance;
         var pos = new Vector3(Anchor.X, T.HeightAt(Anchor.X, Anchor.Y) + 1.5f, Anchor.Y);
-        if (active && _snd == null && _stats.FireSound != null)
+        if (active && _snd == null && noise != null)
         {
-            _snd = sound.Begin(pos, _stats.FireSound, count); _sndCount = count;
+            _snd = sound.Begin(pos, noise, count); _sndCount = count;
         }
-        else if (active && _snd != null && (count != _sndCount || (new Vector2(_snd.Pos.X, _snd.Pos.Z) - Anchor).LengthSquared() > 400f))
+        // not while its map is still being worked out: at high game speed a moving source would start it over for ever and never be heard
+        else if (active && _snd != null && !_snd.Dirty && (count != _sndCount || (new Vector2(_snd.Pos.X, _snd.Pos.Z) - Anchor).LengthSquared() > 400f))
         {
-            sound.Move(_snd, pos, count, _stats.FireSound); _sndCount = count;
+            sound.Move(_snd, pos, count, noise); _sndCount = count;
         }
         else if (!active && _snd != null) StopSound();
     }

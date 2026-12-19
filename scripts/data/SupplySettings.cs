@@ -18,6 +18,13 @@ public partial class SupplySettings : Resource
     [Export] public int RunnerMax { get; set; } = 12;
     /// <summary>How fast runners go.</summary>
     [Export] public float RunnerSpeedMps { get; set; } = 4f;
+    /// <summary>Trucks, distribution teams and runners keep this far from zombies where they can. Well over the distance at which a
+    /// zombie sees a man (ZombieStats.SightRangeM).</summary>
+    [Export] public float ZombieMarginM { get; set; } = 70f;
+    /// <summary>They never choose to pass closer than this: if there is no other way on they wait until there is.</summary>
+    [Export] public float ZombieCloseM { get; set; } = 12f;
+    /// <summary>How long a way round they accept to keep their distance: a metre right beside a zombie counts as this many more.</summary>
+    [Export] public float ZombieDanger { get; set; } = 25f;
     /// <summary>How many supplies each crate drawn on a pile stands for.</summary>
     [Export] public float PointsPerCrate { get; set; } = 125f;
 }

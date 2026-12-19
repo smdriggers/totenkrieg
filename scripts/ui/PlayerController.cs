@@ -185,7 +185,7 @@ public partial class PlayerController : CanvasLayer
     /// <summary>What the unit is doing besides where it is: its fire order, or a truck's supply work.</summary>
     static string TaskText(Unit u)
     {
-        if (u is SupplyCarrier c) return c.WorkText();
+        if (u is SupplyCarrier c) return c.WaitingForZombies ? c.WorkText() + ", waiting: zombies in the way" : c.WorkText();
         var hubs = string.Join(", ", SupplyHub.All().Where(h => h.IsTied(u)).Select(h => h.HubName));
         return FireText(u) + (u.OutOfAmmo ? ", OUT OF AMMO" : "") + RunnerText(u) + (hubs == "" ? "" : $", tied to {hubs}");
     }

@@ -65,7 +65,8 @@ public partial class Battle
                 int id = u.Ids[k];
                 if (!pool.Alive[id]) continue;
                 var p = new Vector2(pool.X[id], pool.Z[id]);
-                if (SimTime > r.T0 + 5 && BuildingIndex.At(p.X, p.Y) != null) _snagInside++;
+                if (SimTime > r.T0 + 5 && BuildingIndex.At(p.X, p.Y) is { } inb && _snagInside++ < 20)
+                    _snagFailLog.Add($"t={SimTime:F0} {u.UnitName}({r.Kind}) soldier {k} inside {inb.DisplayName} at ({p.X:F1},{p.Y:F1}), anchor {u.Anchor}, column {u.InColumn}, order {u.Order}");
                 float d = (p - u.PlaceOf(k)).Length();
                 if (d > SnagStallM) far++;
                 // pinned: away from his place but not getting anywhere (under 2 m in 10 s)
