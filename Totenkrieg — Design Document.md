@@ -1,6 +1,6 @@
 # Totenkrieg — Design Document
 
-Dec 16, 2026 (updated Dec 18, 2026) · @SeanD · Project: The Game Studio · Status: Idea → Design Draft · Working title: Totenkrieg
+Dec 16, 2026 (updated Dec 19, 2026) · @SeanD · Project: The Game Studio · Status: Idea → Design Draft · Working title: Totenkrieg
 
 ## 1. Concept & Premise
 
@@ -47,9 +47,9 @@ Dec 16, 2026 (updated Dec 18, 2026) · @SeanD · Project: The Game Studio · Sta
 
 ## 7. Mechanics Inventory
 
-Core systems the game is built from: sound, miasma, trenches, supply lines (trucks, runners), artillery, zeppelin air support, machine guns, flamethrowers, special zombies (“tanks”), and real tanks (human side).
+Core systems the game is built from: sound, miasma, trenches, supply lines (trucks, runners), hospitals, artillery, zeppelin air support, biplanes, machine guns, flamethrowers, mud, weather, special zombies (“tanks”), and real tanks (human side).
 
-*Status:* every mechanic except special zombies (deferred) has a first-pass design below; **Sound** is detailed in Section 8. Remaining gaps are in Open Questions.
+*Status:* every mechanic except special zombies (deferred), hospitals, biplanes and mud (named, not yet designed) has a first-pass design below; **Sound** is detailed in Section 8. Remaining gaps are in Open Questions.
 
 ### Miasma
 
@@ -66,8 +66,13 @@ Core systems the game is built from: sound, miasma, trenches, supply lines (truc
 - Wounded gradually become dead.
 - Dead gradually become more zombies.
 
+### Hospitals
+
+- Hospitals are part of the game, alongside the ambulances and wounded above. What they do is still to be designed.
+
 ### Artillery
 
+- Realistic rate of fire and accuracy, to the same standard as rifle and machine-gun fire.
 - Two types: heavy and light indirect artillery.
 - Control (tentative): the player can select and aim individual guns, and can also create fire groups.
 - Large artillery is modeled shot for shot in the sound system (Section 8).
@@ -77,10 +82,18 @@ Core systems the game is built from: sound, miasma, trenches, supply lines (truc
 - Zeppelins give line of sight, and drop bombs or supplies.
 - Call-in (tentative): an off-screen support call-in.
 
+### Biplanes
+
+- Biplanes are part of the game. Their role is still to be designed.
+
 ### Flamethrowers
 
 - Carried by specialist units (tentative).
 - Can burn corpses, so the dead don’t rise as more zombies (see Supply lines).
+
+### Sturmtruppen
+
+- The elite shock troops in chainmail and leather (see Section 3).
 
 ### Human tanks
 
@@ -110,6 +123,10 @@ Core systems the game is built from: sound, miasma, trenches, supply lines (truc
 ### Buildings
 
 - Buildings are occupiable: infantry (including detachments split off a company) can garrison them and fire from the windows.
+
+### Mud
+
+- Mud is part of the game. Its effects are still to be designed.
 
 ### Weather (later)
 
@@ -203,3 +220,30 @@ The first three items are parked for now.
 - Special zombie (“tank”) roster: deferred, saved for later.
 - Miasma: where it comes from, and whether the player can clear it.
 - Supply lines: what happens when they are cut.
+- Hospitals: what they do, and how they relate to ambulances and the wounded.
+- Biplanes: what they are for, and how they differ from zeppelins.
+- Mud: where it appears and what it affects.
+
+## 15. Build Status (Dec 19, 2026)
+
+**Built**
+
+- Sound-driven horde, trenches as a position, digging deeper over time, building garrisons, company splitting and rejoining, fire and advance, fire and withdraw.
+- Supply trucks, hubs, distribution teams and runners.
+- Fog of war, with vision blocked by terrain, forest, buildings, hedges and corpse piles.
+- A 10 km map with roads, villages, forests, fields and hedgerows, and a safe-edge start. More map detail is wanted.
+
+**Partly built**
+
+- Casualties: infected soldiers turn into zombies. Wounded do not yet die over time, and uninfected dead do not rise.
+- Artillery: light guns only, without the realism pass or heavy artillery.
+
+**Not built**
+
+- Strategic layer and campaign, miasma and gas masks, weather, mud, boarded or concrete trenches, ambulances, hospitals, friendly fire.
+- Flamethrowers, Sturmtruppen, human tanks, zeppelins, biplanes, special zombies, skirmish formation.
+
+**Where the build differs from this document**
+
+- First level horde: 50,000 zombies in the build, 10,000 in Section 13.
+- Zombie speed: 2.5 m/s when pursuing (0.8 m/s wandering) in the build, about 1.3 m/s in Section 7.
