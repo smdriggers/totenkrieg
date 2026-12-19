@@ -828,8 +828,11 @@ public partial class Unit : Node3D
             {
                 if (GarrisonBuilding.DistanceOutside(new Vector2(pool.X[id], pool.Z[id])) <= GarrisonEnterM) { direct = true; _fieldT[k] = 0f; }
             }
-            // standing inside a building's footprint (coming out, or on rubble): walk out freely
-            if (!direct && NavGrid.Blocked(pool.X[id], pool.Z[id])) { direct = true; _fieldT[k] = 0f; }
+            // standing inside a building's footprint (coming out, or on rubble): walk out freely, but only out. If his
+            // place in the formation is itself inside a building he heads for the unit's centre (always clear ground)
+            // instead, so a unit marching past or out of a building never leaves soldiers standing in it.
+            bool walkOut = false;
+            if (!direct && (NavGrid.Blocked(pool.X[id], pool.Z[id]) || BuildingIndex.At(pool.X[id], pool.Z[id]) != null)) { direct = true; walkOut = true; _fieldT[k] = 0f; }
             if (_fieldT[k] > 0f)
             {
                 // stuck behind a building: follow the obstacle-aware flow field toward the unit's destination
@@ -840,7 +843,13 @@ public partial class Unit : Node3D
                 if (nf.TryStep(fx0, fz0, out float fx, out float fz))
                 {
                     float ddx = fx - fx0, ddz = fz - fz0, dl = Mathf.Sqrt(ddx * ddx + ddz * ddz);
-                    if (dl > 0.01f) { NavGrid.Move(ref fx0, ref fz0, ddx / dl * run, ddz / dl * run); pool.X[id] = fx0; pool.Z[id] = fz0; }
+                    if (dl > 0.01f)
+                    {
+                        NavGrid.Move(ref fx0, ref fz0, ddx / dl * run, ddz / dl * run);
+                        var wb = BuildingIndex.At(fx0, fz0);
+                        if (wb != null) { var q = wb.PushedOut(new Vector2(fx0, fz0), 0.3f); fx0 = q.X; fz0 = q.Y; }
+                        pool.X[id] = fx0; pool.Z[id] = fz0;
+                    }
                     continue;
                 }
                 _fieldT[k] = 0f;
@@ -848,6 +857,7 @@ public partial class Unit : Node3D
             var s = SlotWorld(k);
             // not at the walls yet: march in formation with the unit, then file in through the door once it's there
             if (Order == OrderKind.Garrison && !direct) s = InBuilding ? _door : (Anchor - _door).LengthSquared() > 15f * 15f ? FormationSlot(k) : _door;
+            if (walkOut) { var tb = BuildingIndex.At(s.X, s.Y); if (tb != null) s = tb.PushedOut(s, 1f); }
             float dx = s.X - pool.X[id], dz = s.Y - pool.Z[id];
             float d2 = dx * dx + dz * dz;
             lagSum += Mathf.Sqrt(d2); lagN++;
@@ -858,6 +868,12 @@ public partial class Unit : Node3D
             float ox = x, oz = z;
             if (direct) { x += dx * m; z += dz * m; }
             else NavGrid.Move(ref x, ref z, dx * m, dz * m);
+            // only a soldier sent into a building goes inside one: anyone else who'd step over a wall stops at it
+            if (!walkOut && !(direct && Order == OrderKind.Garrison))
+            {
+                var wb = BuildingIndex.At(x, z);
+                if (wb != null) { var q = wb.PushedOut(new Vector2(x, z), 0.3f); x = q.X; z = q.Y; }
+            }
             pool.X[id] = x; pool.Z[id] = z;
             float mv2 = (x - ox) * (x - ox) + (z - oz) * (z - oz), want2 = (d * m) * (d * m);
             if (d > 3f && mv2 < 0.05f * want2) { _stuckT[k] += dt; if (_stuckT[k] > 0.4f) { _stuckT[k] = 0f; _fieldT[k] = 6f; } }

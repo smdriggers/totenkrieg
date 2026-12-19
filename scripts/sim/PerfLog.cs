@@ -30,7 +30,7 @@ public static class PerfLog
         var head = "t,frame_ms";
         for (int i = 0; i < (int)P.Count; i++) head += "," + ((P)i).ToString().ToLowerInvariant();
         _rows.Clear();
-        _rows.Add(head + ",gc0,gc1,gc2,gc_pause_ms,alloc_kb,fired,impacts,nav_builds,pre_jobs,pre_ms,field_jobs,field_ms,render_cpu_ms,render_gpu_ms,sources,moving,visible");
+        _rows.Add(head + ",gc0,gc1,gc2,gc_pause_ms,alloc_kb,fired,impacts,nav_builds,pre_jobs,pre_ms,field_jobs,field_ms,render_cpu_ms,render_gpu_ms,sources,moving,visible,fps_counter,draw_calls,primitives,pool_queue");
         _lastFrame = 0;
     }
 
@@ -62,7 +62,8 @@ public static class PerfLog
             foreach (var m in _ms) s.Append(',').Append(m.ToString("F2", c));
             s.Append(c, $",{g0 - _g0},{g1 - _g1},{g2 - _g2},{pause - _pause:F2},{(alloc - _alloc) / 1024},{Fired},{Impacts},{NavBuilds}");
             s.Append(c, $",{Interlocked.Exchange(ref _preJobs, 0)},{ToMs(Interlocked.Exchange(ref _preTicks, 0)):F2},{Interlocked.Exchange(ref _fieldJobs, 0)},{ToMs(Interlocked.Exchange(ref _fieldTicks, 0)):F2}");
-            s.Append(c, $",{RenderingServer.ViewportGetMeasuredRenderTimeCpu(_vp):F2},{RenderingServer.ViewportGetMeasuredRenderTimeGpu(_vp):F2},{b.Sound.ActiveCount},{b.Horde.Moving},{b.Horde.VisibleCount}");
+            s.Append(c, $",{RenderingServer.ViewportGetMeasuredRenderTimeCpu(_vp):F2},{RenderingServer.ViewportGetMeasuredRenderTimeGpu(_vp):F2},{b.Sound.ActiveCount},{b.Horde.Moving},{b.Horde.VisibleCount},{Engine.GetFramesPerSecond():F0}");
+            s.Append(c, $",{RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalDrawCallsInFrame)},{RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalPrimitivesInFrame)},{ThreadPool.PendingWorkItemCount}");
             _rows.Add(s.ToString());
         }
         Array.Clear(_ms); Fired = 0; Impacts = 0; NavBuilds = 0;
