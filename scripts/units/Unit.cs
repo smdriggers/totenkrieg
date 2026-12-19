@@ -236,6 +236,23 @@ public partial class Unit : Node3D
         return FormationSlot(k);
     }
 
+    /// <summary>Where soldier k is making for: his place, or on open ground, if that falls inside a building, the nearest
+    /// point outside its walls toward the unit's centre.</summary>
+    public Vector2 PlaceOf(int k)
+    {
+        var s = SlotWorld(k);
+        if ((Order == OrderKind.Move || Order == OrderKind.Idle) && _reach != null && k < _reach.Length) s = Anchor + (s - Anchor) * _reach[k];
+        return s;
+    }
+
+    /// <summary>Debug text on soldier k's movement state (tests).</summary>
+    public string SoldierDebug(int k)
+    {
+        var pool = Battle.I.Soldiers; int id = Ids[k]; float x = pool.X[id], z = pool.Z[id];
+        var r = _sRoute?[k];
+        return $"los={(_losBlocked != null && _losBlocked[k])} routeT={(_routeT != null ? _routeT[k] : 0):F1} reach={(_reach != null ? _reach[k] : 1):F2} gridBlocked={NavGrid.Blocked(x, z)} route={(r == null ? "none" : string.Join(" ", r.Skip(_sRouteI[k]).Select(v => $"({v.X:F0},{v.Y:F0})")))} anchor={Anchor} place={PlaceOf(k)} slot={SlotWorld(k)}" + NavGrid.Dump(x, z, 6);
+    }
+
     /// <summary>Soldier k's place in the unit's open-ground formation round the anchor.</summary>
     Vector2 FormationSlot(int k)
     {
@@ -266,7 +283,7 @@ public partial class Unit : Node3D
     {
         LeaveTrench(); LeaveBuilding();
         _hasFinal = false; Rejoining = false;
-        Order = OrderKind.Move; OrderPos = p;
+        Order = OrderKind.Move; OrderPos = p; _route = null;
         var d0 = p - Anchor;
         if (d0.LengthSquared() > 4f) Heading = Mathf.Atan2(d0.X, d0.Y);
         ReassignSlots();
@@ -316,7 +333,7 @@ public partial class Unit : Node3D
         if (t == null) return;
         LeaveBuilding();
         Digging = false; Rejoining = false;
-        OccupyTrench = t; Order = OrderKind.Occupy; InTrench = false; _side = 0f;
+        OccupyTrench = t; Order = OrderKind.Occupy; _route = null; InTrench = false; _side = 0f;
         _occupyD = dAlong < 0f ? t.LengthM * 0.5f : dAlong;
         ComputeTrenchSlots(t);
         AssignTrenchSlots(t);
@@ -428,7 +445,7 @@ public partial class Unit : Node3D
         var slots = b.Reserve(this, AliveSoldiers);
         if (slots == null) return false;
         GarrisonBuilding = b; InBuilding = false; _hasFinal = false; Rejoining = false;
-        Order = OrderKind.Garrison;
+        Order = OrderKind.Garrison; _route = null;
         _door = b.DoorToward(Anchor);
         OrderPos = _door;
         // each soldier (nearest first) takes the closest free window
@@ -716,6 +733,15 @@ public partial class Unit : Node3D
         }
     }
 
+    /// <summary>Put the unit and all its soldiers at p at once, facing heading (tests only).</summary>
+    public void PlaceAt(Vector2 p, float heading)
+    {
+        OrderMove(p);
+        Order = OrderKind.Idle; Anchor = p; Heading = heading;
+        var pool = Battle.I.Soldiers;
+        for (int k = 0; k < Ids.Length; k++) { var s = FormationSlot(k); pool.X[Ids[k]] = s.X; pool.Z[Ids[k]] = s.Y; }
+    }
+
     // ================================================================ simulation step
 
     public void Step(float dt, double now)
@@ -737,22 +763,17 @@ public partial class Unit : Node3D
         {
             case OrderKind.Move:
                 {
-                    var d = OrderPos - Anchor;
-                    float dist = d.Length();
                     float stepLen = _stats.MoveSpeedMps * Cohesion() * dt;
-                    if (dist <= stepLen)
+                    // along a route round any buildings in the way (NavPath), not straight into their walls
+                    if (FollowRoute(OrderPos, stepLen, now, out var dir))
                     {
-                        Anchor = OrderPos; Order = OrderKind.Idle;
+                        Order = OrderKind.Idle; _route = null;
                         if (_hasFinal) { Heading = _finalHeading; _hasFinal = false; ReassignSlots(); }
                     }
-                    else
+                    else if (dir != Vector2.Zero)
                     {
-                        var dir = d / dist;
-                        float ax = Anchor.X, az = Anchor.Y;
-                        NavGrid.Move(ref ax, ref az, dir.X * stepLen, dir.Y * stepLen);
-                        Anchor = new Vector2(ax, az);
                         float target = Mathf.Atan2(dir.X, dir.Y);
-                        Heading = Mathf.LerpAngle(Heading, _hasFinal && dist < 30f ? _finalHeading : target, Mathf.Min(1f, dt * 2f));
+                        Heading = Mathf.LerpAngle(Heading, _hasFinal && (OrderPos - Anchor).Length() < 30f ? _finalHeading : target, Mathf.Min(1f, dt * 2f));
                     }
                     break;
                 }
@@ -761,11 +782,7 @@ public partial class Unit : Node3D
                     var d = OrderPos - Anchor;
                     float dist = d.Length();
                     float stepLen = _stats.MoveSpeedMps * dt;
-                    if (dist > 4f)
-                    {
-                        var dir = d / dist;
-                        Anchor += dir * Mathf.Min(stepLen, dist);
-                    }
+                    if (dist > 4f) FollowRoute(OrderPos, stepLen, now, out _);
                     // soldiers are "in" the trench once most are close to their slots
                     if (!InTrench)
                     {
@@ -810,11 +827,8 @@ public partial class Unit : Node3D
                         float dist = d.Length(), stepLen = _stats.MoveSpeedMps * dt;
                         if (dist > 1f)
                         {
-                            float ax = Anchor.X, az = Anchor.Y;
-                            var dir = d / dist;
-                            NavGrid.Move(ref ax, ref az, dir.X * Mathf.Min(stepLen, dist), dir.Y * Mathf.Min(stepLen, dist));
-                            Anchor = new Vector2(ax, az);
-                            Heading = Mathf.LerpAngle(Heading, Mathf.Atan2(dir.X, dir.Y), Mathf.Min(1f, dt * 2f));
+                            FollowRoute(_door, stepLen, now, out var dir);
+                            if (dir != Vector2.Zero) Heading = Mathf.LerpAngle(Heading, Mathf.Atan2(dir.X, dir.Y), Mathf.Min(1f, dt * 2f));
                         }
                         // in once most soldiers are at their windows
                         int near = 0, cnt = 0;
@@ -836,57 +850,79 @@ public partial class Unit : Node3D
         // individual soldiers walk toward their slots
         float walk = _stats.MoveSpeedMps * 1.1f * dt, run = _stats.MoveSpeedMps * _stats.RunMultiplier * dt;
         float lagSum = 0f; int lagN = 0;
-        if (_stuckT == null || _stuckT.Length != Ids.Length) { _stuckT = new float[Ids.Length]; _fieldT = new float[Ids.Length]; }
+        if (_stuckT == null || _stuckT.Length != Ids.Length)
+        {
+            _stuckT = new float[Ids.Length]; _routeT = new float[Ids.Length]; _reach = new float[Ids.Length]; _losBlocked = new bool[Ids.Length];
+            _sRoute = new List<Vector2>[Ids.Length]; _sRouteI = new int[Ids.Length]; _sRouteAt = new double[Ids.Length];
+            System.Array.Fill(_reach, 1f); _losT = 0f;
+        }
+        // every half second: which places in the formation fall inside a building, and which soldiers have a building
+        // between them and their place
+        _losT -= dt;
+        bool pass = _losT <= 0f;
+        if (pass) _losT = 0.5f;
+        bool formation = Order == OrderKind.Move || Order == OrderKind.Idle;
         for (int k = 0; k < Ids.Length; k++)
         {
             int id = Ids[k];
             if (!pool.Alive[id]) continue;
+            float x = pool.X[id], z = pool.Z[id];
             // garrisoning: soldiers make for the door, and once close to the walls go straight in to their windows
             bool direct = false;
             if (Order == OrderKind.Garrison && GarrisonBuilding != null)
             {
-                if (GarrisonBuilding.DistanceOutside(new Vector2(pool.X[id], pool.Z[id])) <= GarrisonEnterM) { direct = true; _fieldT[k] = 0f; }
+                if (GarrisonBuilding.DistanceOutside(new Vector2(x, z)) <= GarrisonEnterM) { direct = true; _routeT[k] = 0f; }
             }
-            // standing inside a building's footprint (coming out, or on rubble): walk out freely, but only out. If his
+            // standing inside a building's walls (coming out, or on rubble): walk out freely, but only out. If his
             // place in the formation is itself inside a building he heads for the unit's centre (always clear ground)
             // instead, so a unit marching past or out of a building never leaves soldiers standing in it.
             bool walkOut = false;
-            if (!direct && (NavGrid.Blocked(pool.X[id], pool.Z[id]) || BuildingIndex.At(pool.X[id], pool.Z[id]) != null)) { direct = true; walkOut = true; _fieldT[k] = 0f; }
-            if (_fieldT[k] > 0f)
-            {
-                // stuck behind a building: follow the obstacle-aware flow field toward the unit's destination
-                _fieldT[k] -= dt;
-                var goal = Order == OrderKind.Move || Order == OrderKind.Occupy || Order == OrderKind.Garrison ? OrderPos : Anchor;
-                var nf = NavFields.Get(goal.X, goal.Y);
-                float fx0 = pool.X[id], fz0 = pool.Z[id];
-                if (nf.TryStep(fx0, fz0, out float fx, out float fz))
-                {
-                    float ddx = fx - fx0, ddz = fz - fz0, dl = Mathf.Sqrt(ddx * ddx + ddz * ddz);
-                    if (dl > 0.01f)
-                    {
-                        NavGrid.Move(ref fx0, ref fz0, ddx / dl * run, ddz / dl * run);
-                        var wb = BuildingIndex.At(fx0, fz0);
-                        if (wb != null) { var q = wb.PushedOut(new Vector2(fx0, fz0), 0.3f); fx0 = q.X; fz0 = q.Y; }
-                        pool.X[id] = fx0; pool.Z[id] = fz0;
-                    }
-                    continue;
-                }
-                _fieldT[k] = 0f;
-            }
+            if (!direct && BuildingIndex.At(x, z) != null) { direct = true; walkOut = true; _routeT[k] = 0f; }
             var s = SlotWorld(k);
             // not at the walls yet: march in formation with the unit, then file in through the door once it's there
             if (Order == OrderKind.Garrison && !direct) s = InBuilding ? _door : (Anchor - _door).LengthSquared() > 15f * 15f ? FormationSlot(k) : _door;
+            // a place in the open-ground formation that falls inside a building moves in toward the unit's centre to just
+            // outside the walls, so nobody is sent to stand in a house he wasn't ordered into (or left pressed against it)
+            if (formation && !walkOut)
+            {
+                if (pass) _reach[k] = Walls.OutsideFraction(Anchor, s);
+                s = Anchor + (s - Anchor) * _reach[k];
+            }
             if (walkOut) { var tb = BuildingIndex.At(s.X, s.Y); if (tb != null) s = tb.PushedOut(s, 1f); }
-            float dx = s.X - pool.X[id], dz = s.Y - pool.Z[id];
+            float dx = s.X - x, dz = s.Y - z;
             float d2 = dx * dx + dz * dz;
             lagSum += Mathf.Sqrt(d2); lagN++;
+            if (!direct)
+            {
+                if (pass) _losBlocked[k] = d2 > 9f && !Walls.Clear(new Vector2(x, z), s);
+                if (_losBlocked[k] || _routeT[k] > 0f)
+                {
+                    // a building between him and his place: go round it by a short route of his own (NavPath)
+                    _routeT[k] -= dt;
+                    if (SoldierRoute(k, new Vector2(x, z), s, now, out var w))
+                    {
+                        float ddx = w.X - x, ddz = w.Y - z, dl = Mathf.Sqrt(ddx * ddx + ddz * ddz);
+                        if (dl > 0.01f)
+                        {
+                            float step = Mathf.Min(run, dl), x0 = x, z0 = z;
+                            Walls.Move(ref x, ref z, ddx / dl * step, ddz / dl * step);
+                            // wedged in a corner where two walls meet: step off whichever way is open, nearest his way first
+                            if ((x - x0) * (x - x0) + (z - z0) * (z - z0) < 0.01f * step * step)
+                                Walls.StepAny(ref x, ref z, new Vector2(ddx, ddz) / dl, step);
+                            pool.X[id] = x; pool.Z[id] = z;
+                        }
+                        continue;
+                    }
+                    _routeT[k] = 0f;
+                }
+                else _sRoute[k] = null;
+            }
             if (d2 < 0.01f) continue;
             float d = Mathf.Sqrt(d2);
             float m = Mathf.Min((d > 2.5f ? run : walk) * (0.94f + 0.12f * ((k * 37) % 17) / 16f), d) / d;
-            float x = pool.X[id], z = pool.Z[id];
             float ox = x, oz = z;
             if (direct) { x += dx * m; z += dz * m; }
-            else NavGrid.Move(ref x, ref z, dx * m, dz * m);
+            else Walls.Move(ref x, ref z, dx * m, dz * m);
             // only a soldier sent into a building goes inside one: anyone else who'd step over a wall stops at it
             if (!walkOut && !(direct && Order == OrderKind.Garrison))
             {
@@ -895,7 +931,7 @@ public partial class Unit : Node3D
             }
             pool.X[id] = x; pool.Z[id] = z;
             float mv2 = (x - ox) * (x - ox) + (z - oz) * (z - oz), want2 = (d * m) * (d * m);
-            if (d > 3f && mv2 < 0.05f * want2) { _stuckT[k] += dt; if (_stuckT[k] > 0.4f) { _stuckT[k] = 0f; _fieldT[k] = 6f; } }
+            if (!direct && d > 3f && mv2 < 0.05f * want2) { _stuckT[k] += dt; if (_stuckT[k] > 0.4f) { _stuckT[k] = 0f; _routeT[k] = 3f; } }
             else _stuckT[k] = 0f;
         }
 
@@ -904,7 +940,58 @@ public partial class Unit : Node3D
     }
 
     float _lag;
-    float[] _stuckT, _fieldT;
+    float[] _stuckT, _routeT, _reach;
+    bool[] _losBlocked;
+    float _losT;
+    List<Vector2>[] _sRoute; int[] _sRouteI; double[] _sRouteAt;
+    const int SoldierRouteExpand = 8000;   // 1.5 m cells searched for one soldier's way round buildings (about a 135 m square)
+
+    /// <summary>Soldier k's next waypoint on his own way round the buildings between p and his place s, re-planned when
+    /// his place has moved where the end of it can't follow. False once he's at the end (he then walks straight).</summary>
+    bool SoldierRoute(int k, Vector2 p, Vector2 s, double now, out Vector2 w)
+    {
+        var r = _sRoute[k];
+        if (r != null && (r[^1] - s).LengthSquared() > 1f)
+        {
+            // his place has moved on: keep to the same way round (no dithering between the two sides of a house) by moving
+            // the end of the route, as long as the last leg still runs clear
+            var from = r.Count >= 2 && _sRouteI[k] < r.Count - 1 ? r[^2] : p;
+            if (Walls.Clear(from, s)) r[^1] = s;
+            else if ((r[^1] - s).LengthSquared() > 64f) r = null;
+        }
+        if (r == null || now - _sRouteAt[k] > 8.0)
+        {
+            r = _sRoute[k] = NavPath.FindFine(p, s, SoldierRouteExpand); _sRouteI[k] = 0; _sRouteAt[k] = now;
+        }
+        while (_sRouteI[k] < r.Count && (r[_sRouteI[k]] - p).LengthSquared() < 1f) _sRouteI[k]++;
+        if (_sRouteI[k] >= r.Count) { w = s; _sRoute[k] = null; return false; }
+        w = r[_sRouteI[k]];
+        return true;
+    }
+
+    // ---- the anchor's route round buildings (NavPath)
+    List<Vector2> _route; int _routeI; Vector2 _routeGoal; double _routeAt;
+
+    /// <summary>Move the anchor up to stepLen along a route to goal, planned round buildings and re-planned when the goal
+    /// moves (a rejoining detachment following its company). True once it is at the end of the route.</summary>
+    bool FollowRoute(Vector2 goal, float stepLen, double now, out Vector2 dir)
+    {
+        dir = Vector2.Zero;
+        if (_route == null || ((goal - _routeGoal).LengthSquared() > 25f && now - _routeAt > 1.0))
+        {
+            _route = NavPath.Find(Anchor, goal); _routeI = 0; _routeGoal = goal; _routeAt = now;
+        }
+        while (true)
+        {
+            var w = _route[_routeI];
+            var d = w - Anchor; float dist = d.Length();
+            if (dist > 1e-4f) dir = d / dist;
+            if (dist > stepLen) { Anchor += dir * stepLen; return false; }
+            Anchor = w; stepLen -= dist;
+            if (_routeI >= _route.Count - 1) return true;
+            _routeI++;
+        }
+    }
     /// <summary>PLACEHOLDER: soldiers this close to the walls of the building they're garrisoning walk straight in.</summary>
     const float GarrisonEnterM = 11f;      // must be more than the door distance (Building.DoorToward, 9 m)
     /// <summary>The anchor slows down when the soldiers are straggling, so the unit keeps together on the march.</summary>

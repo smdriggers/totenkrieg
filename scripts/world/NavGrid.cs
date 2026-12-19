@@ -45,6 +45,7 @@ public static class NavGrid
         return sb.ToString();
     }
 
+    public static int N { get { Ensure(); return _n; } }
     public static int ToCell(float v) => (int)((v + _half) / Cell);
     public static float CenterOf(int cell) => -_half + (cell + 0.5f) * Cell;
     public static bool BlockedCell(int i, int j) => _b == null || i < 0 || j < 0 || i >= _n || j >= _n || _b[j * _n + i] != 0;
