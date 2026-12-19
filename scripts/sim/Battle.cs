@@ -738,7 +738,7 @@ public partial class Battle : Node3D
     Dictionary<Unit, float> _sBefore;
 
     /// <summary>Supply points' worth of ammunition gained by all units since _sBefore was taken.</summary>
-    float SupplyGained() { float g = 0f; foreach (var (u, a) in _sBefore) g += (u.Ammo - a) * u.Stats.SupplyPerRound; return g; }
+    float SupplyGained() { float g = 0f; foreach (var (u, a) in _sBefore) g += (u.Ammo - a) / u.Stats.RoundsPerSupply; return g; }
     void SupplySnapshot(SupplyTruck t)
     {
         _sBefore = new(); foreach (var u in Units) if (u.Armed) _sBefore[u] = u.Ammo;
@@ -762,7 +762,7 @@ public partial class Battle : Node3D
                 Check(_t1 != null && _t2 != null && _sDepot != null, "the level has two trucks and a depot");
                 if (_t1 == null || _t2 == null || _sDepot == null) { GetTree().Quit(); return; }
                 Check(_t1.AtDepot() == _sDepot && _t2.AtDepot() == _sDepot && !NavGrid.Blocked(_t1.Anchor.X, _t1.Anchor.Y) && !NavGrid.Blocked(_t2.Anchor.X, _t2.Anchor.Y), "trucks start at the depot on clear ground");
-                Check(_t1.Cargo == 20000f && _t1.StoreLeft == 1f, $"a truck starts full ({_t1.StoreText})");
+                Check(_t1.Cargo == 1000f && _t1.StoreLeft == 1f, $"a truck starts full ({_t1.StoreText})");
                 Check(Units.TrueForAll(u => !u.Armed || (u.Ammo == u.MaxAmmo && u.Ammo > 0f)), $"every unit starts with full ammo (squad {sq.Ammo}, MG {mg.Ammo}, gun {_sGun.Ammo})");
                 // a truck takes no fire, dig, trench or garrison orders
                 Building any = null; foreach (var n in GetTree().GetNodesInGroup("buildings")) { any = (Building)n; break; }
@@ -788,6 +788,7 @@ public partial class Battle : Node3D
                 // (d) drive a truck up to them: it passes units that are empty, but hands out nothing until it stops
                 sq.CeaseFire(); mg.CeaseFire(); _sGun.CeaseFire();
                 _sSq2.Ammo = _sSq2.MaxAmmo * 0.75f;
+                _t1.Cargo = 333f;       // less than the three need together
                 SupplySnapshot(_t1);
                 _tWalkTo = new Vector2(-4680f, -200f);      // MG 1, Squad 1 and Squad 2 are all in reach of here
                 _t1.OrderMove(_tWalkTo); _sAmmo = (_tWalkTo - _t1.Anchor).Length();
@@ -808,9 +809,9 @@ public partial class Battle : Node3D
                 if (_sSq2.Ammo > _sBefore[_sSq2] + 1f && (sq.StoreLeft < 0.74f || mg.StoreLeft < 0.74f)) _sPriorityOk = false;
                 if (SimTime < _sT0 + 10) break;
                 {
-                    float gave = _sCargo - _t1.Cargo, want = 300f * (float)(SimTime - _sT0);
-                    Check(gave > 0f && Mathf.Abs(gave - want) < 2f, $"(c) rate: {gave:F0} points in {SimTime - _sT0:F1} s (300/s)");
-                    Check(Mathf.Abs(gave - SupplyGained()) < 2f, $"(c) cargo paid {gave:F0}, units gained {SupplyGained():F0}");
+                    float gave = _sCargo - _t1.Cargo, want = 10f * (float)(SimTime - _sT0);
+                    Check(gave > 0f && Mathf.Abs(gave - want) < 0.1f, $"(c) rate: {gave:F0} supplies in {SimTime - _sT0:F1} s (10/s)");
+                    Check(Mathf.Abs(gave - SupplyGained()) < 0.1f, $"(c) cargo paid {gave:F0}, units gained {SupplyGained():F0}");
                 }
                 // an empty unit with a fire order starts again by itself once it has rounds
                 _tRounds = mg.RoundsFired; mg.OrderFireAt(fireAt);
@@ -824,7 +825,7 @@ public partial class Battle : Node3D
                 if (_sSq2.Ammo > _sBefore[_sSq2] + 1f && (sq.StoreLeft < 0.74f || mg.StoreLeft < 0.74f)) _sPriorityOk = false;
                 if (_t1.Cargo > 0f && (sq.StoreLeft < 1f || mg.StoreLeft < 1f || _sSq2.StoreLeft < 1f) && SimTime < _sT0 + 120) break;
                 Check(_sPriorityOk, "(c) the three-quarters-full squad waited for the emptier units");
-                // 24,000 + 5,500 + 6,000 is more than one load, so the truck runs dry before everyone is full
+                // 24,000 + 5,500 + 6,000 rounds are 592 supplies, more than is on board, so the truck runs dry before everyone is full
                 Check(_t1.Cargo == 0f && _t1.HandingOut == 0f && sq.StoreLeft < 1f, $"(c) the truck ran empty ({_t1.StoreText}); squad {sq.StoreText}, MG {mg.StoreText}, squad 2 {_sSq2.StoreText}");
                 _sAmmo = sq.Ammo; _sT0 = SimTime; _tStage = 7; break;
             case 7:
@@ -840,21 +841,21 @@ public partial class Battle : Node3D
                 _sCargo = _t1.Cargo; _sT0 = SimTime; _tStage = 9; break;
             case 9:
                 if (SimTime < _sT0 + 5) break;
-                { float got = _t1.Cargo - _sCargo, want = 2000f * (float)(SimTime - _sT0); Check(Mathf.Abs(got - Mathf.Min(want, 20000f - _sCargo)) < 5f, $"(e) loaded {got:F0} points in {SimTime - _sT0:F1} s (2,000/s)"); }
+                { float got = _t1.Cargo - _sCargo, want = 100f * (float)(SimTime - _sT0); Check(Mathf.Abs(got - Mathf.Min(want, 1000f - _sCargo)) < 0.25f, $"(e) loaded {got:F0} supplies in {SimTime - _sT0:F1} s (100/s)"); }
                 _tStage = 10; break;
             case 10:
                 if (SimTime < _sT0 + 12) break;
-                Check(_t1.Cargo == 20000f, $"(e) full again and no more than full ({_t1.StoreText})");
+                Check(_t1.Cargo == 1000f, $"(e) full again and no more than full ({_t1.StoreText})");
                 _tStage = 11; break;
             case 11:
                 if ((_t2.Order == OrderKind.Move || sq.StoreLeft < 1f || mg.StoreLeft < 1f || _sSq2.StoreLeft < 1f) && SimTime < _sT0 + 200) break;
                 Check(sq.Ammo == sq.MaxAmmo && mg.Ammo == mg.MaxAmmo && _sSq2.Ammo == _sSq2.MaxAmmo, "the second truck filled everyone, no more than full");
-                Check(_t2.Cargo > 0f && Mathf.Abs(CargoUsed(_t2) - SupplyGained()) < 2f, $"and kept the rest ({_t2.StoreText})");
-                // shells: 25 points each
+                Check(_t2.Cargo > 0f && Mathf.Abs(CargoUsed(_t2) - SupplyGained()) < 0.1f, $"and kept the rest ({_t2.StoreText})");
+                // shells: two to a supply
                 SupplySnapshot(_t1); _t1.OrderMove(_sGun.Anchor + new Vector2(25f, 0f)); _sT0 = SimTime; _tStage = 12; break;
             case 12:
                 if (_sGun.Ammo < _sGun.MaxAmmo && SimTime < _sT0 + 200) break;
-                Check(_sGun.Ammo == 50f && Mathf.Abs(_sCargo - _t1.Cargo - 50f * 25f) < 2f, $"50 shells cost {_sCargo - _t1.Cargo:F0} points (25 each)");
+                Check(_sGun.Ammo == 50f && Mathf.Abs(_sCargo - _t1.Cargo - 25f) < 0.1f, $"50 shells cost {_sCargo - _t1.Cargo:F0} supplies (2 shells each)");
                 // splitting and rejoining share the ammunition out and put it back
                 sq.Ammo = 6000f;
                 _tDet = sq.Split(50);
@@ -872,7 +873,7 @@ public partial class Battle : Node3D
                 // let it finish filling Squad 1 first, so the numbers stand still while they are compared
                 if (SimTime < _sT0 + 2 || (_t2.Cargo != _sCargo && SimTime < _sT0 + 60)) { _sCargo = _t2.Cargo; break; }     // the card was drawn last frame
                 Check(ui.Selection.Count == 1 && card.Visible && card.Shown == _t2, $"clicking a truck shows its card (shown: {card.Shown?.UnitName})");
-                Check(card.StoreShown == $"Cargo {_t2.Cargo:N0} / 20,000" && Mathf.Abs(card.AmmoShown - _t2.Cargo / 20000f) < 0.001f, $"the card shows its cargo (\"{card.StoreShown}\", bar {card.AmmoShown:P0}; on board {_t2.Cargo:F1})");
+                Check(card.StoreShown == $"Cargo {_t2.Cargo:N0} / 1,000" && Mathf.Abs(card.AmmoShown - _t2.Cargo / 1000f) < 0.001f, $"the card shows its cargo (\"{card.StoreShown}\", bar {card.AmmoShown:P0}; on board {_t2.Cargo:F1})");
                 Check(!card.SplitButton.Visible && !card.RejoinButton.Visible, "no Split or Rejoin on a truck's card");
                 if (_shotPath != null) GetViewport().GetTexture().GetImage().SavePng($"{_shotPath}_truck.png");
                 GD.Print($"[Check] supply done, failures={_tFails}");

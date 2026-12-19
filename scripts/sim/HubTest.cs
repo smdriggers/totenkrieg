@@ -19,7 +19,7 @@ public partial class Battle
     Vector2 ScreenOf(Vector2 p) => GetViewport().GetCamera3D().UnprojectPosition(new Vector3(p.X, Terrain.HeightAt(p.X, p.Y), p.Y));
     void Look(Vector2 p) => GetNode<RtsCamera>("CameraRig").FocusOn(new Vector3(p.X, 0f, p.Y));
     /// <summary>Supply on hubs and aboard teams, plus all ammunition at its supply cost.</summary>
-    float SupplyForward() => SupplyHub.All().Sum(h => h.Stock) + Units.OfType<SupplyTeam>().Sum(t => t.Cargo) + Units.Where(u => u.Armed).Sum(u => u.Ammo * u.Stats.SupplyPerRound);
+    float SupplyForward() => SupplyHub.All().Sum(h => h.Stock) + Units.OfType<SupplyTeam>().Sum(t => t.Cargo) + Units.Where(u => u.Armed).Sum(u => u.Ammo / u.Stats.RoundsPerSupply);
     /// <summary>True if c was moving at this look and the last one, yet its cargo changed in between. (A stop takes longer than one look.)</summary>
     bool CargoChangedMoving(SupplyCarrier c)
     {
@@ -45,10 +45,10 @@ public partial class Battle
                 Horde.SnagTestClear();
                 var trucks = Units.OfType<SupplyTruck>().ToList(); var teams = Units.OfType<SupplyTeam>().ToList();
                 Check(trucks.Count == 6 && teams.Count == 6, $"the level has {trucks.Count} trucks and {teams.Count} distribution teams");
-                Check(trucks.TrueForAll(t => t.AtDepot() != null && t.Cargo == 20000f), "every truck starts full, at the depot");
+                Check(trucks.TrueForAll(t => t.AtDepot() != null && t.Cargo == 1000f), "every truck starts full, at the depot");
                 _hT1 = trucks[0]; _hT2 = trucks[1]; _hA = teams[0]; _hB = teams[1];
                 _hA.OrderFireAtWill(); _hA.OrderDigIn();
-                Check(_hA.Cargo == 3000f && _hA.Order == OrderKind.Idle && _hA.Fire == FireOrder.HoldFire && !_hA.CanSplit, "a team carries 3,000 and can't fire or dig");
+                Check(_hA.Cargo == 100f && _hA.Order == OrderKind.Idle && _hA.Fire == FireOrder.HoldFire && !_hA.CanSplit, "a team carries 100 and can't fire or dig");
                 Check(SupplyHub.Problem(new Vector2(-4930f, 10f)) != null, "no hub beside the depot");
                 var b = GetTree().GetNodesInGroup("buildings").Cast<Building>().First();
                 Check(SupplyHub.Problem(new Vector2(b.GlobalPosition.X, b.GlobalPosition.Z)) != null, "no hub inside a building");
@@ -78,18 +78,18 @@ public partial class Battle
                 // stop them wherever they are; only whole steps of unloading may have been added since
                 _hT1.OrderMove(new Vector2(-4600f, 40f)); _hT2.OrderMove(new Vector2(-4600f, 60f));
                 Check(!_hT1.Working && !_hT2.Working, "a move order ends the loop");
-                Check(Mathf.Abs(_h1.Stock - 80000f) < 1f, $"four truckloads on the pile ({_h1.Stock:F0})");
+                Check(Mathf.Abs(_h1.Stock - 4000f) < 0.1f, $"four truckloads on the pile ({_h1.Stock:F0})");
                 Next(); break;
             case 8:     // dropping a load somewhere starts a new pile there
                 if ((!_hT1.Stopped || !_hT2.Stopped) && SimTime < _hT0 + 200) break;
-                _hT1.Cargo = 20000f; _hT2.Cargo = 5000f; _hSum = SupplyForward();
+                _hT1.Cargo = 1000f; _hT2.Cargo = 250f; _hSum = SupplyForward();
                 Check(_hT1.OrderUnloadHere() == null, "unload here accepted");
                 _h2 = SupplyHub.Near(_hT1.Anchor, 1f);
                 Check(_h2 != null && _h2 != _h1 && _hT2.OrderUnloadHere() == null && SupplyHub.All().Count() == 2, "it starts a second hub; a truck 20 m away uses the same one");
                 Next(); break;
             case 9:
                 if ((_hT1.Cargo > 0f || _hT2.Cargo > 0f) && SimTime < _hT0 + 60) break;
-                Check(Mathf.Abs(_h2.Stock - 25000f) < 1f && Mathf.Abs(SupplyForward() - _hSum - 25000f) < 4f, $"both loads are on the new pile ({_h2.Stock:F0}) after {SimTime - _hT0:F0} s");
+                Check(Mathf.Abs(_h2.Stock - 1250f) < 0.1f && Mathf.Abs(SupplyForward() - _hSum - 1250f) < 0.2f, $"both loads are on the new pile ({_h2.Stock:F0}) after {SimTime - _hT0:F0} s");
                 Check(_hT1.OrderUnloadHere() != null, "an empty truck has nothing to unload");
                 // ---- distribution
                 _tSquad.Ammo = _tSquad.MaxAmmo * 0.1f; _hMg = Units.FindAll(u => u is MgTeam)[1]; _hMg.Ammo = 200f;
@@ -114,19 +114,19 @@ public partial class Battle
                     _hMaxCargo = Mathf.Max(_hMaxCargo, t.Cargo);
                 }
                 if (_hA.Delivering != null && _hB.Delivering != null && _hA.Delivering != _hB.Delivering) _hSpread = true;
-                if (Mathf.Abs(SupplyForward() - _hSum) > 20f) _hBad = true;
+                if (Mathf.Abs(SupplyForward() - _hSum) > 0.5f) _hBad = true;
                 if ((_tSquad.StoreLeft < 0.8f || _hMg.StoreLeft < 0.8f) && SimTime < _hT0 + 1500) break;
                 _hTrips = _hA.Trips + _hB.Trips;
                 Check(_tSquad.StoreLeft >= 0.8f && _hMg.StoreLeft >= 0.8f, $"two teams filled Squad 1 to {_tSquad.StoreLeft:P0} and {_hMg.UnitName} to {_hMg.StoreLeft:P0} in {SimTime - _hT0:F0} s");
-                Check(_hTrips >= 5, $"going back and forth ({_hTrips} trips)");
+                Check(_hTrips >= 4, $"going back and forth ({_hTrips} trips)");
                 Check(_hSpread, "they split up between the two units");
-                Check(_hMaxCargo <= 3000f && !_hGaveMoving, "never more than a full cart, nothing handed out on the move");
+                Check(_hMaxCargo <= 100f && !_hGaveMoving, "never more than a full cart, nothing handed out on the move");
                 Check(!_hBad, $"supply adds up: hub, carts and ammunition ({SupplyForward() - _hSum:F1} off)");
                 Check(_hFar.Ammo == 5f, "the gun outside the area got nothing");
                 Next(); break;
             case 11:    // nobody short any more: they wait at the hub, loaded
                 if (SimTime < _hT0 + 200) break;
-                Check(_hA.Stopped && _hB.Stopped && _hA.Cargo == 3000f && (_hA.Anchor - _h1.Pos).Length() < 30f && (_hB.Anchor - _h1.Pos).Length() < 30f, $"with nobody in need they wait at the hub, loaded ({_hA.WorkText()})");
+                Check(_hA.Stopped && _hB.Stopped && _hA.Cargo == 100f && (_hA.Anchor - _h1.Pos).Length() < 30f && (_hB.Anchor - _h1.Pos).Length() < 30f, $"with nobody in need they wait at the hub, loaded ({_hA.WorkText()})");
                 // a unit on the march
                 _hMg.Ammo = 3000f; _hMg.OrderMove(_hMg.Anchor + new Vector2(60f, -160f)); Next(); break;
             case 12:
@@ -141,10 +141,10 @@ public partial class Battle
                 if (SimTime < _hT0 + 250) break;
                 Check(_hA.Stopped && _hB.Stopped && (_hA.Anchor - _h1.Pos).Length() < 30f && (_hB.Anchor - _h1.Pos).Length() < 30f, "a unit that leaves the area isn't chased");
                 // the pile runs out
-                _h1.Stock = 100f; _hA.Cargo = _hB.Cargo = 0f; _tSquad.Ammo = 1f; Next(); break;
+                _h1.Stock = 5f; _hA.Cargo = _hB.Cargo = 0f; _tSquad.Ammo = 1f; Next(); break;
             case 15:
                 if (SimTime < _hT0 + 250) break;
-                Check(_h1.Stock < 1f && Mathf.Abs(_tSquad.Ammo - 101f) < 1f, $"they bring the last of it ({_tSquad.Ammo:F0} rounds)");
+                Check(_h1.Stock < 1f && Mathf.Abs(_tSquad.Ammo - 301f) < 1f, $"they bring the last of it ({_tSquad.Ammo:F0} rounds)");
                 Check(_hA.Working && _hA.Stopped && _hB.Stopped && _hA.HandingOut == 0f, $"then wait for trucks ({_hA.WorkText()})");
                 Look(_hAt); Next(); break;
             case 16: Key(Godot.Key.B); Click(ScreenOf(_hAt)); Next(); break;
@@ -162,7 +162,7 @@ public partial class Battle
                 _hMg.PlaceAt(_hBld.DoorToward(_hMg.Anchor), 0f); _hMg.OrderGarrison(_hBld); _hMg.Ammo = 100f;
                 Vector2 at = default;
                 for (int k = 0; k < 16; k++) { at = c + Vector2.FromAngle(k * 0.4f) * 120f; if (SupplyHub.Problem(at) == null) break; }
-                _h1 = SupplyHub.Create(at); _h1.Stock = 50000f;
+                _h1 = SupplyHub.Create(at); _h1.Stock = 1000f;
                 _hA.PlaceAt(at + new Vector2(5f, 5f), 0f); _hA.Assign(_h1); Next(); break;
             }
             case 20:
@@ -183,7 +183,7 @@ public partial class Battle
                 // ---- a hub reserved for two squads
                 _tie = Units.FindAll(u => u is RifleSquad && !u.IsDetachment).Skip(1).Take(3).ToArray();
                 foreach (var u in Units) u.Ammo = u.MaxAmmo;
-                _h1 = SupplyHub.Create(_hAt); _h1.Stock = 100000f;
+                _h1 = SupplyHub.Create(_hAt); _h1.Stock = 2000f;
                 _hA.PlaceAt(_hAt + new Vector2(8f, 0f), 0f); _hB.PlaceAt(_hAt + new Vector2(-8f, 0f), 0f);
                 for (int i = 0; i < 3; i++) _tie[i].PlaceAt(_hAt + new Vector2(-100f, -90f + i * 90f), 0f);
                 Look(_hAt); Next(); break;

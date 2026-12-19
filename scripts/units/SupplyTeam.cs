@@ -63,7 +63,7 @@ public partial class SupplyTeam : SupplyCarrier
         return $"supplying from {Hub.HubName}: " + _job switch
         {
             Job.ToHub => "going to the hub",
-            Job.AtHub => Loading > 0f ? "loading" : Hub.Stock < 1f && Cargo < 1f ? "waiting, the hub is empty" : Hub.Restricted ? "waiting, none of its units nearby needs ammunition" : "waiting, nobody nearby needs ammunition",
+            Job.AtHub => Loading > 0f ? "loading" : Hub.Stock < SupplyHub.Least && Cargo < SupplyHub.Least ? "waiting, the hub is empty" : Hub.Restricted ? "waiting, none of its units nearby needs ammunition" : "waiting, nobody nearby needs ammunition",
             Job.ToUnit => $"on the way to {_to?.UnitName}",
             _ => $"handing over to {_to?.UnitName}"
         };
@@ -90,7 +90,7 @@ public partial class SupplyTeam : SupplyCarrier
             case Job.AtHub:
                 LoadFrom(Hub, dt);
                 // set out once full, or with what there is if the pile has run out
-                if (now < _think || Cargo < 1f || (Space > 0f && Hub.Stock >= 1f)) break;
+                if (now < _think || Cargo < SupplyHub.Least || (Space > 0f && Hub.Stock >= SupplyHub.Least)) break;
                 _think = now + 0.5;
                 if (SetOut(now)) Trips++;
                 break;
@@ -106,7 +106,7 @@ public partial class SupplyTeam : SupplyCarrier
             case Job.Giving:
                 if (InNeed(_to) && !Reaches(_to)) { SetOutTo(_to, now); break; }       // it moved off before it was full
                 HandingOut = Resupply(Mathf.Min(Cargo, Stats.ResupplyRatePerS * dt)) / dt;
-                if (Cargo < 1f || !InNeed(_to)) NextOrBack(now);
+                if (Cargo < SupplyHub.Least || !InNeed(_to)) NextOrBack(now);
                 break;
         }
     }
@@ -121,7 +121,7 @@ public partial class SupplyTeam : SupplyCarrier
     /// <summary>Done with a unit (or it is gone): on to the next with what is left, or back for more.</summary>
     void NextOrBack(double now)
     {
-        if (Cargo >= 1f && StoreLeft >= Stats.ReloadBelow && SetOut(now)) return;
+        if (Cargo >= SupplyHub.Least && StoreLeft >= Stats.ReloadBelow && SetOut(now)) return;
         GoToHub();
     }
 
@@ -151,7 +151,7 @@ public partial class SupplyTeam : SupplyCarrier
             float left = u.StoreLeft;
             if (left >= bl) continue;
             foreach (var o in Battle.I.Units)
-                if (o != this && o is SupplyTeam t && t.AliveSoldiers > 0 && t.Delivering == u) left += t.Cargo / Mathf.Max(1f, u.MaxAmmo * u.Stats.SupplyPerRound);
+                if (o != this && o is SupplyTeam t && t.AliveSoldiers > 0 && t.Delivering == u) left += t.Cargo / Mathf.Max(0.001f, u.MaxAmmo / Mathf.Max(0.001f, u.Stats.RoundsPerSupply));
             if (left < bl && InArea(u)) { bl = left; best = u; }
         }
         return best;

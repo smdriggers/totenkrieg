@@ -11,7 +11,7 @@ public partial class Unit
 {
     class Runner
     {
-        public int Id; public SupplyHub Hub; public bool Back; public float Load;       // Load in supply points
+        public int Id; public SupplyHub Hub; public bool Back; public float Load;       // Load in supplies
         public List<Vector2> Route; public int Leg; public Vector2 Goal; public double Look;
     }
 
@@ -43,7 +43,7 @@ public partial class Unit
         foreach (var h in SupplyHub.All())
         {
             float d = (h.Pos - from).LengthSquared();
-            if (h.Stock >= 1f && h.Serves(this) && d < bd) { bd = d; best = h; }
+            if (h.Stock >= SupplyHub.Least && h.Serves(this) && d < bd) { bd = d; best = h; }
         }
         return best;
     }
@@ -66,12 +66,12 @@ public partial class Unit
             if (!r.Back)
             {
                 // his hub was removed, ran out or is no longer for this unit: the next nearest, or home with nothing
-                if (!IsInstanceValid(r.Hub) || r.Hub.IsQueuedForDeletion() || r.Hub.Stock < 1f || !r.Hub.Serves(this)) { r.Hub = RunnerHub(p); r.Route = null; }
+                if (!IsInstanceValid(r.Hub) || r.Hub.IsQueuedForDeletion() || r.Hub.Stock < SupplyHub.Least || !r.Hub.Serves(this)) { r.Hub = RunnerHub(p); r.Route = null; }
                 if (r.Hub == null) TurnBack(r);
                 else if ((r.Hub.Pos - p).Length() <= RunnerHubM)
                 {
                     // no more than the unit has room for, counting what the others already carry
-                    float room = (MaxAmmo - Ammo) * _stats.SupplyPerRound - _runners.Sum(o => o.Load);
+                    float room = (MaxAmmo - Ammo) / Mathf.Max(0.001f, _stats.RoundsPerSupply) - _runners.Sum(o => o.Load);
                     if (room > 0f) r.Load = r.Hub.Take(Mathf.Min(_stats.RunnerLoad, room));
                     TurnBack(r);
                 }
@@ -83,7 +83,7 @@ public partial class Unit
                 if ((home - p).Length() <= (InBuilding ? 2f : RunnerHomeM))
                 {
                     // the rest of the way he walks like everybody else
-                    Ammo = Mathf.Min(MaxAmmo, Ammo + r.Load / Mathf.Max(0.001f, _stats.SupplyPerRound));
+                    Ammo = Mathf.Min(MaxAmmo, Ammo + r.Load * _stats.RoundsPerSupply);
                     _runners.RemoveAt(i);
                     continue;
                 }

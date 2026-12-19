@@ -9,4 +9,4 @@ Tint = Color(0.36, 0.37, 0.3, 1)
 MoveSpeedMps = 8.0
 MaxAmmo = 0.0
 AmmoPerSoldier = false
-SupplyCapacity = 20000.0
+SupplyCapacity = 1000.0

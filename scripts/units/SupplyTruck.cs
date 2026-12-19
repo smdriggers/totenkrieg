@@ -50,7 +50,7 @@ public partial class SupplyTruck : SupplyCarrier
         base.Assign(h);
         Trips = 0;
         if (AtDepot() != null && Space > 0f) { Halt(); _leg = Leg.AtDepot; }
-        else if (Cargo >= 1f) GoToHub();
+        else if (Cargo >= SupplyHub.Least) GoToHub();
         else GoToDepot();
     }
 
@@ -60,7 +60,7 @@ public partial class SupplyTruck : SupplyCarrier
     /// Returns why not, or null.</summary>
     public string OrderUnloadHere()
     {
-        if (Cargo < 1f) return $"{UnitName} is empty";
+        if (Cargo < SupplyHub.Least) return $"{UnitName} is empty";
         var h = SupplyHub.Near(Anchor, SupplyHub.Settings.MergeM);
         if (h == null)
         {

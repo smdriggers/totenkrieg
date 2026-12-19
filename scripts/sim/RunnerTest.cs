@@ -31,7 +31,7 @@ public partial class Battle
             case 2:
                 if (SimTime < _hT0 + 5) break;
                 Check(_rSq.RunnersOut == 0, "empty hubs: nobody goes");
-                _rFar.Stock = 50000f; _rNear.Stock = 50000f; _rNear.Tie(_rGun); Next(); break;
+                _rFar.Stock = 1000f; _rNear.Stock = 1000f; _rNear.Tie(_rGun); Next(); break;
             case 3:
                 if (SimTime < _hT0 + 3) break;
                 Check(_rSq.RunnersOut == 12 && _rMg.RunnersOut == 1 && _rGun.RunnersOut == 2, $"a third of each, at most 12: squad of 200 sends {_rSq.RunnersOut}, MG team of 4 {_rMg.RunnersOut}, gun crew of 6 {_rGun.RunnersOut}");
@@ -41,8 +41,8 @@ public partial class Battle
                 for (int k = 0; k < _rSq.Ids.Length; k++)
                     if (!_rSq.IsRunner(_rSq.Ids[k]) && _rSq.RunnersOut == 12) _rHome = Mathf.Max(_rHome, (new Vector2(Soldiers.X[_rSq.Ids[k]], Soldiers.Z[_rSq.Ids[k]]) - _rSq.PlaceOf(k)).Length());
                 if (_rSq.RunnersOut + _rMg.RunnersOut + _rGun.RunnersOut > 0 && SimTime < _hT0 + 600) break;
-                Check(_rSq.Ammo == 3600f && _rMg.Ammo == 500f && _rGun.Ammo == 8f, $"back with 300 rounds a man, 500 for the MG, 4 shells each for the gun (squad {_rSq.Ammo}, MG {_rMg.Ammo}, gun {_rGun.Ammo}) after {SimTime - _hT0:F0} s");
-                Check(_rNear.Stock == 50000f - 200f && _rFar.Stock == 50000f - 4100f, $"the gun's came from the nearer hub, tied to it, the others' from the next ({_rNear.Stock:F0}, {_rFar.Stock:F0})");
+                Check(_rSq.Ammo == 3600f && _rMg.Ammo == 480f && _rGun.Ammo == 8f, $"back with 300 rounds a man, 480 for the MG, 4 shells each for the gun (squad {_rSq.Ammo}, MG {_rMg.Ammo}, gun {_rGun.Ammo}) after {SimTime - _hT0:F0} s");
+                Check(_rNear.Stock == 1000f - 4f && _rFar.Stock == 1000f - 68f, $"the gun's came from the nearer hub, tied to it, the others' from the next ({_rNear.Stock:F0}, {_rFar.Stock:F0})");
                 Check(_rHome < 2f, $"the other 188 stood still ({_rHome:F1} m)");
                 Next(); break;
             case 5:
@@ -86,7 +86,7 @@ public partial class Battle
             case 11:
                 if (!_rMg.InBuilding && SimTime < _hT0 + 100) break;
                 foreach (var h in SupplyHub.All().ToList()) h.Remove();
-                _rNear = SupplyHub.Create(OpenGround(_tBldMg, 120f)); _rNear.Stock = 300f;
+                _rNear = SupplyHub.Create(OpenGround(_tBldMg, 120f)); _rNear.Stock = 5f;
                 _rMg.Ammo = 0f; Next(); break;
             case 12:
                 if ((_rMg.Ammo == 0f || _rMg.RunnersOut > 0) && SimTime < _hT0 + 200) break;
@@ -96,7 +96,7 @@ public partial class Battle
                 if (SimTime < _hT0 + 30) break;
                 Check(_rMg.InBuilding && SoldiersInside(_rMg, _tBldMg) == 4, $"and goes back in ({SoldiersInside(_rMg, _tBldMg)}/4 inside)");
                 // ---- the last man stays, and a hub taken away under way sends them home
-                _rFar = SupplyHub.Create(OpenGround(_tBldMg, 250f)); _rFar.Stock = 5000f;
+                _rFar = SupplyHub.Create(OpenGround(_tBldMg, 250f)); _rFar.Stock = 100f;
                 foreach (var id in _rGun.Ids.Take(5)) Fell(id);
                 _rGun.Ammo = 0f; _rMg.Ammo = 0f; _rSq.Ammo = 1f;
                 Next(); break;

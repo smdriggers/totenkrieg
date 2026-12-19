@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using Godot;
 
 /// <summary>
-/// Anything that carries generic supply points: trucks and distribution teams. Unarmed. Left to itself, one that is stopped hands its
+/// Anything that carries generic supplies: trucks and distribution teams. Unarmed. Left to itself, one that is stopped hands its
 /// cargo to units in reach that are short of ammunition, the emptiest first. Assigned to a forward hub it works on its own (see the
 /// subclasses) until it gets a move order.
 /// </summary>
@@ -71,7 +71,7 @@ public partial class SupplyCarrier : Unit
 
     /// <summary>What it is doing, for the selection list and the card.</summary>
     public virtual string WorkText() =>
-        Loading > 0f ? "loading" : Unloading > 0f ? "unloading" : HandingOut > 0f ? "handing out supply" : Cargo < 1f ? "empty" : "carrying supply";
+        Loading > 0f ? "loading" : Unloading > 0f ? "unloading" : HandingOut > 0f ? "handing out supply" : Cargo < SupplyHub.Least ? "empty" : "carrying supply";
 
     // ---------------------------------------------------------------- where it is
 
@@ -139,9 +139,9 @@ public partial class SupplyCarrier : Unit
         float left = budget;
         foreach (var u in _short)
         {
-            float cost = Mathf.Max(0.001f, u.Stats.SupplyPerRound);
-            float points = Mathf.Min(left, (u.MaxAmmo - u.Ammo) * cost);
-            u.Ammo = Mathf.Min(u.MaxAmmo, u.Ammo + points / cost);
+            float per = Mathf.Max(0.001f, u.Stats.RoundsPerSupply), wants = (u.MaxAmmo - u.Ammo) / per;
+            float points = Mathf.Min(left, wants);
+            u.Ammo = points >= wants ? u.MaxAmmo : u.Ammo + points * per;
             left -= points;
             if (left <= 0f) break;
         }

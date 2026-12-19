@@ -62,7 +62,7 @@ Units start holding fire and zombies stand still until they hear something. Ther
 
 **Hubs for particular units.** A hub supplies every unit in its area until units are tied to it: select them, press **K** and click the hub, and its teams supply only those. Tie more the same way at any time. K with units that are all on it already takes them off, and with none left the hub is for everyone again. The hub's label lists its units, and blue lines show them while tying or when a tied unit is selected. Tying restricts the hub, not the unit: another hub that is open, or also has the unit on its list, still supplies it. The 400 m area still applies. A detachment stays on its company's hubs. If every tied unit is wiped out the hub stays reserved until another unit is tied (and untied, to open it).
 
-**Runners.** A unit that is completely out of ammunition sends runners to the nearest hub that has supplies and isn't tied to others, at any distance: a third of its living men, at most 12, at least 1, and never the last man. Unhurt men go first. Each runs at 4 m/s, takes what he can carry (rifleman 300 rounds, MG crewman 500, gunner 4 shells) and runs back to wherever the unit is by then, so a rifle squad gets up to 3,600 rounds, an MG team 500 and a gun 8 shells. They can be attacked on the way, without the cover of the unit's trench or building, and a man who falls loses his load. They don't avoid zombies. No hub with supplies: nobody goes until there is one. They go again only once the unit is empty again. The card shows how many are out. Numbers: `SupplySettings` and `RunnerLoad` in the unit stats.
+**Runners.** A unit that is completely out of ammunition sends runners to the nearest hub that has supplies and isn't tied to others, at any distance: a third of its living men, at most 12, at least 1, and never the last man. Unhurt men go first. Each runs at 4 m/s, takes what he can carry (rifleman 5 supplies, which is 300 rounds; MG crewman 8, 480 rounds; gunner 2, 4 shells) and runs back to wherever the unit is by then, so a rifle squad gets up to 3,600 rounds, an MG team 480 and a gun 8 shells. They can be attacked on the way, without the cover of the unit's trench or building, and a man who falls loses his load. They don't avoid zombies. No hub with supplies: nobody goes until there is one. They go again only once the unit is empty again. The card shows how many are out. Numbers: `SupplySettings` and `RunnerLoad` in the unit stats.
 
 **Distribution teams.** Six teams (6 men and a handcart, unarmed) start in front of the depot. Select them, press **L** and click a hub: each loads from the pile, walks to the unit in the hub's area (400 m, the big amber circle) with the smallest share of its ammunition left, counting what other teams are already bringing it, hands over, and goes on to the next or back for more. Only units below 80% get a delivery. Teams follow a unit that moves, go to the door of a garrisoned building, and wait at the hub when nobody is short or the pile is empty. They don't avoid zombies. A move order ends the work; without a hub a team works by hand like a truck (15 m ring), and loads when stopped at a hub or the depot.
 
@@ -94,13 +94,13 @@ Rifle fire (`data/stats_rifleman.tres`): 10 aimed rounds a minute per man, 120 r
 
 Ammunition and supply (`UnitStats`, in `data/stats_*.tres`; hub values in `data/supply_settings.tres`, depot values on the `SupplyDepot` node):
 
-| | Full load | Lasts (firing non-stop) | Supply points per round |
-|---|---|---|---|
-| Rifle squad | 120 rounds per soldier (200 men: 24,000) | 12 min | 1 |
-| MG team | 5,500 rounds | 5 min | 1 |
-| Light field gun | 50 shells | 5 min | 25 |
+| | Full load | Lasts (firing non-stop) | One supply is | Supplies to fill it |
+|---|---|---|---|---|
+| Rifle squad | 120 rounds per soldier (200 men: 24,000) | 12 min | 60 rounds | 400 |
+| MG team | 5,500 rounds | 5 min | 60 rounds | 92 |
+| Light field gun | 50 shells | 5 min | 2 shells | 25 |
 
-Supply truck: 20,000 points, 8 m/s, crew of 2, hands out 300 points/s in total to units within 60 m, unloads 1,000 points/s onto a hub. Distribution team: 3,000 points, 2.2 m/s, 6 men, hands out 300 points/s within 15 m, delivers to units below 80% (`DeliverBelow`), goes back for more when under 20% of its load is left (`ReloadBelow`). Hub: 400 m area, 30 m reach for loading and unloading, 500 points/s loaded per team, drops within 25 m join it. Depot: loads 2,000 points/s per truck within 60 m, endless.
+Supply truck: 1,000 supplies (60,000 rounds), 8 m/s, crew of 2, hands out 10 supplies/s in total to units within 60 m, unloads 50/s onto a hub. Distribution team: 100 supplies (6,000 rounds), 2.2 m/s, 6 men, hands out 10/s within 15 m, delivers to units below 80% (`DeliverBelow`), goes back for more when under 20% of its load is left (`ReloadBelow`). Hub: 400 m area, 30 m reach for loading and unloading, 20 supplies/s loaded per team, drops within 25 m join it. Depot: loads 100 supplies/s per truck within 60 m, endless.
 
 Light field gun scatter: shells land anywhere within 40 m of the aim point at maximum range (5,500 m), shrinking with range to no less than 16 m (`ScatterM`, `ScatterNearShare`). A fire-at-area order adds this on top of the circle.
 

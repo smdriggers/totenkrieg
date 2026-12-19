@@ -6,9 +6,9 @@
 script = ExtResource("1_sup01")
 HubReachM = 30.0
 ServiceRadiusM = 400.0
-PickupPerS = 500.0
+PickupPerS = 20.0
 MergeM = 25.0
 RunnerShare = 0.33333334
 RunnerMax = 12
 RunnerSpeedMps = 4.0
-PointsPerCrate = 2500.0
+PointsPerCrate = 125.0

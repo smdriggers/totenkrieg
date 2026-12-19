@@ -480,7 +480,7 @@ public partial class PlayerController : CanvasLayer
         var h = HubAt(p, at);
         if (h != null)
         {
-            if (h.Stock >= 1f) { Toast($"{h.HubName} still has {h.Stock:N0} supply on it"); return; }
+            if (h.Stock >= SupplyHub.Least) { Toast($"{h.HubName} still has {h.Stock:N0} supply on it"); return; }
             Toast($"{h.HubName} removed"); h.Remove(); return;
         }
         var problem = SupplyHub.Problem(at);

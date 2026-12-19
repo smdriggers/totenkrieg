@@ -64,21 +64,21 @@ public partial class UnitStats : Resource
     /// <summary>PLACEHOLDER: rounds (or shells) carried when full. Per living soldier if AmmoPerSoldier, otherwise for the whole unit.</summary>
     [Export] public float MaxAmmo { get; set; } = 60f;
     [Export] public bool AmmoPerSoldier { get; set; } = true;
-    /// <summary>PLACEHOLDER: supply points a truck spends to replace one round (or shell).</summary>
-    [Export] public float SupplyPerRound { get; set; } = 1f;
+    /// <summary>PLACEHOLDER: how many rounds (or shells) one supply replaces.</summary>
+    [Export] public float RoundsPerSupply { get; set; } = 60f;
 
-    /// <summary>PLACEHOLDER: supply points one runner brings back from a hub when the unit has run out.</summary>
-    [Export] public float RunnerLoad { get; set; } = 300f;
+    /// <summary>PLACEHOLDER: supplies one runner brings back from a hub when the unit has run out.</summary>
+    [Export] public float RunnerLoad { get; set; } = 5f;
 
     [ExportGroup("Supply trucks and teams")]
-    /// <summary>PLACEHOLDER: supply points carried when full. Only used by SupplyTruck and SupplyTeam.</summary>
+    /// <summary>PLACEHOLDER: supplies carried when full. Only used by SupplyTruck and SupplyTeam.</summary>
     [Export] public float SupplyCapacity { get; set; } = 0f;
     /// <summary>PLACEHOLDER: how far a stopped truck or team hands out supply, to a unit's nearest soldier.</summary>
     [Export] public float ResupplyRangeM { get; set; } = 60f;
-    /// <summary>PLACEHOLDER: supply points a truck or team hands out per second, to all units together.</summary>
-    [Export] public float ResupplyRatePerS { get; set; } = 300f;
-    /// <summary>PLACEHOLDER: supply points a truck puts on a forward hub per second.</summary>
-    [Export] public float UnloadRatePerS { get; set; } = 1000f;
+    /// <summary>PLACEHOLDER: supplies a truck or team hands out per second, to all units together.</summary>
+    [Export] public float ResupplyRatePerS { get; set; } = 10f;
+    /// <summary>PLACEHOLDER: supplies a truck puts on a forward hub per second.</summary>
+    [Export] public float UnloadRatePerS { get; set; } = 50f;
     /// <summary>PLACEHOLDER: a hub's distribution teams go to units with less than this share of their ammunition left.</summary>
     [Export] public float DeliverBelow { get; set; } = 0.8f;
     /// <summary>PLACEHOLDER: after a delivery, a team with less than this share of its load left goes back to the hub instead of on to the next unit.</summary>

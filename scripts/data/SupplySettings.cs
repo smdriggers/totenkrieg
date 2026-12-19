@@ -8,8 +8,8 @@ public partial class SupplySettings : Resource
     [Export] public float HubReachM { get; set; } = 30f;
     /// <summary>The hub's area: its distribution teams look after units with a soldier this close to it.</summary>
     [Export] public float ServiceRadiusM { get; set; } = 400f;
-    /// <summary>Supply points a distribution team loads per second from a hub.</summary>
-    [Export] public float PickupPerS { get; set; } = 500f;
+    /// <summary>Supplies a distribution team loads per second from a hub.</summary>
+    [Export] public float PickupPerS { get; set; } = 20f;
     /// <summary>Supplies dropped, or a hub placed, this close to an existing hub go to that hub instead of starting a new one.</summary>
     [Export] public float MergeM { get; set; } = 25f;
     /// <summary>A unit that is completely out of ammunition sends this share of its men to the nearest hub...</summary>
@@ -18,6 +18,6 @@ public partial class SupplySettings : Resource
     [Export] public int RunnerMax { get; set; } = 12;
     /// <summary>How fast runners go.</summary>
     [Export] public float RunnerSpeedMps { get; set; } = 4f;
-    /// <summary>How many supply points each crate drawn on a pile stands for.</summary>
-    [Export] public float PointsPerCrate { get; set; } = 2500f;
+    /// <summary>How many supplies each crate drawn on a pile stands for.</summary>
+    [Export] public float PointsPerCrate { get; set; } = 125f;
 }

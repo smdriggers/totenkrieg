@@ -8,8 +8,8 @@ public partial class SupplyDepot : Node3D
 
     /// <summary>PLACEHOLDER: trucks this close can load.</summary>
     [Export] public float RadiusM { get; set; } = 60f;
-    /// <summary>PLACEHOLDER: supply points loaded per second, for each truck.</summary>
-    [Export] public float RefillPerS { get; set; } = 2000f;
+    /// <summary>PLACEHOLDER: supplies loaded per second, for each truck.</summary>
+    [Export] public float RefillPerS { get; set; } = 100f;
     /// <summary>Drop the depot onto the terrain when the scene loads.</summary>
     [Export] public bool SnapToGround { get; set; } = true;
 

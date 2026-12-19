@@ -20,6 +20,8 @@ public partial class SupplyHub : Node3D
     public float Stock;
     public Vector2 Pos => new(GlobalPosition.X, GlobalPosition.Z);
 
+    /// <summary>Less than this on a pile or a cart counts as nothing: under one round, as a supply is many rounds.</summary>
+    public const float Least = 0.01f;
     const int MaxCrates = 24;
     readonly List<MeshInstance3D> _crates = new();
     Label3D _label;
@@ -55,7 +57,7 @@ public partial class SupplyHub : Node3D
         if (Engine.IsEditorHint() || Battle.I == null || _label == null) return;
         int show = Mathf.Min(MaxCrates, Mathf.CeilToInt(Stock / Mathf.Max(1f, Settings.PointsPerCrate)));
         for (int k = 0; k < _crates.Count; k++) _crates[k].Visible = k < show;
-        _label.Text = $"{HubName}  {(Stock < 1f ? "empty" : $"{Stock:N0}")}\n{Workers<SupplyTruck>()} truck(s)  {Workers<SupplyTeam>()} team(s)" + (Restricted ? "\n" + TiedText() : "");
+        _label.Text = $"{HubName}  {(Stock < SupplyHub.Least ? "empty" : $"{Stock:N0}")}\n{Workers<SupplyTruck>()} truck(s)  {Workers<SupplyTeam>()} team(s)" + (Restricted ? "\n" + TiedText() : "");
     }
 
     // ---------------------------------------------------------------- stock
