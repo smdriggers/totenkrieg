@@ -15,6 +15,7 @@ public partial class SupplyTruck : SupplyCarrier
     /// <summary>Full trips to the hub finished on the current loop.</summary>
     public int Trips { get; private set; }
 
+    public override bool CrewRides => true;
     protected override float PortraitCrewM => 2.2f;
 
     protected override Vector2[] BuildOffsets()

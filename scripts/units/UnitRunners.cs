@@ -75,7 +75,7 @@ public partial class Unit
                     if (room > 0f) r.Load = r.Hub.Take(Mathf.Min(_stats.RunnerLoad, room));
                     TurnBack(r);
                 }
-                else if (r.Route == null) { r.Goal = r.Hub.Pos; r.Route = NavPath.Find(p, r.Goal); r.Leg = 0; }
+                else if (r.Route == null) { r.Goal = r.Hub.Pos; r.Route = NavPath.FindFastest(p, r.Goal, _stats.RoadSpeed); r.Leg = 0; }
             }
             else
             {
@@ -87,9 +87,9 @@ public partial class Unit
                     _runners.RemoveAt(i);
                     continue;
                 }
-                if (r.Route == null || (now >= r.Look && (home - r.Goal).LengthSquared() > 25f)) { r.Goal = home; r.Route = NavPath.Find(p, home); r.Leg = 0; r.Look = now + 1.0; }
+                if (r.Route == null || (now >= r.Look && (home - r.Goal).LengthSquared() > 25f)) { r.Goal = home; r.Route = NavPath.FindFastest(p, home, _stats.RoadSpeed); r.Leg = 0; r.Look = now + 1.0; }
             }
-            if (r.Route != null) Run(r, ref p, SupplyHub.Settings.RunnerSpeedMps * dt);
+            if (r.Route != null) Run(r, ref p, SupplyHub.Settings.RunnerSpeedMps * (RoadNet.On(p) ? _stats.RoadSpeed : 1f) * dt);
             pool.X[r.Id] = p.X; pool.Z[r.Id] = p.Y;
         }
     }

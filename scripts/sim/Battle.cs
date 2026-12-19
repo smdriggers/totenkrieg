@@ -65,9 +65,11 @@ public partial class Battle : Node3D
         I = this;
         NavGrid.Reset(10000f);
         BuildingIndex.Reset();
+        RoadNet.Reset();
+        Wear.Reset();
     }
 
-    public override void _ExitTree() { Vision?.Dispose(); PerfLog.Stop(); }
+    public override void _ExitTree() { Wear.Clear(); Vision?.Dispose(); PerfLog.Stop(); }
 
     public override void _Ready()
     {
@@ -157,6 +159,7 @@ public partial class Battle : Node3D
         Soldiers.Step(dt, Horde); pt = PerfLog.Add(PerfLog.P.Soldiers, pt);
         foreach (var u in Units) { u.Step(dt, SimTime); pt = PerfLog.Add(u is ArtilleryGun ? PerfLog.P.Guns : PerfLog.P.Units, pt); }
         for (int i = Units.Count - 1; i >= 0; i--) Units[i].TickRejoin();     // may remove that unit from the list
+        Wear.Step(Units, Soldiers);
         _visT -= dt;
         if (_visT <= 0f) { _visT = 0.3f; var vsw = Stopwatch.StartNew(); Vision.Update(Units, Soldiers); LastVisionMs = vsw.Elapsed.TotalMilliseconds; }
         PerfLog.Add(PerfLog.P.Vision, pt);
@@ -179,6 +182,7 @@ public partial class Battle : Node3D
             if (steps > 0) LastStepMs = sw.Elapsed.TotalMilliseconds / steps;
             CheckOutcome();
         }
+        Wear.Push(delta);
         var rs = Stopwatch.StartNew();
         var cam = GetViewport().GetCamera3D();
         Vector3 cp = cam != null ? cam.GlobalPosition : Vector3.Zero;
@@ -959,12 +963,12 @@ public partial class Battle : Node3D
     void AutoTest(float real)
     {
         _autoRealT += real;
-        bool scripted = _autoMode is "trenchfire" or "garrison" or "split" or "merge" or "card" or "walkpast" or "supply" or "hubs" or "runners" or "snag" or "bounds" or "rifles";
+        bool scripted = _autoMode is "trenchfire" or "garrison" or "split" or "merge" or "card" or "walkpast" or "supply" or "hubs" or "runners" or "snag" or "bounds" or "rifles" or "roads";
         if (_autoRealT > 1f && scripted)
         {
             _tSquad ??= Units.Find(u => u is RifleSquad);
             _tMg ??= Units.Find(u => u is MgTeam);
-            if (_autoMode == "trenchfire") AutoTrenchFire(); else if (_autoMode == "garrison") AutoGarrison(); else if (_autoMode == "split") AutoSplit(); else if (_autoMode == "merge") AutoMerge(); else if (_autoMode == "walkpast") AutoWalkPast(); else if (_autoMode == "supply") AutoSupply(); else if (_autoMode == "hubs") AutoHubs(); else if (_autoMode == "runners") AutoRunners(); else if (_autoMode == "snag") AutoSnag(); else if (_autoMode == "bounds") AutoBounds(); else if (_autoMode == "rifles") AutoRifles(); else AutoCard();
+            if (_autoMode == "trenchfire") AutoTrenchFire(); else if (_autoMode == "garrison") AutoGarrison(); else if (_autoMode == "split") AutoSplit(); else if (_autoMode == "merge") AutoMerge(); else if (_autoMode == "walkpast") AutoWalkPast(); else if (_autoMode == "supply") AutoSupply(); else if (_autoMode == "hubs") AutoHubs(); else if (_autoMode == "runners") AutoRunners(); else if (_autoMode == "snag") AutoSnag(); else if (_autoMode == "bounds") AutoBounds(); else if (_autoMode == "rifles") AutoRifles(); else if (_autoMode == "roads") AutoRoads(); else AutoCard();
         }
         if (_autoPhase == 0 && _autoRealT > 1f && !scripted)
         {

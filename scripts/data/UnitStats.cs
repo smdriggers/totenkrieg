@@ -15,6 +15,12 @@ public partial class UnitStats : Resource
     /// <summary>PLACEHOLDER: soldiers that fall behind their place run at this multiple of walking speed to catch up.</summary>
     [Export] public float RunMultiplier { get; set; } = 2.2f;
 
+    /// <summary>PLACEHOLDER: on a road the unit moves this many times as fast. Also decides how big a detour by road is worth it.</summary>
+    [Export] public float RoadSpeed { get; set; } = 1.4f;
+
+    /// <summary>PLACEHOLDER: how much the unit's vehicle, gun or cart wears open ground, in men walking over it. Its men count 1 each.</summary>
+    [Export] public float GroundWear { get; set; } = 0f;
+
     /// <summary>PLACEHOLDER: how far this unit can see over open, level ground (blocked by terrain, forest, buildings, hedges).</summary>
     [Export] public float VisionRangeM { get; set; } = 600f;
 

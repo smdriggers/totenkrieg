@@ -75,7 +75,7 @@ func _make_resources() -> Dictionary:
 	d["stats_mg"] = _save(u, "res://data/stats_mg_team.tres")
 
 	u = _cs("data/UnitStats.cs")
-	u.set("DisplayName", "Light field gun"); u.set("Tint", Color(0.34, 0.34, 0.30)); u.set("MoveSpeedMps", 1.3)
+	u.set("DisplayName", "Light field gun"); u.set("Tint", Color(0.34, 0.34, 0.30)); u.set("MoveSpeedMps", 1.3); u.set("RoadSpeed", 1.5); u.set("GroundWear", 25.0)
 	u.set("MinRangeM", 300.0); u.set("MaxRangeM", 5500.0); u.set("ReloadS", 6.0); u.set("FlightTimeS", 8.0)
 	u.set("ScatterM", 40.0); u.set("ScatterNearShare", 0.4); u.set("BlastRadiusM", 12.0); u.set("BlastKillChance", 0.85)
 	u.set("FireSound", d["snd_gun"])   # BurstSound left empty: shell bursts no longer lure zombies (set it to re-enable)
@@ -83,7 +83,7 @@ func _make_resources() -> Dictionary:
 	d["stats_gun"] = _save(u, "res://data/stats_light_gun.tres")
 
 	u = _cs("data/UnitStats.cs")
-	u.set("DisplayName", "Supply truck"); u.set("Tint", Color(0.36, 0.37, 0.30)); u.set("MoveSpeedMps", 8.0)
+	u.set("DisplayName", "Supply truck"); u.set("Tint", Color(0.36, 0.37, 0.30)); u.set("MoveSpeedMps", 8.0); u.set("RoadSpeed", 1.6); u.set("GroundWear", 40.0)
 	u.set("MaxAmmo", 0.0); u.set("AmmoPerSoldier", false)
 	u.set("SupplyCapacity", 1000.0); u.set("ResupplyRangeM", 60.0); u.set("ResupplyRatePerS", 10.0)
 	d["stats_truck"] = _save(u, "res://data/stats_supply_truck.tres")
@@ -92,6 +92,7 @@ func _make_resources() -> Dictionary:
 	u.set("DisplayName", "Distribution team"); u.set("Tint", Color(0.50, 0.42, 0.28))
 	u.set("MaxAmmo", 0.0); u.set("AmmoPerSoldier", false)
 	u.set("SupplyCapacity", 100.0); u.set("ResupplyRangeM", 15.0)
+	u.set("RoadSpeed", 1.5); u.set("GroundWear", 8.0)
 	d["stats_team"] = _save(u, "res://data/stats_supply_team.tres")
 	return d
 

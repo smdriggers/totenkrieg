@@ -57,7 +57,7 @@ public partial class FieldPatch : Node3D
                 foreach (var v in new[] { a, cc, b, b, cc, d }) { st.SetColor(c); st.SetNormal(Vector3.Up); st.AddVertex(v); }
             }
         var mesh = st.Commit();
-        mesh.SurfaceSetMaterial(0, Drape.VertexColorMaterial());
+        mesh.SurfaceSetMaterial(0, Wear.GroundMaterial());
         _mi = new MeshInstance3D { Name = "Mesh", Mesh = mesh, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
         AddChild(_mi);
     }
