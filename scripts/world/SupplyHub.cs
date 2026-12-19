@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 
 /// <summary>
@@ -54,7 +55,7 @@ public partial class SupplyHub : Node3D
         if (Engine.IsEditorHint() || Battle.I == null || _label == null) return;
         int show = Mathf.Min(MaxCrates, Mathf.CeilToInt(Stock / Mathf.Max(1f, Settings.PointsPerCrate)));
         for (int k = 0; k < _crates.Count; k++) _crates[k].Visible = k < show;
-        _label.Text = $"{HubName}  {(Stock < 1f ? "empty" : $"{Stock:N0}")}\n{Workers<SupplyTruck>()} truck(s)  {Workers<SupplyTeam>()} team(s)";
+        _label.Text = $"{HubName}  {(Stock < 1f ? "empty" : $"{Stock:N0}")}\n{Workers<SupplyTruck>()} truck(s)  {Workers<SupplyTeam>()} team(s)" + (Restricted ? "\n" + TiedText() : "");
     }
 
     // ---------------------------------------------------------------- stock
@@ -68,6 +69,41 @@ public partial class SupplyHub : Node3D
         int n = 0;
         foreach (var u in Battle.I.Units) if (u is T c && c.Hub == this && c.AliveSoldiers > 0) n++;
         return n;
+    }
+
+    // ---------------------------------------------------------------- who it is for
+
+    readonly List<Unit> _tied = new();
+    /// <summary>Reserved for particular units. If not, it is for every unit in its area.</summary>
+    public bool Restricted => _tied.Count > 0;
+    public bool IsTied(Unit u) => _tied.Contains(u);
+    /// <summary>Whether this hub's teams may supply u.</summary>
+    public bool Serves(Unit u) => !Restricted || _tied.Contains(u);
+    /// <summary>The tied units that still have anyone left.</summary>
+    public IEnumerable<Unit> Tied => _tied.Where(u => IsInstanceValid(u) && u.AliveSoldiers > 0);
+
+    /// <summary>Reserve the hub for u, besides any units it is already reserved for.</summary>
+    public void Tie(Unit u)
+    {
+        _tied.RemoveAll(x => !IsInstanceValid(x) || x.AliveSoldiers == 0);
+        if (!_tied.Contains(u)) _tied.Add(u);
+    }
+
+    /// <summary>No longer for u. With the last living one untied the hub is open to every unit again.</summary>
+    public void Untie(Unit u) { _tied.Remove(u); if (!Tied.Any()) _tied.Clear(); }
+
+    /// <summary>A detachment was split off a company: it stays on the same hubs.</summary>
+    public static void OnSplit(Unit company, Unit detachment) { foreach (var h in All()) if (h.IsTied(company)) h.Tie(detachment); }
+    /// <summary>gone fell in with into: a hub reserved for gone is now reserved for into.</summary>
+    public static void OnMerge(Unit gone, Unit into) { foreach (var h in All()) if (h._tied.Remove(gone) && !h._tied.Contains(into)) h._tied.Add(into); }
+
+    /// <summary>"only Squad 1, Squad 2" for the label; empty when the hub is for everyone.</summary>
+    public string TiedText()
+    {
+        if (!Restricted) return "";
+        var names = Tied.Select(u => u.UnitName).ToList();
+        if (names.Count == 0) return "reserved, but nobody is left";
+        return "only " + string.Join(", ", names.Take(4)) + (names.Count > 4 ? $" +{names.Count - 4}" : "");
     }
 
     // ---------------------------------------------------------------- finding, making and removing hubs

@@ -63,7 +63,7 @@ public partial class SupplyTeam : SupplyCarrier
         return $"supplying from {Hub.HubName}: " + _job switch
         {
             Job.ToHub => "going to the hub",
-            Job.AtHub => Loading > 0f ? "loading" : Hub.Stock < 1f && Cargo < 1f ? "waiting, the hub is empty" : "waiting, nobody nearby needs ammunition",
+            Job.AtHub => Loading > 0f ? "loading" : Hub.Stock < 1f && Cargo < 1f ? "waiting, the hub is empty" : Hub.Restricted ? "waiting, none of its units nearby needs ammunition" : "waiting, nobody nearby needs ammunition",
             Job.ToUnit => $"on the way to {_to?.UnitName}",
             _ => $"handing over to {_to?.UnitName}"
         };
@@ -137,8 +137,8 @@ public partial class SupplyTeam : SupplyCarrier
 
     // ---------------------------------------------------------------- who to supply
 
-    /// <summary>Still there and short of at least one round.</summary>
-    static bool InNeed(Unit u) => u != null && IsInstanceValid(u) && u.Active && u.AliveSoldiers > 0 && u.Armed && u.MaxAmmo - u.Ammo >= 1f;
+    /// <summary>Still there, one this hub is for, and short of at least one round.</summary>
+    bool InNeed(Unit u) => u != null && IsInstanceValid(u) && u.Active && u.AliveSoldiers > 0 && u.Armed && MaySupply(u) && u.MaxAmmo - u.Ammo >= 1f;
     bool InArea(Unit u) => u.DistanceToSoldiers(Hub.Pos) <= SupplyHub.Settings.ServiceRadiusM;
 
     /// <summary>The unit in the hub's area with the smallest share of its ammunition, counting what other teams are already bringing it.</summary>

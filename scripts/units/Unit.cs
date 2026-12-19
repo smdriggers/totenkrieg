@@ -536,6 +536,7 @@ public partial class Unit : Node3D
         d.Active = true; d.Anchor = pos; d.Heading = heading; d.AliveSoldiers = n;
         foreach (var id in d.Ids) pool.Transfer(id, d);
         Battle.I.Units.Add(d);
+        SupplyHub.OnSplit(this, d);
         d.ReassignSlots();
 
         // this unit closes up where it is
@@ -713,6 +714,7 @@ public partial class Unit : Node3D
 
         d.Ids = System.Array.Empty<int>(); d.AliveSoldiers = 0; d.Active = false; d.Rejoining = false;
         Battle.I.Units.Remove(d);
+        SupplyHub.OnMerge(d, this);
         Battle.I.NotifyMerged(d, this);
         d.QueueFree();
     }

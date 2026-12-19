@@ -32,6 +32,8 @@ public partial class Battle
     readonly Dictionary<SupplyCarrier, (bool moving, float cargo)> _hLook = new();
     void Next() { _tStage++; _hT0 = SimTime; }
 
+    Unit[] _tie;
+
     void AutoHubs()
     {
         var ui = GetNode<PlayerController>("Player");
@@ -178,6 +180,57 @@ public partial class Battle
                 if (SimTime < _hT0 + 200) break;
                 Check(_hA.Working && _hA.Delivering == null && _hA.Stopped && (_hA.Anchor - _h1.Pos).Length() < 30f, "the team comes back when the unit it was going to is wiped out");
                 Check(_h1.Workers<SupplyTruck>() == 0 && _h1.Workers<SupplyTeam>() == 1, "a lost truck no longer counts at the hub");
+                // ---- a hub reserved for two squads
+                _tie = Units.FindAll(u => u is RifleSquad && !u.IsDetachment).Skip(1).Take(3).ToArray();
+                foreach (var u in Units) u.Ammo = u.MaxAmmo;
+                _h1 = SupplyHub.Create(_hAt); _h1.Stock = 100000f;
+                _hA.PlaceAt(_hAt + new Vector2(8f, 0f), 0f); _hB.PlaceAt(_hAt + new Vector2(-8f, 0f), 0f);
+                for (int i = 0; i < 3; i++) _tie[i].PlaceAt(_hAt + new Vector2(-100f, -90f + i * 90f), 0f);
+                Look(_hAt); Next(); break;
+            case 23:
+                Click(ScreenOf(_tie[0].Anchor)); Key(Godot.Key.K); Click(ScreenOf(_hAt)); Next(); break;
+            case 24:
+                Check(_h1.Restricted && _h1.IsTied(_tie[0]) && !_h1.Serves(_tie[1]), $"K and a click reserve the hub for the selected squad ({_h1.TiedText()})");
+                Click(ScreenOf(_tie[1].Anchor)); Key(Godot.Key.K); Click(ScreenOf(_hAt)); Next(); break;
+            case 25:
+                Check(_h1.IsTied(_tie[0]) && _h1.IsTied(_tie[1]) && !_h1.IsTied(_tie[2]), $"a second squad is added to it ({_h1.TiedText()})");
+                // the squad that isn't on the list is the emptiest, and stands right against one that is
+                _tie[2].PlaceAt(_tie[1].Anchor + new Vector2(0f, 12f), 0f);
+                _tie[0].Ammo = _tie[1].Ammo = 6000f; _tie[2].Ammo = 10f;
+                _hA.Assign(_h1); _hB.Assign(_h1); Next(); break;
+            case 26:
+                if ((_tie[0].StoreLeft < 0.8f || _tie[1].StoreLeft < 0.8f) && SimTime < _hT0 + 900) break;
+                Check(_tie[0].StoreLeft >= 0.8f && _tie[1].StoreLeft >= 0.8f, $"the two reserved squads were supplied in {SimTime - _hT0:F0} s");
+                Check(_tie[2].Ammo == 10f, $"the third got nothing, even standing beside one of them ({_tie[2].StoreText})");
+                Next(); break;
+            case 27:
+                if (SimTime < _hT0 + 150) break;
+                Check(_tie[2].Ammo == 10f && _hA.Stopped && _hB.Stopped, $"the teams wait rather than go to it ({_hA.WorkText()})");
+                _h1.Tie(_tie[2]); Next(); break;
+            case 28:
+                if (_tie[2].Ammo < 1000f && SimTime < _hT0 + 300) break;
+                Check(_tie[2].Ammo >= 1000f, $"specified later, it is supplied too ({_tie[2].StoreText})");
+                // ---- splitting, rejoining, untying
+                _h1.Untie(_tie[2]); _h1.Untie(_tie[1]);
+                _tDet = _tie[0].Split(50);
+                Check(_h1.IsTied(_tDet) && _h1.Serves(_tDet) && !_h1.Serves(_tie[1]), "a detachment stays on its company's hub");
+                _h1.Untie(_tie[0]);
+                Check(_h1.Restricted && !_h1.Serves(_tie[0]), "the company can be taken off and the detachment left on");
+                _tDet.OrderRejoin(); Next(); break;
+            case 29:
+                if (Units.Contains(_tDet) && SimTime < _hT0 + 60) break;
+                Check(_h1.Restricted && _h1.IsTied(_tie[0]) && !_h1.Serves(_tie[1]), "when it rejoins, the company takes its place; the hub isn't opened to all");
+                Look(_tie[0].Anchor); Next(); break;
+            case 30: Click(ScreenOf(_tie[0].Anchor)); Key(Godot.Key.K); Look(_hAt); Next(); break;
+            case 31: Click(ScreenOf(_hAt)); Next(); break;
+            case 32:
+                Check(!_h1.Restricted && _h1.Serves(_tie[2]), "K again takes the last squad off, and the hub is for everyone");
+                _h1.Tie(_tie[1]); foreach (var id in _tie[1].Ids) Fell(id); Next(); break;
+            case 33:
+                if (SimTime < _hT0 + 2) break;
+                Check(_h1.Restricted && !_h1.Serves(_tie[0]) && !_h1.Tied.Any(), $"a wiped-out squad doesn't open the hub to others ({_h1.TiedText()})");
+                _h1.Tie(_tie[0]); _h1.Untie(_tie[0]);
+                Check(!_h1.Restricted, "tying and untying another squad opens it again");
                 GD.Print($"[Check] hubs done, failures={_tFails}");
                 GetTree().Quit(); Next(); break;
         }

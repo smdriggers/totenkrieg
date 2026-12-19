@@ -125,13 +125,16 @@ public partial class SupplyCarrier : Unit
         Cargo += load; Loading = load / dt;
     }
 
+    /// <summary>Whether u may have some of this load: a hub can be reserved for particular units.</summary>
+    protected bool MaySupply(Unit u) => Hub == null || Hub.Serves(u);
+
     /// <summary>Hand out up to budget points, the unit with the smallest share of its ammunition first. Returns the points handed out.</summary>
     protected float Resupply(float budget)
     {
         if (budget <= 0f) return 0f;
         _short.Clear();
         foreach (var u in Battle.I.Units)
-            if (u.AliveSoldiers > 0 && u.Ammo < u.MaxAmmo && Reaches(u)) _short.Add(u);
+            if (u.AliveSoldiers > 0 && u.Ammo < u.MaxAmmo && MaySupply(u) && Reaches(u)) _short.Add(u);
         _short.Sort((a, b) => a.StoreLeft.CompareTo(b.StoreLeft));
         float left = budget;
         foreach (var u in _short)

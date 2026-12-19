@@ -24,6 +24,7 @@ From a terminal: `dotnet build` then `Godot_..._mono_win64.exe --path .`
 | Unit card: **Split** | select one infantry company to see its card; Split opens a slider for the share to break off as a detachment (Confirm / Cancel, Esc cancels) |
 | B, then LMB | mark a forward supply hub (on an empty hub: remove it) |
 | L, then LMB | selected trucks and distribution teams work for the clicked hub (open ground: start one there) |
+| K, then LMB on a hub | reserve the hub for the selected units; with units already on it, take them off |
 | U | selected trucks unload where they stand |
 | G | dig in (digs a trench across the unit's front over time; guns and trucks can't) |
 | WASD / screen edges | pan (Shift = faster) |
@@ -54,6 +55,8 @@ Units start holding fire and zombies stand still until they hear something. Ther
 * **By hand.** A truck without a hub that is stopped hands supply to every unit within its gold ring that is short of ammunition, the emptiest (by percentage) first. To load, park it inside the depot's ring (shown while a truck or team is selected); the depot never runs out for now.
 
 **Forward supply hubs.** A hub is a pile of supplies on open ground; its label shows how much is on it and how many trucks and teams work for it, and the crates pile up with the stock. Press **B** and click to mark an empty one (green preview = allowed, red = not: in a building, off the map or beside the depot); B on an empty hub removes it and stops whoever worked for it. A pile holds any amount. It does nothing by itself: distribution teams take the supplies to the units. Hubs can also be placed in the level (`SupplyHub` node, `StartStock`).
+
+**Hubs for particular units.** A hub supplies every unit in its area until units are tied to it: select them, press **K** and click the hub, and its teams supply only those. Tie more the same way at any time. K with units that are all on it already takes them off, and with none left the hub is for everyone again. The hub's label lists its units, and blue lines show them while tying or when a tied unit is selected. Tying restricts the hub, not the unit: another hub that is open, or also has the unit on its list, still supplies it. The 400 m area still applies. A detachment stays on its company's hubs. If every tied unit is wiped out the hub stays reserved until another unit is tied (and untied, to open it).
 
 **Distribution teams.** Six teams (6 men and a handcart, unarmed) start in front of the depot. Select them, press **L** and click a hub: each loads from the pile, walks to the unit in the hub's area (400 m, the big amber circle) with the smallest share of its ammunition left, counting what other teams are already bringing it, hands over, and goes on to the next or back for more. Only units below 80% get a delivery. Teams follow a unit that moves, go to the door of a garrisoned building, and wait at the hub when nobody is short or the pile is empty. They don't avoid zombies. A move order ends the work; without a hub a team works by hand like a truck (15 m ring), and loads when stopped at a hub or the depot.
 
