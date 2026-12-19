@@ -137,6 +137,7 @@ public partial class UnitCard : PanelContainer
     }
 
     public string HealthText => _health.Text;
+    public string StatusText => _status.Text;
     /// <summary>What the ammo (trucks: cargo) line says, e.g. "Ammo 5,500 / 5,500".</summary>
     public string StoreShown => $"{_store.Text} {_storeNumbers.Text}";
     /// <summary>How full the ammo (trucks: cargo) bar is drawn (0-1).</summary>

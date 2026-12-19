@@ -3,7 +3,7 @@ using System.Linq;
 using Godot;
 
 /// <summary>Where the unit is going or what position it holds. Independent of its fire order.</summary>
-public enum OrderKind { Idle, Move, Occupy, Garrison }
+public enum OrderKind { Idle, Move, Occupy, Garrison, Bound }
 /// <summary>When the unit shoots. Independent of its position: a unit in a trench or a building can be set to any of these.</summary>
 public enum FireOrder { HoldFire, AtWill, AtPoint }
 
@@ -242,7 +242,7 @@ public partial class Unit : Node3D
     public Vector2 PlaceOf(int k)
     {
         var s = SlotWorld(k);
-        if ((Order == OrderKind.Move || Order == OrderKind.Idle) && _reach != null && k < _reach.Length) s = Anchor + (s - Anchor) * _reach[k];
+        if ((Order is OrderKind.Move or OrderKind.Idle or OrderKind.Bound) && _reach != null && k < _reach.Length) { var c = CentreOf(k); s = c + (s - c) * _reach[k]; }
         return s;
     }
 
@@ -254,13 +254,14 @@ public partial class Unit : Node3D
         return $"los={(_losBlocked != null && _losBlocked[k])} routeT={(_routeT != null ? _routeT[k] : 0):F1} reach={(_reach != null ? _reach[k] : 1):F2} gridBlocked={NavGrid.Blocked(x, z)} route={(r == null ? "none" : string.Join(" ", r.Skip(_sRouteI[k]).Select(v => $"({v.X:F0},{v.Y:F0})")))} anchor={Anchor} place={PlaceOf(k)} slot={SlotWorld(k)}" + NavGrid.Dump(x, z, 6);
     }
 
-    /// <summary>Soldier k's place in the unit's open-ground formation round the anchor.</summary>
+    /// <summary>Soldier k's place in the unit's open-ground formation round the anchor (moving by halves: round his half's line).</summary>
     Vector2 FormationSlot(int k)
     {
         float s = Mathf.Sin(Heading), c = Mathf.Cos(Heading);
         var o = Offsets[Mathf.Min(k, Offsets.Length - 1)];
+        var at = CentreOf(k);
         // right = (c, -s), forward = (s, c)
-        return new Vector2(Anchor.X + c * o.X + s * o.Y, Anchor.Y - s * o.X + c * o.Y);
+        return new Vector2(at.X + c * o.X + s * o.Y, at.Y - s * o.X + c * o.Y);
     }
     bool InTrenchSlotsActive => Order == OrderKind.Occupy && OccupyTrench != null;
 
@@ -310,7 +311,7 @@ public partial class Unit : Node3D
     {
         HaltIfMarching();
         Fire = FireOrder.AtPoint; FirePos = p; OrderRadius = radius;
-        if (!InPosition)
+        if (!InPosition && !Bounding)
         {
             var d = p - Anchor;
             if (d.LengthSquared() > 1f) Heading = Mathf.Atan2(d.X, d.Y);
@@ -721,7 +722,7 @@ public partial class Unit : Node3D
     bool Garrisoned => Order == OrderKind.Garrison && InBuilding && GarrisonBuilding != null;
 
     /// <summary>Where a shot at target leaves from: the window facing it when garrisoned, else the unit's centre.</summary>
-    Vector2 FireOrigin(Vector2 target) => Garrisoned ? GarrisonBuilding.WindowToward(target) : Anchor;
+    Vector2 FireOrigin(Vector2 target) => Garrisoned ? GarrisonBuilding.WindowToward(target) : _fireFrom;
 
     void ComputeTrenchSlots(Trench t)
     {
@@ -792,6 +793,7 @@ public partial class Unit : Node3D
                     }
                     break;
                 }
+            case OrderKind.Bound: TickBound(dt); break;
             case OrderKind.Occupy:
                 {
                     var d = OrderPos - Anchor;
@@ -864,7 +866,7 @@ public partial class Unit : Node3D
 
         // individual soldiers walk toward their slots
         float walk = _stats.MoveSpeedMps * 1.1f * dt, run = _stats.MoveSpeedMps * _stats.RunMultiplier * dt;
-        float lagSum = 0f; int lagN = 0;
+        float lagSum = 0f, bLag = 0f; int lagN = 0, bLagN = 0;
         if (_stuckT == null || _stuckT.Length != Ids.Length)
         {
             _stuckT = new float[Ids.Length]; _routeT = new float[Ids.Length]; _reach = new float[Ids.Length]; _losBlocked = new bool[Ids.Length];
@@ -876,7 +878,7 @@ public partial class Unit : Node3D
         _losT -= dt;
         bool pass = _losT <= 0f;
         if (pass) _losT = 0.5f;
-        bool formation = Order == OrderKind.Move || Order == OrderKind.Idle;
+        bool formation = Order is OrderKind.Move or OrderKind.Idle or OrderKind.Bound;
         for (int k = 0; k < Ids.Length; k++)
         {
             int id = Ids[k];
@@ -900,13 +902,16 @@ public partial class Unit : Node3D
             // outside the walls, so nobody is sent to stand in a house he wasn't ordered into (or left pressed against it)
             if (formation && !walkOut)
             {
-                if (pass) _reach[k] = Walls.OutsideFraction(Anchor, s);
-                s = Anchor + (s - Anchor) * _reach[k];
+                var centre = CentreOf(k);
+                if (pass) _reach[k] = Walls.OutsideFraction(centre, s);
+                s = centre + (s - centre) * _reach[k];
             }
             if (walkOut) { var tb = BuildingIndex.At(s.X, s.Y); if (tb != null) s = tb.PushedOut(s, 1f); }
             float dx = s.X - x, dz = s.Y - z;
             float d2 = dx * dx + dz * dz;
             lagSum += Mathf.Sqrt(d2); lagN++;
+            bool rushing = Bounding && _running && HalfOf(k) == _mover;
+            if (Bounding && (rushing || !_running)) { bLag += Mathf.Sqrt(d2); bLagN++; }
             if (!direct)
             {
                 if (pass) _losBlocked[k] = d2 > 9f && !Walls.Clear(new Vector2(x, z), s);
@@ -934,7 +939,7 @@ public partial class Unit : Node3D
             }
             if (d2 < 0.01f) continue;
             float d = Mathf.Sqrt(d2);
-            float m = Mathf.Min((d > 2.5f ? run : walk) * (0.94f + 0.12f * ((k * 37) % 17) / 16f), d) / d;
+            float m = Mathf.Min((d > 2.5f || rushing ? run : walk) * (0.94f + 0.12f * ((k * 37) % 17) / 16f), d) / d;
             float ox = x, oz = z;
             if (direct) { x += dx * m; z += dz * m; }
             else Walls.Move(ref x, ref z, dx * m, dz * m);
@@ -951,6 +956,7 @@ public partial class Unit : Node3D
         }
 
         _lag = lagN > 0 ? lagSum / lagN : 0f;
+        _bLag = bLagN > 0 ? bLag / bLagN : 0f;
         TickFire(dt, now, alive);
     }
 
@@ -1030,6 +1036,7 @@ public partial class Unit : Node3D
             alive.Sort(st, len, Comparer<int>.Create((a, b) => Rgt(a).CompareTo(Rgt(b))));
         }
         Ids = alive.Concat(dead).ToArray();
+        if (Bounding) AssignHalves();
     }
 
     // ---------------------------------------------------------------- direct fire (rifles, MGs)
@@ -1039,9 +1046,10 @@ public partial class Unit : Node3D
     float _areaStop = -1f;          // >= 0: area fire is blocked this far along the line to FirePos
     int _facing;                    // garrison: soldiers at windows facing the current target
     public int RoundsFired;         // rounds fired so far, each costing one of Ammo (tests / debugging)
-    /// <summary>Standing still somewhere it can shoot from: open ground, in its trench, or at the windows of its building.
-    /// Units don't fire on the march or while still getting into position.</summary>
-    protected bool Settled => Order == OrderKind.Idle || (Order == OrderKind.Occupy && InTrench) || Garrisoned;
+    Vector2 _fireFrom;              // the middle of the men who are firing
+    /// <summary>Somewhere it can shoot from: standing on open ground, in its trench, at the windows of its building, or moving by
+    /// halves with one of them covering. Units don't fire on the march or while still getting into position.</summary>
+    protected bool Settled => Order is OrderKind.Idle or OrderKind.Bound || (Order == OrderKind.Occupy && InTrench) || Garrisoned;
     protected bool CanFireNow => Fire != FireOrder.HoldFire && Settled;
 
     /// <summary>Garrison: how many soldiers are at windows on the walls facing p (only they can fire at it).</summary>
@@ -1062,20 +1070,22 @@ public partial class Unit : Node3D
     {
         var horde = Battle.I.Horde; var rng = Battle.I.Rng;
         bool shooting = false;
+        if (!Bounding) _fireFrom = Anchor;
         if (CanFireNow && Ammo >= 1f)
         {
             _targetCool -= dt;
             if (_targetCool <= 0f)
             {
                 _targetCool = 0.25f;
+                _fireFrom = FiringCentre();
                 if (Fire == FireOrder.AtPoint)
                 {
                     horde.GatherNear(FirePos, Mathf.Max(_stats.FireAreaRadiusM, OrderRadius), 64, Targets);
-                    Targets.RemoveAll(i => (horde.PosOf(i) - Anchor).Length() > _stats.RangeM);
+                    Targets.RemoveAll(i => (horde.PosOf(i) - _fireFrom).Length() > _stats.RangeM);
                 }
                 else
                 {
-                    horde.GatherNear(Anchor, _stats.RangeM, 64, Targets);
+                    horde.GatherNear(_fireFrom, _stats.RangeM, 64, Targets);
                 }
                 // line of sight: units only engage zombies somebody can see (fog of war)
                 // direct fire: relief, ramparts, piles, trees and buildings between us and the target stop the bullet.
@@ -1083,7 +1093,7 @@ public partial class Unit : Node3D
                 // there are enough clear ones to keep firing between scans.
                 var vis = Battle.I.Vision;
                 _scan.Clear();
-                foreach (var i in Targets) { var p = horde.PosOf(i); _scan.Add(((p - Anchor).LengthSquared(), i)); }
+                foreach (var i in Targets) { var p = horde.PosOf(i); _scan.Add(((p - _fireFrom).LengthSquared(), i)); }
                 _scan.Sort((a, b) => a.d2.CompareTo(b.d2));
                 Targets.Clear();
                 foreach (var (_, i) in _scan)
@@ -1104,10 +1114,10 @@ public partial class Unit : Node3D
             }
             // "Fire" at a point shoots at that area whether or not anything is in it (suppressive / bait fire).
             // "Hold position" only fires when a zombie is in range.
-            bool areaFire = Fire == FireOrder.AtPoint && (FirePos - Anchor).Length() <= _stats.RangeM;
+            bool areaFire = Fire == FireOrder.AtPoint && (FirePos - _fireFrom).Length() <= _stats.RangeM;
             if (Targets.Count > 0 || areaFire)
             {
-                int shooters = _stats.RatePerSoldier ? (Garrisoned ? _facing : alive - RunnersOut) : 1;
+                int shooters = _stats.RatePerSoldier ? (Garrisoned ? _facing : MenFiring(alive)) : 1;
                 _shotAccum += shooters * _stats.ShotsPerMinute / 60f * dt;
                 int n = (int)_shotAccum;
                 _shotAccum -= n;
@@ -1131,7 +1141,7 @@ public partial class Unit : Node3D
                     {
                         int c = Targets[ti];
                         if (!horde.IsAlive(c)) { Targets.RemoveAt(ti); continue; }
-                        float d2 = (horde.PosOf(c) - Anchor).LengthSquared();
+                        float d2 = (horde.PosOf(c) - _fireFrom).LengthSquared();
                         if (d2 < best) { best = d2; z = c; }
                     }
                     if (z >= 0) aim = horde.PosOf(z);
@@ -1154,7 +1164,7 @@ public partial class Unit : Node3D
                 }
             }
         }
-        UpdateSound(shooting, now, _stats.RatePerSoldier ? alive : 1);
+        UpdateSound(shooting, now, !_stats.RatePerSoldier ? 1 : Bounding ? Mathf.Max(1, MenFiring(alive)) : alive);
     }
 
     protected void UpdateSound(bool shooting, double now, int count)
@@ -1231,12 +1241,14 @@ public partial class Unit : Node3D
             Color c = _stats.Tint;
             if (pool.Infected[id]) c = new Color(0.55f, 0.75f, 0.25f);
             else if (pool.Hits[id] > 0) c = new Color(0.85f, 0.5f, 0.2f);
-            if (d2 < l0) _l0.Add(x, y, z, 1, 1, 1, Heading, c);
-            else if (d2 < l1) _l1.Add(x, y + 0.875f, z, 1, 1, 1, Heading, c);
+            // men running back turn round
+            float face = Withdrawing && MovingHalf >= 0 && HalfOf(k) == _mover && _bAt[_mover] < _bGoal ? Heading + Mathf.Pi : Heading;
+            if (d2 < l0) _l0.Add(x, y, z, 1, 1, 1, face, c);
+            else if (d2 < l1) _l1.Add(x, y + 0.875f, z, 1, 1, 1, face, c);
             else
             {
                 float s = Mathf.Clamp(Mathf.Sqrt(d2) / 150f, 1f, 14f);   // far soldiers are scaled up so they stay visible, like Total War blobs
-                _l2.Add(x, y + 0.875f * s, z, s, s, s, Heading, c);
+                _l2.Add(x, y + 0.875f * s, z, s, s, s, face, c);
             }
         }
         _l0.Commit(); _l1.Commit(); _l2.Commit();

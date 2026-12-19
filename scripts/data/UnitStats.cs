@@ -32,6 +32,14 @@ public partial class UnitStats : Resource
     /// <summary>Radius around a Fire-at point that a unit will shoot zombies in.</summary>
     [Export] public float FireAreaRadiusM { get; set; } = 40f;
 
+    [ExportGroup("Fire and movement")]
+    /// <summary>PLACEHOLDER: fire and advance / withdraw: how far past the covering half the other half runs before they change over.</summary>
+    [Export] public float BoundM { get; set; } = 30f;
+    /// <summary>PLACEHOLDER: how fast the moving half runs.</summary>
+    [Export] public float BoundSpeedMps { get; set; } = 4f;
+    /// <summary>PLACEHOLDER: pause between a half arriving and the other setting off, with both firing.</summary>
+    [Export] public float BoundPauseS { get; set; } = 2f;
+
     [ExportGroup("Indirect fire (artillery)")]
     /// <summary>PLACEHOLDER</summary>
     [Export] public float MinRangeM { get; set; } = 300f;
