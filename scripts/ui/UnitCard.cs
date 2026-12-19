@@ -19,7 +19,7 @@ public partial class UnitCard : PanelContainer
     public HSlider Slider { get; private set; }
     public bool SplitOpen => _splitBox.Visible;
 
-    Label _name, _kind, _strength, _health, _status, _share;
+    Label _name, _kind, _strength, _health, _status, _share, _store, _storeNumbers;
     UnitPortrait _picture;
     Control _bar, _ammoBar;
     int _fit, _wounded, _infected, _lost;
@@ -58,10 +58,11 @@ public partial class UnitCard : PanelContainer
         var ammo = new HBoxContainer();
         ammo.AddThemeConstantOverride("separation", 8);
         col.AddChild(ammo);
-        AddLabel(ammo, 14).Text = "Ammo";
+        _store = AddLabel(ammo, 14);
         _ammoBar = new Control { CustomMinimumSize = new Vector2(0, 10), MouseFilter = MouseFilterEnum.Ignore, SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsVertical = SizeFlags.ShrinkCenter };
         _ammoBar.Draw += DrawAmmo;
         ammo.AddChild(_ammoBar);
+        _storeNumbers = AddLabel(ammo, 14);
         _status = AddLabel(col, 14);
         _status.AutowrapMode = TextServer.AutowrapMode.WordSmart;
 
@@ -115,7 +116,8 @@ public partial class UnitCard : PanelContainer
         _strength.Text = $"{u.AliveSoldiers} / {u.SoldierCount} {(u is RifleSquad ? "soldiers" : "crew")}";
         (_fit, _wounded, _infected, _lost) = u.Health();
         _health.Text = $"{_fit} fit   {_wounded} wounded   {_infected} infected   {_lost} lost";
-        AmmoShown = u.AmmoLeft; _ammoBar.QueueRedraw();
+        _store.Text = u.StoreName; _storeNumbers.Text = u.StoreText;
+        AmmoShown = u.StoreLeft; _ammoBar.QueueRedraw();
         _bar.QueueRedraw();
         _status.Text = status;
         SplitButton.Disabled = !u.CanSplit;
@@ -135,7 +137,10 @@ public partial class UnitCard : PanelContainer
     }
 
     public string HealthText => _health.Text;
-    /// <summary>How full the ammo bar is drawn (0-1).</summary>
+    public string StatusText => _status.Text;
+    /// <summary>What the ammo (trucks: cargo) line says, e.g. "Ammo 5,500 / 5,500".</summary>
+    public string StoreShown => $"{_store.Text} {_storeNumbers.Text}";
+    /// <summary>How full the ammo (trucks: cargo) bar is drawn (0-1).</summary>
     public float AmmoShown { get; private set; }
 
     void DrawAmmo()

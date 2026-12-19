@@ -27,10 +27,23 @@ public partial class UnitStats : Resource
     /// <summary>PLACEHOLDER hit chance at point blank and at max range.</summary>
     [Export] public float HitChanceNear { get; set; } = 0.18f;
     [Export] public float HitChanceFar { get; set; } = 0.015f;
+    /// <summary>PLACEHOLDER: how the hit chance falls between the two. 1 = evenly; above 1 = quickly at first, then levelling off.</summary>
+    [Export] public float HitFalloff { get; set; } = 1f;
+    /// <summary>Chance that one direct-fire shot at a zombie this far away hits it.</summary>
+    public float HitChanceAt(float dist) =>
+        HitChanceFar + (HitChanceNear - HitChanceFar) * Mathf.Pow(1f - Mathf.Clamp(dist / RangeM, 0f, 1f), HitFalloff);
     [Export] public float Damage { get; set; } = 1f;
     [Export] public SoundProfile FireSound { get; set; }
     /// <summary>Radius around a Fire-at point that a unit will shoot zombies in.</summary>
     [Export] public float FireAreaRadiusM { get; set; } = 40f;
+
+    [ExportGroup("Fire and movement")]
+    /// <summary>PLACEHOLDER: fire and advance / withdraw: how far past the covering half the other half runs before they change over.</summary>
+    [Export] public float BoundM { get; set; } = 30f;
+    /// <summary>PLACEHOLDER: how fast the moving half runs.</summary>
+    [Export] public float BoundSpeedMps { get; set; } = 4f;
+    /// <summary>PLACEHOLDER: pause between a half arriving and the other setting off, with both firing.</summary>
+    [Export] public float BoundPauseS { get; set; } = 2f;
 
     [ExportGroup("Indirect fire (artillery)")]
     /// <summary>PLACEHOLDER</summary>
@@ -38,11 +51,38 @@ public partial class UnitStats : Resource
     [Export] public float MaxRangeM { get; set; } = 5500f;
     [Export] public float ReloadS { get; set; } = 6f;
     [Export] public float FlightTimeS { get; set; } = 8f;
+    /// <summary>PLACEHOLDER: shells land anywhere within this many metres of the aim point at maximum range; less when closer.</summary>
     [Export] public float ScatterM { get; set; } = 40f;
+    /// <summary>PLACEHOLDER: at short range the scatter never falls below this share of ScatterM.</summary>
+    [Export] public float ScatterNearShare { get; set; } = 0.4f;
     [Export] public float BlastRadiusM { get; set; } = 12f;
     /// <summary>Chance each zombie inside the blast radius is killed.</summary>
     [Export] public float BlastKillChance { get; set; } = 0.85f;
     [Export] public SoundProfile BurstSound { get; set; }
+
+    [ExportGroup("Ammunition")]
+    /// <summary>PLACEHOLDER: rounds (or shells) carried when full. Per living soldier if AmmoPerSoldier, otherwise for the whole unit.</summary>
+    [Export] public float MaxAmmo { get; set; } = 60f;
+    [Export] public bool AmmoPerSoldier { get; set; } = true;
+    /// <summary>PLACEHOLDER: how many rounds (or shells) one supply replaces.</summary>
+    [Export] public float RoundsPerSupply { get; set; } = 60f;
+
+    /// <summary>PLACEHOLDER: supplies one runner brings back from a hub when the unit has run out.</summary>
+    [Export] public float RunnerLoad { get; set; } = 5f;
+
+    [ExportGroup("Supply trucks and teams")]
+    /// <summary>PLACEHOLDER: supplies carried when full. Only used by SupplyTruck and SupplyTeam.</summary>
+    [Export] public float SupplyCapacity { get; set; } = 0f;
+    /// <summary>PLACEHOLDER: how far a stopped truck or team hands out supply, to a unit's nearest soldier.</summary>
+    [Export] public float ResupplyRangeM { get; set; } = 60f;
+    /// <summary>PLACEHOLDER: supplies a truck or team hands out per second, to all units together.</summary>
+    [Export] public float ResupplyRatePerS { get; set; } = 10f;
+    /// <summary>PLACEHOLDER: supplies a truck puts on a forward hub per second.</summary>
+    [Export] public float UnloadRatePerS { get; set; } = 50f;
+    /// <summary>PLACEHOLDER: a hub's distribution teams go to units with less than this share of their ammunition left.</summary>
+    [Export] public float DeliverBelow { get; set; } = 0.8f;
+    /// <summary>PLACEHOLDER: after a delivery, a team with less than this share of its load left goes back to the hub instead of on to the next unit.</summary>
+    [Export] public float ReloadBelow { get; set; } = 0.2f;
 
     [ExportGroup("Survivability (melee wounds)")]
     /// <summary>PLACEHOLDER: zombie hits needed to put a soldier down.</summary>

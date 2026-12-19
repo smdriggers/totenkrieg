@@ -26,6 +26,7 @@ public partial class ArtilleryGun : Unit
     }
 
     // fire at will (base OrderFireAtWill): engage the closest visible zombie in range
+    public override bool OnFoot => false;
     public override void OrderDigIn() { }                      // guns don't dig in (placeholder)
     public override void OrderOccupy(Trench t, float dAlong = -1f) { }             // nor occupy trenches (placeholder)
     public override bool CanGarrison(Building b) => false;                         // nor garrison buildings
@@ -47,7 +48,7 @@ public partial class ArtilleryGun : Unit
         _reload -= dt;
         // fire at will: aim at the closest visible zombie between min and max range
         Vector2 willPos = default; bool haveWill = false;
-        bool firing = Order != OrderKind.Move;     // guns don't fire on the move
+        bool firing = Order != OrderKind.Move && Ammo >= 1f;     // guns don't fire on the move, or without shells
         if (firing && Fire == FireOrder.AtWill && alive > 0 && _reload <= 0f)
         {
             var vis = Battle.I.Vision;
@@ -70,7 +71,7 @@ public partial class ArtilleryGun : Unit
             if (dist >= s.MinRangeM && dist <= s.MaxRangeM && _reload <= 0f)
             {
                 _reload = s.ReloadS;
-                float a = rng.Randf() * Mathf.Tau, r = Mathf.Sqrt(rng.Randf()) * s.ScatterM * Mathf.Clamp(dist / s.MaxRangeM, 0.2f, 1f);
+                float a = rng.Randf() * Mathf.Tau, r = Mathf.Sqrt(rng.Randf()) * s.ScatterM * Mathf.Clamp(dist / s.MaxRangeM, s.ScatterNearShare, 1f);
                 var impact = aimPos + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * r;
                 if (orderRadius > 0f)
                 {
@@ -82,7 +83,7 @@ public partial class ArtilleryGun : Unit
                 if (s.FireSound != null) sound.Pulse(muzzle, s.FireSound);   // the report, shot for shot
                 _shells.Add((now + s.FlightTimeS, impact));
                 Battle.I.AddShell(muzzle, new Vector3(impact.X, T.HeightAt(impact.X, impact.Y), impact.Y), now, now + s.FlightTimeS);
-                ShotsFired++; PerfLog.Fired++;
+                ShotsFired++; Ammo -= 1f; PerfLog.Fired++;
                 var d = aimPos - Anchor;
                 if (d.LengthSquared() > 1f) Heading = Mathf.Atan2(d.X, d.Y);
             }

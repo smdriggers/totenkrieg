@@ -141,6 +141,21 @@ public partial class Building : Node3D
         return ToWorld(l);
     }
 
+    /// <summary>Where a walker at p (outside the walls) ends up when he tries to move by d: p + d if that doesn't take him
+    /// inside, else he slides along the wall he meets (the part of d going into it is dropped), or stays put in a corner.</summary>
+    public Vector2 SlideAlong(Vector2 p, Vector2 d)
+    {
+        var l0 = ToLocal(p); var l1 = ToLocal(p + d);
+        float w = _size.X * 0.5f, h = _size.Z * 0.5f;
+        if (Mathf.Abs(l1.X) > w || Mathf.Abs(l1.Y) > h) return p + d;
+        bool outX = Mathf.Abs(l0.X) > w, outZ = Mathf.Abs(l0.Y) > h;
+        if (!outX && !outZ) return p + d;                       // already inside (walking out): not this method's business
+        var alongX = new Vector2(l0.X, l1.Y);                    // stays off the side wall, slides along it
+        var alongZ = new Vector2(l1.X, l0.Y);                    // stays off the end wall, slides along it
+        var r = outX && !outZ ? alongX : outZ && !outX ? alongZ : (Mathf.Abs(l1.Y - l0.Y) > Mathf.Abs(l1.X - l0.X) ? alongX : alongZ);
+        return ToWorld(r);
+    }
+
     /// <summary>A point outside the building, on the side facing from, clear of the walls: where a unit forms up to go in or comes out.</summary>
     public Vector2 DoorToward(Vector2 from, float outM = 9f)
     {
@@ -331,7 +346,7 @@ public static class GarrisonMap
             if (!u.InBuilding) continue;
             foreach (var id in u.Ids)
             {
-                if (!pool.Alive[id]) continue;
+                if (!pool.Alive[id] || u.IsRunner(id)) continue;
                 float dx = pool.X[id] - x, dz = pool.Z[id] - z, d = dx * dx + dz * dz;
                 if (d < bd) { bd = d; best = id; }
             }
@@ -379,3 +394,69 @@ public static class BuildingIndex
         return null;
     }
 }
+
+/// <summary>Movement against the true walls of buildings (not the coarse 5 m NavGrid), for soldiers on foot.</summary>
+public static class Walls
+{
+    /// <summary>Move by (dx,dz), sliding along any wall in the way instead of stopping dead.</summary>
+    public static void Move(ref float x, ref float z, float dx, float dz)
+    {
+        var b = BuildingIndex.At(x + dx, z + dz);
+        if (b == null) { x += dx; z += dz; return; }
+        if (b.Contains(new Vector2(x, z))) { x += dx; z += dz; return; }     // already inside it: let him out
+        var q = b.SlideAlong(new Vector2(x, z), new Vector2(dx, dz));
+        if (BuildingIndex.At(q.X, q.Y) == null) { x = q.X; z = q.Y; }
+    }
+
+    /// <summary>Step len metres in the open direction nearest to dir (dir itself, then 45, 90, 135 degrees off it either
+    /// way). False if every way is walled.</summary>
+    public static bool StepAny(ref float x, ref float z, Vector2 dir, float len)
+    {
+        foreach (float deg in new[] { 0f, 45f, -45f, 90f, -90f, 135f, -135f })
+        {
+            var d = dir.Rotated(Mathf.DegToRad(deg)) * len;
+            if (BuildingIndex.At(x + d.X, z + d.Y) == null && BuildingIndex.At(x + d.X * 0.5f, z + d.Y * 0.5f) == null) { x += d.X; z += d.Y; return true; }
+        }
+        return false;
+    }
+
+    /// <summary>True if the straight line a-b crosses no building (sampled every stepM metres).</summary>
+    public static bool Clear(Vector2 a, Vector2 b, float stepM = 1f)
+    {
+        float len = (b - a).Length();
+        int n = Mathf.Min(600, Mathf.CeilToInt(len / stepM));
+        for (int i = 1; i <= n; i++) { var p = a.Lerp(b, i / (float)n); if (BuildingIndex.At(p.X, p.Y) != null) return false; }
+        return true;
+    }
+
+    /// <summary>1 if b is outside every building, else how far (0..1) along a-b the last point outside the walls is, coming back
+    /// from b toward a, marginM clear of them.</summary>
+    public static float OutsideFraction(Vector2 a, Vector2 b, float marginM = 1f, float stepM = 1f)
+    {
+        if (BuildingIndex.At(b.X, b.Y) == null) return 1f;
+        float len = (b - a).Length();
+        if (len < 0.01f) return 1f;
+        int n = Mathf.Min(600, Mathf.CeilToInt(len / stepM));
+        for (int i = n - 1; i >= 0; i--)
+        {
+            var p = a.Lerp(b, i / (float)n);
+            if (BuildingIndex.At(p.X, p.Y) == null) return Mathf.Max(0f, (i / (float)n * len - marginM) / len);
+        }
+        return 0f;
+    }
+
+    /// <summary>How far (0..1) one can go along a-b before meeting a building, less marginM: 1 if the line is clear.</summary>
+    public static float ClearFraction(Vector2 a, Vector2 b, float marginM = 1f, float stepM = 1f)
+    {
+        float len = (b - a).Length();
+        if (len < 0.01f) return 1f;
+        int n = Mathf.Min(600, Mathf.CeilToInt(len / stepM));
+        for (int i = 1; i <= n; i++)
+        {
+            var p = a.Lerp(b, i / (float)n);
+            if (BuildingIndex.At(p.X, p.Y) != null) return Mathf.Max(0f, ((i - 1) / (float)n * len - marginM) / len);
+        }
+        return 1f;
+    }
+}
+

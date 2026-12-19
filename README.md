@@ -17,12 +17,18 @@ From a terminal: `dotnet build` then `Godot_..._mono_win64.exe --path .`
 | LMB / drag box (Shift adds) | select units. Ctrl+A selects all |
 | RMB on ground | move. **RMB on a trench = occupy it. RMB on a building = garrison it** (infantry and MG teams; the whole unit must fit, see Buildings below) |
 | F, then LMB (or drag) | fire at that point; drag a circle to fire at an area (guns land shells all over it, MGs spray it) |
+| R, then LMB | **fire and advance** to that place (infantry): one half of the unit covers while the other runs, in turns |
+| V, then LMB | **fire and withdraw** to that place (infantry), the same way backwards, facing the enemy |
 | H | fire at will at anything visible in range |
 | X | cease fire (hold fire) |
-| Select one unit | its card (bottom right): picture, strength, how many are fit / wounded / infected / lost, ammo bar (always full for now: firing doesn't drain it), position and fire order |
+| Select one unit | its card (bottom right): picture, strength, how many are fit / wounded / infected / lost, ammo left (bar and numbers; a supply truck shows its cargo instead), position and fire order |
 | Unit card: **Rejoin** | on a detachment's card: march back to its company and merge with it |
 | Unit card: **Split** | select one infantry company to see its card; Split opens a slider for the share to break off as a detachment (Confirm / Cancel, Esc cancels) |
-| G | dig in (digs a trench across the unit's front over time; guns can't) |
+| B, then LMB | mark a forward supply hub (on an empty hub: remove it) |
+| L, then LMB | selected trucks and distribution teams work for the clicked hub (open ground: start one there) |
+| K, then LMB on a hub | reserve the hub for the selected units; with units already on it, take them off |
+| U | selected trucks unload where they stand |
+| G | dig in (digs a trench across the unit's front over time; guns and trucks can't) |
 | WASD / screen edges | pan (Shift = faster) |
 | Q / E | rotate |
 | Wheel | zoom |
@@ -34,27 +40,49 @@ Units start holding fire and zombies stand still until they hear something. Ther
 
 **Position and fire order are separate.** Where a unit is (open ground, a trench, a building) and when it shoots (hold fire / fire at will / fire at point) are set independently: occupying a trench or garrisoning a building leaves the fire order as it was, and F / H / X don't take a unit out of its trench or building. A fire order given to a unit marching in the open still halts it where it is. Units don't shoot on the march or while still filing into a trench or building.
 
+**Fire and advance, fire and withdraw.** Infantry companies and detachments only (an MG team has one gun, so nobody could cover it). The unit divides into the left and right half of its line. One half stands and fires while the other runs 30 m past it, both fire for 2 s, then they change over, until both are at the clicked place. 150 m takes about 90 s, against about 70 s for a plain march. A unit that was holding fire starts firing at will; one that has a point to fire at keeps it under fire until it is out of range or has been passed, then fires at will. F, H and X on the way change the covering fire without stopping the unit; a move, trench, dig or building order ends it. The unit goes round buildings, and leaves a trench or building it was in. If one half is wiped out or far weaker, the men are shared out again. On arrival the unit stands there and keeps its fire order. Zombies walk faster (2.5 m/s) than a unit falls back this way (about 1.7 m/s), so the covering fire has to stop them. With other units selected too, only the infantry goes. Numbers: "Fire and movement" in `UnitStats`, all PLACEHOLDER.
+
 **Buildings.** Right-click a building with infantry or MG teams selected to garrison it. Only a click on the building itself (walls or roof, as drawn) counts; a click on the ground beside it is a plain move, and units marching past or through a village never step inside a building they weren't sent into. Each building has a capacity (`Building.Capacity` in the inspector; 0 = automatic: one soldier per metre of wall per 3 m storey, PLACEHOLDER). A unit only goes in whole, so a 200-man squad needs a big building (the church holds 210) or must split off a detachment that fits; the toast says which units didn't fit. Soldiers stand at the windows round the walls; only those on the walls facing the target shoot, and shots and tracers leave from the window facing it. Zombies that reach the walls (within 6 m, PLACEHOLDER) attack the defenders through doors and windows, and the walls negate half their hits (`Building.Protection`, PLACEHOLDER). A shelled-flat building throws its garrison out. Any move order brings the unit back out by the door it went in.
+
+**Getting round buildings.** Every march (move, rejoin, going to a building's door or to a trench) follows a route planned round the buildings in the way (`NavPath`: A* on the 5 m `NavGrid`, finished on a 1.5 m grid against the true walls where the coarse grid closes a gap), so units, MG teams and trucks no longer press into a wall and stop. Soldiers walk against the true walls and slide along them; one with a building between him and his place takes a short route of his own round it, and a place in the formation that falls inside a building moves in toward the unit's centre to just outside the walls.
 
 **Splitting companies.** Infantry companies (`RifleSquad`) split by percentage of their living soldiers from the unit card; MG teams and guns don't split. The detachment is a full unit named after its company ("Squad 1 Det 1"), is selected at once, and can itself be split. It takes the men on the side it forms up on, keeps the company's fire order and facing, and stands in the open: beside the company, behind its trench, or outside its building. The company keeps its own orders and position (a marching company marches on), and windows the detachment leaves are free again. A split that would leave either side empty is refused.
 
 **Rejoining.** A detachment's card has a Rejoin button: it marches back to its company, wherever that is, and falls in on arrival (at once if it is already within 15 m of the company, PLACEHOLDER). Soldiers bring their wounds and infection; the company keeps its own orders, position and fire order. Any order that moves or halts the detachment cancels it. If the company is in a building, everyone must fit, checked both when ordered and on arrival; a trench takes any number, in extra ranks. If the company was wiped out, the detachment joins the nearest other detachment of it.
 
+**Ammunition.** Every shot uses one round (guns: one shell). A unit that runs out stops firing but keeps its fire order, so it starts again by itself once it is resupplied; its card and the selection list say OUT OF AMMO. Infantry ammunition counts per living soldier: when men fall, the survivors take over as much as they can carry. A detachment takes its share of the company's ammunition and brings it back when it rejoins.
+
+**Supply trucks.** Six trucks start at the supply depot between the batteries, on the safe (west) edge. Select and move them like any unit (right-click; they drive straight, not along roads). Trucks have no weapon and can't dig in, occupy trenches or garrison; right-clicking a trench drives them up to it. A truck is lost for use if its crew is killed. Nothing is ever handed out, loaded or unloaded while a truck moves.
+
+* **Loop.** Select trucks, press **L** (or the button) and click a hub, or open ground to start one there. Each truck then loads at the depot, drives to the hub, unloads everything onto the pile, drives back and repeats until it gets a move order. What is on board goes first, unless the truck stands at the depot and can fill up.
+* **Unload here (U).** The truck puts its whole load on the ground where it stands: onto a hub within 25 m, else as a new hub.
+* **By hand.** A truck without a hub that is stopped hands supply to every unit within its gold ring that is short of ammunition, the emptiest (by percentage) first. To load, park it inside the depot's ring (shown while a truck or team is selected); the depot never runs out for now.
+
+**Forward supply hubs.** A hub is a pile of supplies on open ground; its label shows how much is on it and how many trucks and teams work for it, and the crates pile up with the stock. Press **B** and click to mark an empty one (green preview = allowed, red = not: in a building, off the map or beside the depot); B on an empty hub removes it and stops whoever worked for it. A pile holds any amount. It does nothing by itself: distribution teams take the supplies to the units. Hubs can also be placed in the level (`SupplyHub` node, `StartStock`).
+
+**Hubs for particular units.** A hub supplies every unit in its area until units are tied to it: select them, press **K** and click the hub, and its teams supply only those. Tie more the same way at any time. K with units that are all on it already takes them off, and with none left the hub is for everyone again. The hub's label lists its units, and blue lines show them while tying or when a tied unit is selected. Tying restricts the hub, not the unit: another hub that is open, or also has the unit on its list, still supplies it. The 400 m area still applies. A detachment stays on its company's hubs. If every tied unit is wiped out the hub stays reserved until another unit is tied (and untied, to open it).
+
+**Runners.** A unit that is completely out of ammunition sends runners to the nearest hub that has supplies and isn't tied to others, at any distance: a third of its living men, at most 12, at least 1, and never the last man. Unhurt men go first. Each runs at 4 m/s, takes what he can carry (rifleman 5 supplies, which is 300 rounds; MG crewman 8, 480 rounds; gunner 2, 4 shells) and runs back to wherever the unit is by then, so a rifle squad gets up to 3,600 rounds, an MG team 480 and a gun 8 shells. They can be attacked on the way, without the cover of the unit's trench or building, and a man who falls loses his load. They don't avoid zombies. No hub with supplies: nobody goes until there is one. They go again only once the unit is empty again. The card shows how many are out. Numbers: `SupplySettings` and `RunnerLoad` in the unit stats.
+
+**Distribution teams.** Six teams (6 men and a handcart, unarmed) start in front of the depot. Select them, press **L** and click a hub: each loads from the pile, walks to the unit in the hub's area (400 m, the big amber circle) with the smallest share of its ammunition left, counting what other teams are already bringing it, hands over, and goes on to the next or back for more. Only units below 80% get a delivery. Teams follow a unit that moves, go to the door of a garrisoned building, and wait at the hub when nobody is short or the pile is empty. They don't avoid zombies. A move order ends the work; without a hub a team works by hand like a truck (15 m ring), and loads when stopped at a hub or the depot.
+
+Ctrl+A and box selection leave out trucks and teams that are working for a hub (unless the box holds nothing else), so moving the army doesn't stop its supply. Click one to pick it out.
+
 **Fog of war:** units see up to their vision range (600 m placeholder) unless terrain relief, forest (12 m), buildings or hedges (1.8 m) block the line. Zombies you can't see are hidden and units won't shoot them; unseen ground is darkened. Sight is swept from several viewpoints per unit on a worker thread.
 
 ## What's where (everything is a normal node or Resource)
 
-* `scenes/levels/level_01.tscn` — the level. Terrain, roads (Path3D), hedgerows (Path3D), trenches (Path3D), houses, forests, field patches, occlusion areas, 5 `ZombieSpawner` nodes, 6 squads, 4 MG teams, 2 batteries (4 guns each). Move, resize and reshape any of it in the 3D editor; the Path3D curve points drag like normal.
-* `data/*.tres` — editable stats: `stats_*.tres` (units), `zombie_stats.tres`, `sound_settings.tres` (45 dB floor, 343 m/s, 1 s fade, flow-field cell size) and one `sound_*.tres` per sound source with its dB at 1 m and a note on where the number came from.
+* `scenes/levels/level_01.tscn` — the level. Terrain, roads (Path3D), hedgerows (Path3D), trenches (Path3D), houses, forests, field patches, occlusion areas, 5 `ZombieSpawner` nodes, 6 squads, 4 MG teams, 2 batteries (4 guns each), 6 supply trucks, 6 distribution teams, a `SupplyDepot`. Move, resize and reshape any of it in the 3D editor; the Path3D curve points drag like normal.
+* `data/*.tres` — editable stats: `stats_*.tres` (units), `zombie_stats.tres`, `sound_settings.tres` (45 dB floor, 343 m/s, 1 s fade, flow-field cell size) `supply_settings.tres` (forward hubs) and one `sound_*.tres` per sound source with its dB at 1 m and a note on where the number came from.
 * `scripts/sim` — `SoundSystem` (combined flow field), `Horde` (10,000 individuals, MultiMesh, two levels of detail), `SoldierPool`, `Battle`.
-* `scripts/units` — `Unit` base + `RifleSquad`, `MgTeam`, `ArtilleryGun`.
-* `scripts/world` — terrain and level furniture.
+* `scripts/units` — `Unit` base + `RifleSquad`, `MgTeam`, `ArtilleryGun`, `SupplyTruck` and `SupplyTeam` (both `SupplyCarrier`).
+* `scripts/world` — terrain and level furniture, including `SupplyDepot` and `SupplyHub`.
 * `tools/build_level.gd` — regenerates the level scene and the .tres files from scratch. **Running it overwrites hand edits to the scene and data files.**
 
 ## Testing without a window
 
 `Godot..._console.exe --headless --path . -- --autotest --scale=16 --limit=3000 --mode=guns|melee|silent`
-prints a status line every 20 sim-seconds. `--mode=trenchfire` (limit 130), `--mode=garrison` (limit 900), `--mode=split`, `--mode=merge`, `--mode=card` and `--mode=walkpast` (limit 3000, quit when done) run scripted checks of trench fire orders, building garrisons, company splitting and rejoining, and the unit card (including simulated clicks on the unit card) and print `[Check] PASS/FAIL` lines. `--shot=path.png --shotframe=120 --shotquit --cam=x,z,dist,yawDeg,pitchDeg` takes a screenshot.
+prints a status line every 20 sim-seconds. `--mode=trenchfire` (limit 130), `--mode=garrison` (limit 900), `--mode=split`, `--mode=merge`, `--mode=card`, `--mode=supply`, `--mode=hubs`, `--mode=runners` and `--mode=bounds` (limit 20000), `--mode=rifles` (limit 3000; hit rate by distance, rate of fire, and a crowd of 600 zombies, for one rifle squad and then one MG team), `--mode=walkpast` and `--mode=snag` (limit 3000, quit when done; snag needs `--limit=100000`) run scripted checks of trench fire orders, building garrisons, company splitting and rejoining, ammunition and supply trucks, hubs with truck loops and distribution teams, fire and advance / withdraw, units getting round buildings (`snag`: squads, small groups, MG teams, trucks and distribution teams march past and through 453 buildings from 8 directions; it fails if a unit doesn't arrive, a soldier away from his place moves under 2 m in 10 s, or soldiers are still adrift 60 s after their unit arrives), and the unit card (including simulated clicks on the unit card) and print `[Check] PASS/FAIL` lines. `--shot=path.png --shotframe=120 --shotquit --cam=x,z,dist,yawDeg,pitchDeg` takes a screenshot.
 
 `--perflog=file.csv` writes one row per frame (frame time, time per part of the sim and drawing, garbage collection, shots and impacts in that frame) when the game closes. With `--autotest --mode=gunsonly --scale=1` (only the guns fire, 700 m ahead) it shows what a volley costs. Run it in a window: headless hides stalls on the drawing side.
 
@@ -62,9 +90,25 @@ prints a status line every 20 sim-seconds. `--mode=trenchfire` (limit 130), `--m
 
 Everything marked PLACEHOLDER in `UnitStats`/`ZombieStats`: weapon ranges, rates of fire, hit chances, soldier wounds-to-down (3), chance a first wound infects (35%) and delay before rising (12 s), dig time (300 s) and trench protection, artillery range/reload/flight/blast, crew sizes (MG 4, gun 6), forest/village occlusion (-12 / -8 dB), per-zombie speed spread and target scatter. Dug-in/trench protection is "chance a zombie hit is negated".
 
+Rifle fire (`data/stats_rifleman.tres`): 10 aimed rounds a minute per man, 120 rounds carried. Chance that a shot hits: 90% point blank, 65% at 100 m, 43% at 200 m, 25% at 300 m, 10% at the 450 m limit (`HitChanceNear`, `HitChanceFar`, `HitFalloff`). Checked against the 1952 US Army rifle trials (ORO-T-160), where experts and ordinary marksmen firing at man-sized targets averaged about 69% at 100 m and 30% at 280 m. A zombie takes 3 hits (`ZombieStats.HitPoints`).
+
+Machine-gun fire (`data/stats_mg_team.tres`): 450 rounds a minute, 5,500 rounds carried. Chance that a round hits: 70% point blank, 55% at 100 m, 42% at 200 m, 31% at 300 m, 19% at 450 m, 11% at 600 m, 3% at the 1,200 m limit. PLACEHOLDER estimates for a gun on a heavy mount: less sure than an aimed rifle shot close in, steadier far out. One gun makes as many hits as about 38 riflemen at 100 m and 56 at 300 m; period estimates run from 22 to 80 riflemen a gun.
+
+Ammunition and supply (`UnitStats`, in `data/stats_*.tres`; hub values in `data/supply_settings.tres`, depot values on the `SupplyDepot` node):
+
+| | Full load | Lasts (firing non-stop) | One supply is | Supplies to fill it |
+|---|---|---|---|---|
+| Rifle squad | 120 rounds per soldier (200 men: 24,000) | 12 min | 60 rounds | 400 |
+| MG team | 5,500 rounds | 12 min | 60 rounds | 92 |
+| Light field gun | 50 shells | 5 min | 2 shells | 25 |
+
+Supply truck: 1,000 supplies (60,000 rounds), 8 m/s, crew of 2, hands out 10 supplies/s in total to units within 60 m, unloads 50/s onto a hub. Distribution team: 100 supplies (6,000 rounds), 2.2 m/s, 6 men, hands out 10/s within 15 m, delivers to units below 80% (`DeliverBelow`), goes back for more when under 20% of its load is left (`ReloadBelow`). Hub: 400 m area, 30 m reach for loading and unloading, 20 supplies/s loaded per team, drops within 25 m join it. Depot: loads 100 supplies/s per truck within 60 m, endless.
+
+Light field gun scatter: shells land anywhere within 40 m of the aim point at maximum range (5,500 m), shrinking with range to no less than 16 m (`ScatterM`, `ScatterNearShare`). A fire-at-area order adds this on top of the circle.
+
 ## Not in milestone 1
 
-Fog of war, miasma, supply lines, strategic map, special zombies, friendly fire, line of sight, heavy artillery, trucks, tanks, zeppelins, flamethrowers, Blender assets/animation.
+Miasma, runners, ambulances, trucks following roads, strategic map, special zombies, friendly fire, line of sight, heavy artillery, tanks, zeppelins, flamethrowers, Blender assets/animation.
 
 ## Relief (topography)
 

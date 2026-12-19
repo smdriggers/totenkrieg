@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="SupplySettings" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/SupplySettings.cs" id="1_sup01"]
+
+[resource]
+script = ExtResource("1_sup01")
+HubReachM = 30.0
+ServiceRadiusM = 400.0
+PickupPerS = 20.0
+MergeM = 25.0
+RunnerShare = 0.33333334
+RunnerMax = 12
+RunnerSpeedMps = 4.0
+PointsPerCrate = 125.0
