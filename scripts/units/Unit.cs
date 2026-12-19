@@ -190,6 +190,8 @@ public partial class Unit : Node3D
 
     /// <summary>Soldiers on foot: they can dig, occupy trenches and garrison buildings. Not guns or trucks.</summary>
     public virtual bool OnFoot => true;
+    /// <summary>The men ride instead of walking.</summary>
+    public virtual bool CrewRides => false;
     /// <summary>Has a weapon, so it takes fire orders.</summary>
     public virtual bool Armed => true;
 
@@ -231,7 +233,7 @@ public partial class Unit : Node3D
 
     public Vector2 SlotWorld(int k)
     {
-        if (_trenchSlots != null && InTrenchSlotsActive && k < _trenchSlots.Length) return _trenchSlots[k];
+        if (_trenchSlots != null && InTrenchSlotsActive && !RoadAhead && k < _trenchSlots.Length) return _trenchSlots[k];
         if (Order == OrderKind.Garrison && _windowSlots != null && _windowSlots.Length > 0 && GarrisonBuilding != null)
             return GarrisonBuilding.Slot(_windowSlots[Mathf.Min(k, _windowSlots.Length - 1)]).pos;
         return FormationSlot(k);
@@ -242,7 +244,7 @@ public partial class Unit : Node3D
     public Vector2 PlaceOf(int k)
     {
         var s = SlotWorld(k);
-        if ((Order is OrderKind.Move or OrderKind.Idle or OrderKind.Bound) && _reach != null && k < _reach.Length) { var c = CentreOf(k); s = c + (s - c) * _reach[k]; }
+        if (OpenFormation && _reach != null && k < _reach.Length) { var c = CentreOf(k); s = c + (s - c) * _reach[k]; }
         return s;
     }
 
@@ -257,6 +259,7 @@ public partial class Unit : Node3D
     /// <summary>Soldier k's place in the unit's open-ground formation round the anchor (moving by halves: round his half's line).</summary>
     Vector2 FormationSlot(int k)
     {
+        if (InColumn) return ColumnPlace(k).place;
         float s = Mathf.Sin(Heading), c = Mathf.Cos(Heading);
         var o = Offsets[Mathf.Min(k, Offsets.Length - 1)];
         var at = CentreOf(k);
@@ -285,10 +288,10 @@ public partial class Unit : Node3D
     {
         LeaveTrench(); LeaveBuilding();
         _hasFinal = false; Rejoining = false;
-        Order = OrderKind.Move; OrderPos = p; _route = null;
+        Order = OrderKind.Move; OrderPos = p; _route = null; _avoid.Reset();
         var d0 = p - Anchor;
         if (d0.LengthSquared() > 4f) Heading = Mathf.Atan2(d0.X, d0.Y);
-        ReassignSlots();
+        if (!InColumn) ReassignSlots();         // a column on the road keeps its order
     }
 
     bool _hasFinal; float _finalHeading;
@@ -752,7 +755,7 @@ public partial class Unit : Node3D
     public void PlaceAt(Vector2 p, float heading)
     {
         OrderMove(p);
-        Order = OrderKind.Idle; Anchor = p; Heading = heading; _runners.Clear();
+        Order = OrderKind.Idle; Anchor = p; Heading = heading; _runners.Clear(); StopSound();
         var pool = Battle.I.Soldiers;
         for (int k = 0; k < Ids.Length; k++) { var s = FormationSlot(k); pool.X[Ids[k]] = s.X; pool.Z[Ids[k]] = s.Y; }
     }
@@ -773,6 +776,8 @@ public partial class Unit : Node3D
         if (alive == 0) { StopSound(); return; }
         Ammo = Mathf.Min(Ammo, MaxAmmo);
         TickRunners(dt, now);
+        _pace = 1f;
+        if (Order is OrderKind.Idle or OrderKind.Bound || InTrench || InBuilding) EndMarch();
 
         // order movement of the anchor
         switch (Order)
@@ -799,7 +804,14 @@ public partial class Unit : Node3D
                     var d = OrderPos - Anchor;
                     float dist = d.Length();
                     float stepLen = _stats.MoveSpeedMps * dt;
-                    if (dist > 4f) FollowRoute(OrderPos, stepLen, now, out _);
+                    if (dist > 4f)
+                    {
+                        // a long way by road: march in formation, then file into the trench once off the road
+                        bool was = RoadAhead;
+                        FollowRoute(OrderPos, stepLen, now, out var dir);
+                        if (RoadAhead && dir != Vector2.Zero) Heading = Mathf.LerpAngle(Heading, Mathf.Atan2(dir.X, dir.Y), Mathf.Min(1f, dt * 2f));
+                        if (RoadAhead != was) { if (was) AssignTrenchSlots(OccupyTrench); else if (!InColumn) ReassignSlots(); }
+                    }
                     // soldiers are "in" the trench once most are close to their slots
                     if (!InTrench)
                     {
@@ -818,7 +830,7 @@ public partial class Unit : Node3D
                         if (_threatT <= 0f)
                         {
                             _threatT = 2f;
-                            if (UpdateSide(OccupyTrench, false)) { ComputeTrenchSlots(OccupyTrench); AssignTrenchSlots(OccupyTrench); }
+                            if (!RoadAhead && UpdateSide(OccupyTrench, false)) { ComputeTrenchSlots(OccupyTrench); AssignTrenchSlots(OccupyTrench); }
                         }
                     }
                     if (Digging && OccupyTrench != null && IsInstanceValid(OccupyTrench))
@@ -865,7 +877,7 @@ public partial class Unit : Node3D
         }
 
         // individual soldiers walk toward their slots
-        float walk = _stats.MoveSpeedMps * 1.1f * dt, run = _stats.MoveSpeedMps * _stats.RunMultiplier * dt;
+        float walk = _stats.MoveSpeedMps * 1.1f * _pace * dt, run = _stats.MoveSpeedMps * _stats.RunMultiplier * _pace * dt;
         float lagSum = 0f, bLag = 0f; int lagN = 0, bLagN = 0;
         if (_stuckT == null || _stuckT.Length != Ids.Length)
         {
@@ -878,7 +890,7 @@ public partial class Unit : Node3D
         _losT -= dt;
         bool pass = _losT <= 0f;
         if (pass) _losT = 0.5f;
-        bool formation = Order is OrderKind.Move or OrderKind.Idle or OrderKind.Bound;
+        bool formation = OpenFormation;
         for (int k = 0; k < Ids.Length; k++)
         {
             int id = Ids[k];
@@ -991,6 +1003,14 @@ public partial class Unit : Node3D
     }
 
     // ---- the anchor's route round buildings (NavPath)
+    /// <summary>Whether it goes round zombies near its route (ZombieAvoider). Trucks and distribution teams.</summary>
+    protected virtual bool AvoidsZombies => false;
+    /// <summary>How far ahead it looks for them.</summary>
+    protected virtual float AvoidLookM => 150f;
+    readonly ZombieAvoider _avoid = new();
+    /// <summary>Sim time since which zombies have kept it from going on, or -1.</summary>
+    protected double HeldSince => Order == OrderKind.Move ? _avoid.HeldSince : -1;
+
     List<Vector2> _route; int _routeI; Vector2 _routeGoal; double _routeAt;
 
     /// <summary>Move the anchor up to stepLen along a route to goal, planned round buildings and re-planned when the goal
@@ -1000,8 +1020,27 @@ public partial class Unit : Node3D
         dir = Vector2.Zero;
         if (_route == null || ((goal - _routeGoal).LengthSquared() > 25f && now - _routeAt > 1.0))
         {
-            _route = NavPath.Find(Anchor, goal); _routeI = 0; _routeGoal = goal; _routeAt = now;
+            _route = NavPath.FindFastest(Anchor, goal, _stats.RoadSpeed); _routeI = 0; _routeGoal = goal; _routeAt = now;
+            PlanMarch();
         }
+        float usual = stepLen;
+        if (RoadNet.On(Anchor)) { _pace = Mathf.Max(0.1f, _stats.RoadSpeed); stepLen *= _pace; }
+        if (AvoidsZombies)
+        {
+            var at = Anchor;
+            var did = _avoid.Steer(ref at, _route, _routeI, stepLen, AvoidLookM, false, now, out dir);
+            if (did == ZombieAvoider.Result.Avoided) { Anchor = at; return false; }
+            if (did == ZombieAvoider.Result.Replan) { _route = null; return FollowRoute(goal, usual, now, out dir); }
+        }
+        bool there = Advance(stepLen, out dir);
+        NoteTrail();
+        _column = !there && OnFoot && FrontageM > ColumnWiderM && _legRoad[_routeI];
+        return there;
+    }
+
+    bool Advance(float stepLen, out Vector2 dir)
+    {
+        dir = Vector2.Zero;
         while (true)
         {
             var w = _route[_routeI];
@@ -1166,20 +1205,24 @@ public partial class Unit : Node3D
         UpdateSound(shooting, now, !_stats.RatePerSoldier ? 1 : Bounding ? Mathf.Max(1, MenFiring(alive)) : alive);
     }
 
-    protected void UpdateSound(bool shooting, double now, int count)
+    protected void UpdateSound(bool shooting, double now, int count) => UpdateSound(_stats.FireSound, shooting, now, count);
+
+    /// <summary>Keep the unit's noise going while it is making it (firing, or a truck's engine).</summary>
+    protected void UpdateSound(SoundProfile noise, bool shooting, double now, int count)
     {
         if (shooting) _lastShot = now;
         bool active = now - _lastShot < 0.8;
         var sound = Battle.I.Sound;
         var T = Terrain.Instance;
         var pos = new Vector3(Anchor.X, T.HeightAt(Anchor.X, Anchor.Y) + 1.5f, Anchor.Y);
-        if (active && _snd == null && _stats.FireSound != null)
+        if (active && _snd == null && noise != null)
         {
-            _snd = sound.Begin(pos, _stats.FireSound, count); _sndCount = count;
+            _snd = sound.Begin(pos, noise, count); _sndCount = count;
         }
-        else if (active && _snd != null && (count != _sndCount || (new Vector2(_snd.Pos.X, _snd.Pos.Z) - Anchor).LengthSquared() > 400f))
+        // not while its map is still being worked out: at high game speed a moving source would start it over for ever and never be heard
+        else if (active && _snd != null && !_snd.Dirty && (count != _sndCount || (new Vector2(_snd.Pos.X, _snd.Pos.Z) - Anchor).LengthSquared() > 400f))
         {
-            sound.Move(_snd, pos, count, _stats.FireSound); _sndCount = count;
+            sound.Move(_snd, pos, count, noise); _sndCount = count;
         }
         else if (!active && _snd != null) StopSound();
     }

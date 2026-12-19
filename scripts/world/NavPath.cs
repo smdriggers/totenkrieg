@@ -26,6 +26,21 @@ public static class NavPath
         return b != null ? b.PushedOut(goal, 2f) : goal;
     }
 
+    /// <summary>The quickest way for somebody who is roadSpeed times as fast on a road: along roads where that saves time, round
+    /// buildings on the open ground between. Same result as Find if no road helps.</summary>
+    public static List<Vector2> FindFastest(Vector2 from, Vector2 to, float roadSpeed)
+    {
+        to = SafeGoal(to);
+        var by = RoadNet.Route(from, to, roadSpeed);
+        if (by == null) return Find(from, to);
+        var path = new List<Vector2>();
+        foreach (var (p, road) in by)
+        {
+            if (road) path.Add(p); else path.AddRange(Find(path.Count > 0 ? path[^1] : from, p));
+        }
+        return path;
+    }
+
     /// <summary>Waypoints from 'from' to 'to' (the last one is 'to' itself). Straight line if nothing is in the way.</summary>
     public static List<Vector2> Find(Vector2 from, Vector2 to, int maxExpand = MaxExpand)
     {

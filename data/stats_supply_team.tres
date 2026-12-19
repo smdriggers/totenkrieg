@@ -6,6 +6,8 @@
 script = ExtResource("1_team1")
 DisplayName = "Distribution team"
 Tint = Color(0.5, 0.42, 0.28, 1)
+RoadSpeed = 1.5
+GroundWear = 8.0
 MaxAmmo = 0.0
 AmmoPerSoldier = false
 SupplyCapacity = 100.0

@@ -200,7 +200,7 @@ public partial class Terrain : Node3D
     bool[] _chunkFine;
     readonly System.Collections.Generic.HashSet<int> _dirty = new();
     int _nc;
-    StandardMaterial3D _mat;
+    Material _mat;
     bool _hooked;
 
     void OnReliefEdited(float x0, float z0, float x1, float z1)
@@ -237,7 +237,7 @@ public partial class Terrain : Node3D
         _chunkMi = new MeshInstance3D[_nc * _nc];
         _chunkFine = new bool[_nc * _nc];
         _dirty.Clear();
-        _mat = new StandardMaterial3D { VertexColorUseAsAlbedo = true, VertexColorIsSrgb = true, Roughness = 1f };
+        _mat = Wear.GroundMaterial();
         for (int r = 0; r < _nc; r++) for (int c = 0; c < _nc; c++) BuildChunk(r, c, false);
         if (!_hooked) { Relief.Edited += OnReliefEdited; _hooked = true; }
     }

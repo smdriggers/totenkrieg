@@ -1,12 +1,16 @@
 [gd_resource type="Resource" script_class="UnitStats" format=3]
 
 [ext_resource type="Script" path="res://scripts/data/UnitStats.cs" id="1_5akjd"]
+[ext_resource type="Resource" path="res://data/sound_truck_engine.tres" id="2_engine"]
 
 [resource]
 script = ExtResource("1_5akjd")
 DisplayName = "Supply truck"
 Tint = Color(0.36, 0.37, 0.3, 1)
 MoveSpeedMps = 8.0
+RoadSpeed = 1.6
+GroundWear = 40.0
 MaxAmmo = 0.0
 AmmoPerSoldier = false
 SupplyCapacity = 1000.0
+MoveSound = ExtResource("2_engine")

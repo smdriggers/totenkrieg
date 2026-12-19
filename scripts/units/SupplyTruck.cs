@@ -15,7 +15,9 @@ public partial class SupplyTruck : SupplyCarrier
     /// <summary>Full trips to the hub finished on the current loop.</summary>
     public int Trips { get; private set; }
 
+    public override bool CrewRides => true;
     protected override float PortraitCrewM => 2.2f;
+    Vector2 _was;
 
     protected override Vector2[] BuildOffsets()
     {
@@ -105,6 +107,9 @@ public partial class SupplyTruck : SupplyCarrier
             var p = SlotWorld(k);
             pool.X[Ids[k]] = p.X; pool.Z[Ids[k]] = p.Y;
         }
+        // the engine can be heard while it drives
+        UpdateSound(Stats.MoveSound, Order == OrderKind.Move && (Anchor - _was).LengthSquared() > 1e-6f, now, 1);
+        _was = Anchor;
         base.TickFire(dt, now, alive);
     }
 

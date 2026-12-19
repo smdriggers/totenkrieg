@@ -67,7 +67,7 @@ public partial class Unit
     int HalfOf(int k) => _half != null && k < _half.Length ? _half[k] : 0;
 
     /// <summary>The point soldier k's place is measured from: the unit's centre, or his half's line.</summary>
-    Vector2 CentreOf(int k) => Bounding ? PathPoint(_bAt[HalfOf(k)]) : Anchor;
+    Vector2 CentreOf(int k) => InColumn ? ColumnPlace(k).centre : Bounding ? PathPoint(_bAt[HalfOf(k)]) : Anchor;
 
     /// <summary>Divide the living men by their place in the line, left and right.</summary>
     void AssignHalves()
