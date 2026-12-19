@@ -38,7 +38,10 @@ public partial class UnitStats : Resource
     [Export] public float MaxRangeM { get; set; } = 5500f;
     [Export] public float ReloadS { get; set; } = 6f;
     [Export] public float FlightTimeS { get; set; } = 8f;
+    /// <summary>PLACEHOLDER: shells land anywhere within this many metres of the aim point at maximum range; less when closer.</summary>
     [Export] public float ScatterM { get; set; } = 40f;
+    /// <summary>PLACEHOLDER: at short range the scatter never falls below this share of ScatterM.</summary>
+    [Export] public float ScatterNearShare { get; set; } = 0.4f;
     [Export] public float BlastRadiusM { get; set; } = 12f;
     /// <summary>Chance each zombie inside the blast radius is killed.</summary>
     [Export] public float BlastKillChance { get; set; } = 0.85f;

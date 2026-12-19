@@ -91,6 +91,8 @@ Ammunition and supply (`UnitStats`, in `data/stats_*.tres`; hub values in `data/
 
 Supply truck: 20,000 points, 8 m/s, crew of 2, hands out 300 points/s in total to units within 60 m, unloads 1,000 points/s onto a hub. Distribution team: 3,000 points, 2.2 m/s, 6 men, hands out 300 points/s within 15 m, delivers to units below 80% (`DeliverBelow`), goes back for more when under 20% of its load is left (`ReloadBelow`). Hub: 400 m area, 30 m reach for loading and unloading, 500 points/s loaded per team, drops within 25 m join it. Depot: loads 2,000 points/s per truck within 60 m, endless.
 
+Light field gun scatter: shells land anywhere within 40 m of the aim point at maximum range (5,500 m), shrinking with range to no less than 16 m (`ScatterM`, `ScatterNearShare`). A fire-at-area order adds this on top of the circle.
+
 ## Not in milestone 1
 
 Miasma, runners, ambulances, trucks following roads, strategic map, special zombies, friendly fire, line of sight, heavy artillery, tanks, zeppelins, flamethrowers, Blender assets/animation.

@@ -77,7 +77,7 @@ func _make_resources() -> Dictionary:
 	u = _cs("data/UnitStats.cs")
 	u.set("DisplayName", "Light field gun"); u.set("Tint", Color(0.34, 0.34, 0.30)); u.set("MoveSpeedMps", 1.3)
 	u.set("MinRangeM", 300.0); u.set("MaxRangeM", 5500.0); u.set("ReloadS", 6.0); u.set("FlightTimeS", 8.0)
-	u.set("ScatterM", 25.0); u.set("BlastRadiusM", 12.0); u.set("BlastKillChance", 0.85)
+	u.set("ScatterM", 40.0); u.set("ScatterNearShare", 0.4); u.set("BlastRadiusM", 12.0); u.set("BlastKillChance", 0.85)
 	u.set("FireSound", d["snd_gun"])   # BurstSound left empty: shell bursts no longer lure zombies (set it to re-enable)
 	u.set("MaxAmmo", 50.0); u.set("AmmoPerSoldier", false); u.set("SupplyPerRound", 25.0)
 	d["stats_gun"] = _save(u, "res://data/stats_light_gun.tres")

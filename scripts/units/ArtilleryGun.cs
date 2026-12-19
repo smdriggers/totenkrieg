@@ -71,7 +71,7 @@ public partial class ArtilleryGun : Unit
             if (dist >= s.MinRangeM && dist <= s.MaxRangeM && _reload <= 0f)
             {
                 _reload = s.ReloadS;
-                float a = rng.Randf() * Mathf.Tau, r = Mathf.Sqrt(rng.Randf()) * s.ScatterM * Mathf.Clamp(dist / s.MaxRangeM, 0.2f, 1f);
+                float a = rng.Randf() * Mathf.Tau, r = Mathf.Sqrt(rng.Randf()) * s.ScatterM * Mathf.Clamp(dist / s.MaxRangeM, s.ScatterNearShare, 1f);
                 var impact = aimPos + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * r;
                 if (orderRadius > 0f)
                 {
