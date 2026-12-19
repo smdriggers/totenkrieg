@@ -82,7 +82,7 @@ Ctrl+A and box selection leave out trucks and teams that are working for a hub (
 ## Testing without a window
 
 `Godot..._console.exe --headless --path . -- --autotest --scale=16 --limit=3000 --mode=guns|melee|silent`
-prints a status line every 20 sim-seconds. `--mode=trenchfire` (limit 130), `--mode=garrison` (limit 900), `--mode=split`, `--mode=merge`, `--mode=card`, `--mode=supply`, `--mode=hubs`, `--mode=runners` and `--mode=bounds` (limit 20000), `--mode=rifles` (limit 3000; hit rate by distance, rate of fire, and a crowd of 600 zombies against one squad), `--mode=walkpast` and `--mode=snag` (limit 3000, quit when done; snag needs `--limit=100000`) run scripted checks of trench fire orders, building garrisons, company splitting and rejoining, ammunition and supply trucks, hubs with truck loops and distribution teams, fire and advance / withdraw, units getting round buildings (`snag`: squads, small groups, MG teams, trucks and distribution teams march past and through 453 buildings from 8 directions; it fails if a unit doesn't arrive, a soldier away from his place moves under 2 m in 10 s, or soldiers are still adrift 60 s after their unit arrives), and the unit card (including simulated clicks on the unit card) and print `[Check] PASS/FAIL` lines. `--shot=path.png --shotframe=120 --shotquit --cam=x,z,dist,yawDeg,pitchDeg` takes a screenshot.
+prints a status line every 20 sim-seconds. `--mode=trenchfire` (limit 130), `--mode=garrison` (limit 900), `--mode=split`, `--mode=merge`, `--mode=card`, `--mode=supply`, `--mode=hubs`, `--mode=runners` and `--mode=bounds` (limit 20000), `--mode=rifles` (limit 3000; hit rate by distance, rate of fire, and a crowd of 600 zombies, for one rifle squad and then one MG team), `--mode=walkpast` and `--mode=snag` (limit 3000, quit when done; snag needs `--limit=100000`) run scripted checks of trench fire orders, building garrisons, company splitting and rejoining, ammunition and supply trucks, hubs with truck loops and distribution teams, fire and advance / withdraw, units getting round buildings (`snag`: squads, small groups, MG teams, trucks and distribution teams march past and through 453 buildings from 8 directions; it fails if a unit doesn't arrive, a soldier away from his place moves under 2 m in 10 s, or soldiers are still adrift 60 s after their unit arrives), and the unit card (including simulated clicks on the unit card) and print `[Check] PASS/FAIL` lines. `--shot=path.png --shotframe=120 --shotquit --cam=x,z,dist,yawDeg,pitchDeg` takes a screenshot.
 
 `--perflog=file.csv` writes one row per frame (frame time, time per part of the sim and drawing, garbage collection, shots and impacts in that frame) when the game closes. With `--autotest --mode=gunsonly --scale=1` (only the guns fire, 700 m ahead) it shows what a volley costs. Run it in a window: headless hides stalls on the drawing side.
 
@@ -92,12 +92,14 @@ Everything marked PLACEHOLDER in `UnitStats`/`ZombieStats`: weapon ranges, rates
 
 Rifle fire (`data/stats_rifleman.tres`): 10 aimed rounds a minute per man, 120 rounds carried. Chance that a shot hits: 90% point blank, 65% at 100 m, 43% at 200 m, 25% at 300 m, 10% at the 450 m limit (`HitChanceNear`, `HitChanceFar`, `HitFalloff`). Checked against the 1952 US Army rifle trials (ORO-T-160), where experts and ordinary marksmen firing at man-sized targets averaged about 69% at 100 m and 30% at 280 m. A zombie takes 3 hits (`ZombieStats.HitPoints`).
 
+Machine-gun fire (`data/stats_mg_team.tres`): 450 rounds a minute, 5,500 rounds carried. Chance that a round hits: 70% point blank, 55% at 100 m, 42% at 200 m, 31% at 300 m, 19% at 450 m, 11% at 600 m, 3% at the 1,200 m limit. PLACEHOLDER estimates for a gun on a heavy mount: less sure than an aimed rifle shot close in, steadier far out. One gun makes as many hits as about 38 riflemen at 100 m and 56 at 300 m; period estimates run from 22 to 80 riflemen a gun.
+
 Ammunition and supply (`UnitStats`, in `data/stats_*.tres`; hub values in `data/supply_settings.tres`, depot values on the `SupplyDepot` node):
 
 | | Full load | Lasts (firing non-stop) | One supply is | Supplies to fill it |
 |---|---|---|---|---|
 | Rifle squad | 120 rounds per soldier (200 men: 24,000) | 12 min | 60 rounds | 400 |
-| MG team | 5,500 rounds | 5 min | 60 rounds | 92 |
+| MG team | 5,500 rounds | 12 min | 60 rounds | 92 |
 | Light field gun | 50 shells | 5 min | 2 shells | 25 |
 
 Supply truck: 1,000 supplies (60,000 rounds), 8 m/s, crew of 2, hands out 10 supplies/s in total to units within 60 m, unloads 50/s onto a hub. Distribution team: 100 supplies (6,000 rounds), 2.2 m/s, 6 men, hands out 10/s within 15 m, delivers to units below 80% (`DeliverBelow`), goes back for more when under 20% of its load is left (`ReloadBelow`). Hub: 400 m area, 30 m reach for loading and unloading, 20 supplies/s loaded per team, drops within 25 m join it. Depot: loads 100 supplies/s per truck within 60 m, endless.
