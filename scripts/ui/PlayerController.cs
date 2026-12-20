@@ -36,7 +36,7 @@ public partial class PlayerController : CanvasLayer
             "LMB select (drag a box, Shift adds)   Ctrl+A all units   RMB move (RMB-drag = draw a line to form up along it, facing away from the camera side)  |  RMB on a trench = occupy it  |  RMB on a building = garrison it\n" +
             "Select one unit to see its card. Infantry: Split breaks off a detachment (choose the share with the slider), Rejoin sends a detachment back to its company\n" +
             "F then LMB = fire at point, drag = fire at area   H fire at will   X cease fire (fire orders don't move units out of a trench or building)   G dig in (joins nearby trench ends)\n" +
-            "R then LMB = fire and advance to there, V then LMB = fire and withdraw to there (infantry: one half covers while the other runs, in turns)\n" +
+            "R then LMB (or drag a line) = fire and advance to there, V then LMB (or drag) = fire and withdraw to there (infantry: a walking skirmish line, each man stopping to shoot)\n" +
             "T then LMB-drag = dig a trench along that line (dug exactly on the line; ends within 25 m of another trench join it; hold Shift to not connect)\n" +
             "Supply: B then LMB = mark a forward hub (again on an empty hub removes it)   L then LMB on a hub or the ground = selected trucks haul from the depot to it and back, selected teams carry from it to units nearby\n" +
             "K then LMB on a hub = reserve that hub for the selected units (more can be added later; again with units already on it takes them off; with none left it supplies everyone)\n" +
@@ -134,7 +134,7 @@ public partial class PlayerController : CanvasLayer
             $"T+{t / 60:00}:{t % 60:00}  x{b.TimeScale:0.#}{(b.Paused ? "  PAUSED" : "")}   |   {(!b.Vision.Enabled ? $"Zombies {b.Horde.Alive} (shuffling {b.Horde.Moving}, in melee {b.Horde.Fighting})  [fog off]" : $"Zombies in sight {b.Horde.VisibleCount}")}   |   Soldiers {b.Soldiers.AliveCount}/{b.Soldiers.Count}  (infected {b.Soldiers.InfectedAlive}, turned/rising {b.Soldiers.TurnedTotal})\n" +
             $"Sound sources {b.Sound.ActiveCount}   |   sim {b.LastStepMs:0.0} ms/step  render-prep {b.LastRenderMs:0.0} ms   {Engine.GetFramesPerSecond():0} fps   |   build: close-sight fog (viewers {b.Vision.Viewers}, sweeps {b.Vision.Updates}, failed {b.Vision.Failures} {b.Vision.LastError}) " + FogAtSelected(b) +
             (_fireArmed ? "\nFIRE: click a point on the map (Esc cancels)" : "") + (_digArmed ? "\nDIG TRENCH: drag a line on the map (Esc cancels)" : "") +
-            (_advanceArmed ? "\nFIRE AND ADVANCE: click where to advance to (Esc cancels)" : "") + (_withdrawArmed ? "\nFIRE AND WITHDRAW: click where to fall back to (Esc cancels)" : "") +
+            (_advanceArmed ? "\nFIRE AND ADVANCE: click where to advance to, or drag a line to form up along (Esc cancels)" : "") + (_withdrawArmed ? "\nFIRE AND WITHDRAW: click where to fall back to, or drag a line to form up along (Esc cancels)" : "") +
             (_hubArmed ? "\nSUPPLY HUB: click where to mark one, or an empty hub to remove it (Esc cancels)" : "") +
             (_loopArmed ? "\nWORK FOR HUB: click a hub, or open ground to start one there (Esc cancels)" : "") +
             (_tieArmed ? "\nTIE TO HUB: click the hub to reserve for the selected units, or to take them off it (Esc cancels)" : "");
@@ -176,7 +176,7 @@ public partial class PlayerController : CanvasLayer
     {
         OrderKind.Idle => "in the open",
         OrderKind.Move => u.Rejoining ? "marching to rejoin" : "moving",
-        OrderKind.Bound => u.Withdrawing ? "withdrawing by halves" : "advancing by halves",
+        OrderKind.Bound => u.Withdrawing ? "withdrawing in skirmish line" : "advancing in skirmish line",
         OrderKind.Occupy => u.Digging ? "digging in" : (u.InTrench ? "in trench" : "moving to trench"),
         OrderKind.Garrison => u.GarrisonBuilding == null ? "" :
             (u.InBuilding ? "garrisoning " : "moving into ") + $"{u.GarrisonBuilding.DisplayName} ({u.GarrisonBuilding.Reserved}/{u.GarrisonBuilding.EffectiveCapacity})",
@@ -268,10 +268,61 @@ public partial class PlayerController : CanvasLayer
             }
     }
 
+    /// <summary>While dragging out a skirmish line: each unit's share, front and back, and which way it will face.</summary>
+    void DrawBoundDrag()
+    {
+        if (!_dragging || !(_advanceArmed || _withdrawArmed) || (_dragNow - _dragStart).Length() < 14f) return;
+        if (!GroundAt(_dragStart, out var pa) || !GroundAt(_dragNow, out var pb)) return;
+        Vector2 Scr(Vector2 w) => Cam.UnprojectPosition(new Vector3(w.X, Terrain.Instance.HeightAt(w.X, w.Y) + 1f, w.Y));
+        var col = _withdrawArmed ? new Color(1f, 0.75f, 0.35f, 0.95f) : new Color(0.4f, 1f, 0.5f, 0.95f);
+        foreach (var (u, c, h, w) in PlanBound(new Vector2(pa.X, pa.Z), new Vector2(pb.X, pb.Z), _withdrawArmed))
+        {
+            var fwd = new Vector2(Mathf.Sin(h), Mathf.Cos(h)); var side = new Vector2(fwd.Y, -fwd.X);
+            var (wide, deep) = u.SkirmishSize(w);
+            var half = side * (wide * 0.5f); var back = fwd * (deep * 0.5f);
+            var corners = new[] { Scr(c - half + back), Scr(c + half + back), Scr(c + half - back), Scr(c - half - back) };
+            _overlay.DrawLine(corners[0], corners[1], col, 5f);
+            for (int i = 1; i < 4; i++) _overlay.DrawLine(corners[i], corners[(i + 1) % 4], col, 1.5f);
+            _overlay.DrawLine(Scr(c), Scr(c + fwd * (deep * 0.5f + 12f)), col, 2f);
+        }
+    }
+
+    /// <summary>The selected infantry's shares of a skirmish line dragged from a to b. They face square to the line, toward the way
+    /// they are going (withdrawing: back toward where they came from), whichever end it was dragged from.</summary>
+    List<(Unit u, Vector2 centre, float heading, float width)> PlanBound(Vector2 a, Vector2 b, bool withdraw)
+    {
+        var plan = PlanFormation(a, b, _selected.Where(u => u.CanBound).ToList());
+        if (plan.Count == 0) return plan;
+        var from = Vector2.Zero;
+        foreach (var p in plan) from += p.u.Anchor;
+        var way = (a + b) * 0.5f - from / plan.Count;
+        if (withdraw) way = -way;
+        float h = plan[0].heading;
+        if (way.Dot(new Vector2(Mathf.Sin(h), Mathf.Cos(h))) < 0f) h = Mathf.Wrap(h + Mathf.Pi, -Mathf.Pi, Mathf.Pi);
+        return plan.Select(p => (p.u, p.centre, h, p.width)).ToList();
+    }
+
+    /// <summary>Fire and advance / withdraw to form up along a dragged line.</summary>
+    void BoundFormation(Vector2 sa, Vector2 sb, bool withdraw)
+    {
+        if (!GroundAt(sa, out var ha) || !GroundAt(sb, out var hb)) return;
+        var plan = PlanBound(new Vector2(ha.X, ha.Z), new Vector2(hb.X, hb.Z), withdraw);
+        foreach (var (u, c, h, w) in plan) u.OrderBound(c, withdraw, w, h);
+        if (plan.Count > 0) BoundToast(plan.Select(p => p.u).ToList(), withdraw);
+    }
+
+    void BoundToast(List<Unit> us, bool withdraw)
+    {
+        int rest = _selected.Count(u => u.AliveSoldiers > 0) - us.Count;
+        Toast((withdraw ? "Fire and withdraw: " : "Fire and advance: ") + string.Join(", ", us.Select(u => u.UnitName)) +
+              (rest > 0 ? $"  |  {rest} other unit(s) stay where they are (infantry only)" : ""));
+    }
+
     void DrawOverlay()
     {
         DrawSupply();
         DrawBounds();
+        DrawBoundDrag();
         if (_rDown && (_rNow - _rStart).Length() > 14f && GroundAt(_rStart, out var pa) && GroundAt(_rNow, out var pb))
         {
             var A = new Vector2(pa.X, pa.Z); var B = new Vector2(pb.X, pb.Z);
@@ -366,7 +417,12 @@ public partial class PlayerController : CanvasLayer
                     if (_hubArmed) { Disarm(); HubAtScreen(mb.Position); }
                     else if (_loopArmed) { Disarm(); LoopAtScreen(mb.Position); }
                     else if (_tieArmed) { Disarm(); TieAtScreen(mb.Position); }
-                    else if (_advanceArmed || _withdrawArmed) { bool back = _withdrawArmed; Disarm(); BoundAtScreen(mb.Position, back); }
+                    else if (_advanceArmed || _withdrawArmed)
+                    {
+                        bool back = _withdrawArmed; Disarm();
+                        if ((mb.Position - _dragStart).Length() < 14f) BoundAtScreen(mb.Position, back);
+                        else BoundFormation(_dragStart, mb.Position, back);
+                    }
                     else if (_digArmed) { DigTrenchOrder(_dragStart, mb.Position, mb.ShiftPressed); _digArmed = false; }
                     else if (_fireArmed) { FireAtScreen(_dragStart, mb.Position); _fireArmed = false; }
                     else if ((mb.Position - _dragStart).Length() < 6f) ClickSelect(mb.Position, mb.ShiftPressed);
@@ -411,6 +467,8 @@ public partial class PlayerController : CanvasLayer
 
     /// <summary>Select u alone (tests).</summary>
     public void Choose(Unit u) { _selected.Clear(); _selected.Add(u); RefreshSel(); }
+    /// <summary>Add u to the selection (tests).</summary>
+    public void ChooseAlso(Unit u) { _selected.Add(u); RefreshSel(); }
 
     /// <summary>Split card confirmed: break n soldiers off u and select the new detachment.</summary>
     void SplitOrder(Unit u, int n)
@@ -561,10 +619,10 @@ public partial class PlayerController : CanvasLayer
     }
 
     /// <summary>Spread the selected units along the dragged line A->B; they face away from the camera side of the line.</summary>
-    List<(Unit u, Vector2 centre, float heading, float width)> PlanFormation(Vector2 a, Vector2 b)
+    List<(Unit u, Vector2 centre, float heading, float width)> PlanFormation(Vector2 a, Vector2 b, List<Unit> units = null)
     {
         var res = new List<(Unit, Vector2, float, float)>();
-        var us = _selected.Where(u => u.AliveSoldiers > 0).ToList();
+        var us = (units ?? _selected).Where(u => u.AliveSoldiers > 0).ToList();
         var d = b - a; float len = d.Length();
         if (us.Count == 0 || len < 4f) return res;
         var dn = d / len;
@@ -690,9 +748,7 @@ public partial class PlayerController : CanvasLayer
         var us = _selected.Where(u => u.CanBound).ToList();
         if (us.Count == 0 || !GroundAt(p, out var g)) return;
         foreach (var (u, to) in GroupPlaces(us, new Vector2(g.X, g.Z))) u.OrderBound(to, withdraw);
-        int rest = _selected.Count(u => u.AliveSoldiers > 0) - us.Count;
-        Toast((withdraw ? "Fire and withdraw: " : "Fire and advance: ") + string.Join(", ", us.Select(u => u.UnitName)) +
-              (rest > 0 ? $"  |  {rest} other unit(s) stay where they are (infantry only)" : ""));
+        BoundToast(us, withdraw);
     }
 
     /// <summary>Move units to pt, keeping their places relative to each other.</summary>

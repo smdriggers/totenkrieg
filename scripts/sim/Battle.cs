@@ -452,6 +452,13 @@ public partial class Battle : Node3D
     Unit _tDet, _tDet2, _tOpen, _tTrenchSq; Trench _tTrench;
 
     /// <summary>A mouse click at p through the real input path (PlayerController first, then the GUI).</summary>
+    void Drag(Vector2 a, Vector2 b)
+    {
+        GetViewport().PushInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true, Position = a, GlobalPosition = a }, true);
+        GetViewport().PushInput(new InputEventMouseMotion { Position = b, GlobalPosition = b }, true);
+        GetViewport().PushInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = false, Position = b, GlobalPosition = b }, true);
+    }
+
     void Click(Vector2 p)
     {
         foreach (var down in new[] { true, false })

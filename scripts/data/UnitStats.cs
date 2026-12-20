@@ -43,13 +43,15 @@ public partial class UnitStats : Resource
     /// <summary>Radius around a Fire-at point that a unit will shoot zombies in.</summary>
     [Export] public float FireAreaRadiusM { get; set; } = 40f;
 
-    [ExportGroup("Fire and movement")]
-    /// <summary>PLACEHOLDER: fire and advance / withdraw: how far past the covering half the other half runs before they change over.</summary>
-    [Export] public float BoundM { get; set; } = 30f;
-    /// <summary>PLACEHOLDER: how fast the moving half runs.</summary>
-    [Export] public float BoundSpeedMps { get; set; } = 4f;
-    /// <summary>PLACEHOLDER: pause between a half arriving and the other setting off, with both firing.</summary>
-    [Export] public float BoundPauseS { get; set; } = 2f;
+    [ExportGroup("Skirmish line")]
+    /// <summary>Fire and advance / withdraw: how fast a man walks between shots.</summary>
+    [Export] public float SkirmishSpeedMps { get; set; } = 2f;
+    /// <summary>PLACEHOLDER: space between men in a row, and between the three rows.</summary>
+    [Export] public float SkirmishSpacingM { get; set; } = 4f;
+    /// <summary>PLACEHOLDER: on the move, men stop to shoot only at zombies this close.</summary>
+    [Export] public float SkirmishFireM { get; set; } = 250f;
+    /// <summary>Advancing, a man comes no nearer to a zombie than this (50 yards).</summary>
+    [Export] public float SkirmishStandOffM { get; set; } = 45.7f;
 
     [ExportGroup("Indirect fire (artillery)")]
     /// <summary>PLACEHOLDER</summary>
