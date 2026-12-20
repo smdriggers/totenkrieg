@@ -71,6 +71,8 @@ public partial class Unit : Node3D
     static SoundProfile _footsteps;
     /// <summary>Its men go on their own feet, and are heard doing it.</summary>
     protected virtual bool Walks => true;
+    /// <summary>Too heavy to wade: crosses a river only by a bridge.</summary>
+    protected virtual bool NeedsBridge => false;
 
     void Queue()
     {
@@ -924,6 +926,7 @@ public partial class Unit : Node3D
                 s = centre + (s - centre) * _reach[k];
             }
             if (walkOut) { var tb = BuildingIndex.At(s.X, s.Y); if (tb != null) s = tb.PushedOut(s, 1f); }
+            if (!direct) s = River.SoldierGoal(new Vector2(x, z), s, Anchor);
             float dx = s.X - x, dz = s.Y - z;
             float d2 = dx * dx + dz * dz;
             lagSum += Mathf.Sqrt(d2); lagN++;
@@ -941,11 +944,12 @@ public partial class Unit : Node3D
                         float ddx = w.X - x, ddz = w.Y - z, dl = Mathf.Sqrt(ddx * ddx + ddz * ddz);
                         if (dl > 0.01f)
                         {
-                            float step = Mathf.Min(run, dl), x0 = x, z0 = z;
+                            float step = Mathf.Min(run * River.Pace(x, z, NeedsBridge), dl), x0 = x, z0 = z;
                             Walls.Move(ref x, ref z, ddx / dl * step, ddz / dl * step);
                             // wedged in a corner where two walls meet: step off whichever way is open, nearest his way first
                             if ((x - x0) * (x - x0) + (z - z0) * (z - z0) < 0.01f * step * step)
                                 Walls.StepAny(ref x, ref z, new Vector2(ddx, ddz) / dl, step);
+                            River.KeepDry(ref x, ref z, x0, z0);
                             pool.X[id] = x; pool.Z[id] = z;
                         }
                         continue;
@@ -956,7 +960,7 @@ public partial class Unit : Node3D
             }
             if (d2 < 0.01f) continue;
             float d = Mathf.Sqrt(d2);
-            float m = Mathf.Min((d > 2.5f || rushing ? run : walk) * (0.94f + 0.12f * ((k * 37) % 17) / 16f), d) / d;
+            float m = Mathf.Min((d > 2.5f || rushing ? run : walk) * (0.94f + 0.12f * ((k * 37) % 17) / 16f) * River.Pace(x, z, NeedsBridge), d) / d;
             float ox = x, oz = z;
             if (direct) { x += dx * m; z += dz * m; }
             else Walls.Move(ref x, ref z, dx * m, dz * m);
@@ -966,6 +970,7 @@ public partial class Unit : Node3D
                 var wb = BuildingIndex.At(x, z);
                 if (wb != null) { var q = wb.PushedOut(new Vector2(x, z), 0.3f); x = q.X; z = q.Y; }
             }
+            River.KeepDry(ref x, ref z, ox, oz);     // nor into deep water
             pool.X[id] = x; pool.Z[id] = z;
             float mv2 = (x - ox) * (x - ox) + (z - oz) * (z - oz), want2 = (d * m) * (d * m);
             if (!direct && d > 3f && mv2 < 0.05f * want2) { _stuckT[k] += dt; if (_stuckT[k] > 0.4f) { _stuckT[k] = 0f; _routeT[k] = 3f; } }
@@ -1025,10 +1030,11 @@ public partial class Unit : Node3D
         dir = Vector2.Zero;
         if (_route == null || ((goal - _routeGoal).LengthSquared() > 25f && now - _routeAt > 1.0))
         {
-            _route = NavPath.FindFastest(Anchor, goal, _stats.RoadSpeed); _routeI = 0; _routeGoal = goal; _routeAt = now;
+            _route = NavPath.FindFastest(Anchor, goal, _stats.RoadSpeed, NeedsBridge); _routeI = 0; _routeGoal = goal; _routeAt = now;
             PlanMarch();
         }
         float usual = stepLen;
+        stepLen *= River.Pace(Anchor.X, Anchor.Y, NeedsBridge);
         if (RoadNet.On(Anchor)) { _pace = Mathf.Max(0.1f, _stats.RoadSpeed); stepLen *= _pace; }
         if (AvoidsZombies)
         {

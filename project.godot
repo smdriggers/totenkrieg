@@ -11,7 +11,7 @@ config_version=5
 [application]
 
 config/name="Totenkrieg"
-run/main_scene="res://scenes/levels/level_01.tscn"
+run/main_scene="res://scenes/levels/level_gen.tscn"
 config/features=PackedStringArray("4.7", "C#", "Forward Plus")
 
 [display]

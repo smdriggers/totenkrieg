@@ -72,6 +72,7 @@ public partial class Horde : Node3D
 
     public int Spawn(float x, float z)
     {
+        if (River.Active) { var dry = River.Dry(new Vector2(x, z)); x = dry.X; z = dry.Y; }
         int i;
         if (_free.Count > 0) i = _free.Pop();
         else
@@ -364,6 +365,9 @@ public partial class Horde : Node3D
         else if (HasLast[i]) { tx = Lx[i]; tz = Lz[i]; }      // nothing audible now: keep shambling to the last sound
         else { Mode[i] = 1; Wander(i, dt, ref blk.Rng); return; }
         float far = Mathf.Sqrt(Dist2(x, z, Gx[i], Gz[i]));
+        // the river between: make for a ford or bridge
+        bool viaRiver = false;
+        if (River.Active) { var g = new Vector2(tx, tz); if (River.Via(new Vector2(x, z), ref g)) { tx = g.X; tz = g.Y; viaRiver = true; } }
         float dx = tx - x, dz = tz - z;
         float d2 = dx * dx + dz * dz;
         if (d2 < arrive2) { Mode[i] = 1; if (src == null) { HasLast[i] = false; Wander(i, dt, ref blk.Rng); } return; }
@@ -374,15 +378,15 @@ public partial class Horde : Node3D
             double cycles = now / Stats.SurgePeriodS;
             step *= 1f + Stats.SurgeStrength * Mathf.Sin((float)(cycles - System.Math.Floor(cycles)) * Mathf.Tau + Surge[i]);
         }
-        if (far > 30f)
+        if (far > 30f && !viaRiver)
         {
             float lane = i * 0.5698403f; lane -= (int)lane;
             float a = Mathf.DegToRad(Stats.FrontAngleDeg) * (lane * 2f - 1f) * Mathf.Min(1f, (far - 30f) / 200f);
             float ca = Mathf.Cos(a), sa = Mathf.Sin(a);
             (wx, wz) = (wx * ca - wz * sa, wx * sa + wz * ca);
         }
-        if (dd > 4f) Lurch(i, ref wx, ref wz, ref step, 1f);
-        Advance(i, wx, wz, Mathf.Min(step, dd), dt, ref blk.Rng, true);
+        if (dd > 4f) Lurch(i, ref wx, ref wz, ref step, viaRiver ? 0.3f : 1f);
+        Advance(i, wx, wz, Mathf.Min(step, dd), dt, ref blk.Rng, !viaRiver);
         Mode[i] = 2; blk.Moving++;
     }
 
@@ -426,7 +430,7 @@ public partial class Horde : Node3D
     {
         float x = X[i], z = Z[i], ox = x, oz = z;
         Steer(i, dirx, dirz, dt, ref rng);
-        stepLen *= GF[i];
+        stepLen *= GF[i] * River.Pace(x, z);
         // stuck behind a building: follow the obstacle-aware flow field toward the goal for a while
         if (useField && FieldT[i] > 0f)
         {

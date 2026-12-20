@@ -33,6 +33,15 @@ public static class NavGrid
             }
     }
 
+    /// <summary>Block every cell whose centre the test picks out (deep water).</summary>
+    public static void BlockWhere(System.Func<float, float, bool> blocked)
+    {
+        Ensure();
+        for (int j = 0; j < _n; j++)
+            for (int i = 0; i < _n; i++)
+                if (blocked(CenterOf(i), CenterOf(j))) _b[j * _n + i] = 1;
+    }
+
     public static string Dump(float x, float z, int rc)
     {
         var sb = new System.Text.StringBuilder("\n");

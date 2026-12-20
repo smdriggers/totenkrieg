@@ -102,7 +102,7 @@ void fragment() {{
         var mid = (p + last) * 0.5f; last = p;
         if (d2 > JumpM * JumpM) return true;          // put there, not walked
         if (RoadNet.On(mid.X, mid.Y)) return true;
-        if (Terrain.Instance != null && Mathf.Abs(mid.X - Terrain.Instance.StreamCenterX(mid.Y)) < 8f) return true;
+        if (River.Generated ? River.Wading(mid.X, mid.Y) || River.Deep(mid.X, mid.Y) : Terrain.Instance != null && Mathf.Abs(mid.X - Terrain.Instance.StreamCenterX(mid.Y)) < 8f) return true;
         // one pass over a spot adds weight / FullPasses in all, shared between the nearest cells
         float add = weight / FullPasses * Mathf.Sqrt(d2) / Cell;
         float fx = (mid.X + Half) / Cell - 0.5f, fz = (mid.Y + Half) / Cell - 0.5f;
