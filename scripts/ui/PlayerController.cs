@@ -784,7 +784,7 @@ public partial class PlayerController : CanvasLayer
                 us[i].OrderOccupy(tr, cur + widths[i] * 0.5f);
                 cur += widths[i];
             }
-            MoveGroup(_selected.Where(u => u is SupplyCarrier).ToList(), pt);      // trucks and teams go up to the trench
+            MoveGroup(_selected.Where(u => u is SupplyCarrier or Recon or Mortar).ToList(), pt);      // trucks, teams and riders go up to the trench
             return;
         }
         MoveGroup(_selected, pt);

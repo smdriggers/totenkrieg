@@ -130,7 +130,8 @@ public partial class Unit : Node3D
 
     public override void _EnterTree() { AddToGroup("units"); }
 
-    void BuildVisuals()
+    /// <summary>One man as drawn: close up (standing on the origin, facing +Z), and the two distant stand-ins (centred).</summary>
+    protected virtual (Mesh detail, Mesh capsule, Mesh box) SoldierMeshes()
     {
         var body = new CapsuleMesh { Radius = 0.22f, Height = 1.5f, RadialSegments = 6, Rings = 2 };
         var head = new SphereMesh { Radius = 0.13f, Height = 0.26f, RadialSegments = 6, Rings = 3 };
@@ -141,6 +142,12 @@ public partial class Unit : Node3D
             (rifle, new Transform3D(Basis.Identity, new Vector3(0.24f, 1.05f, 0.25f))));
         var cap = new CapsuleMesh { Radius = 0.25f, Height = 1.75f, RadialSegments = 6, Rings = 2 };
         var box = new BoxMesh { Size = new Vector3(0.5f, 1.75f, 0.5f) };
+        return (detail, cap, box);
+    }
+
+    void BuildVisuals()
+    {
+        var (detail, cap, box) = SoldierMeshes();
         int cap0 = Mathf.Max(_count, 1);
         _l0 = new MmLayer(this, "LodDetail", detail, cap0);
         _l1 = new MmLayer(this, "LodCapsule", cap, cap0);

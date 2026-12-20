@@ -1,4 +1,4 @@
-﻿using Godot;
+using Godot;
 
 /// <summary>
 /// Editable stats for a kind of unit. Values marked PLACEHOLDER are not in the design doc.
@@ -67,6 +67,8 @@ public partial class UnitStats : Resource
     /// <summary>Chance each zombie inside the blast radius is killed.</summary>
     [Export] public float BlastKillChance { get; set; } = 0.85f;
     [Export] public SoundProfile BurstSound { get; set; }
+    /// <summary>Whether a burst digs a full crater and knocks down what stands in it; otherwise it only leaves a little hole.</summary>
+    [Export] public bool BlastWrecks { get; set; } = true;
 
     [ExportGroup("Ammunition")]
     /// <summary>PLACEHOLDER: rounds (or shells) carried when full. Per living soldier if AmmoPerSoldier, otherwise for the whole unit.</summary>

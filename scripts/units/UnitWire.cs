@@ -33,5 +33,6 @@ public partial class Unit
         if (metres <= 0.001f) return;
         Ammo -= metres * perM;
         w.Build(metres);
+        if (w.Done) WireJob = null;
     }
 }
