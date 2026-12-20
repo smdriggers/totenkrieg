@@ -24,7 +24,7 @@ public partial class Unit
     public int RunnersOut => _runners.Count;
     /// <summary>How many of them are on the way back with something.</summary>
     public int RunnersLaden => _runners.Count(r => r.Load > 0f);
-    public bool IsRunner(int id)
+    public virtual bool IsRunner(int id)
     {
         foreach (var r in _runners) if (r.Id == id) return true;
         return false;

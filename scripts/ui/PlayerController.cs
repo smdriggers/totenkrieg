@@ -9,8 +9,9 @@ public partial class PlayerController : CanvasLayer
     RtsCamera _rig;
     Label _stats, _help, _banner, _sel;
     Control _overlay;
-    bool _dragging, _fireArmed, _digArmed, _loopArmed, _hubArmed, _tieArmed, _advanceArmed, _withdrawArmed;      // what the next left click on the map does (at most one)
-    void Disarm() { _fireArmed = _digArmed = _loopArmed = _hubArmed = _tieArmed = _advanceArmed = _withdrawArmed = false; }
+    Label _wireTip;
+    bool _dragging, _fireArmed, _digArmed, _loopArmed, _hubArmed, _tieArmed, _advanceArmed, _withdrawArmed, _wireArmed;      // what the next left click on the map does (at most one)
+    void Disarm() { _fireArmed = _digArmed = _loopArmed = _hubArmed = _tieArmed = _advanceArmed = _withdrawArmed = _wireArmed = false; }
     Button _fogBtn, _hubBtn;
     bool _rDown; Vector2 _rStart, _rNow;
     Vector2 _dragStart, _dragNow;
@@ -22,10 +23,14 @@ public partial class PlayerController : CanvasLayer
     public override void _Ready()
     {
         _rig = GetNode<RtsCamera>("../CameraRig");
+        _wireTip = new Label { Visible = false, MouseFilter = Control.MouseFilterEnum.Ignore };
+        _wireTip.AddThemeColorOverride("font_outline_color", Colors.Black);
+        _wireTip.AddThemeConstantOverride("outline_size", 6);
         _overlay = new Control { MouseFilter = Control.MouseFilterEnum.Ignore };
         _overlay.SetAnchorsPreset(Control.LayoutPreset.FullRect);
         _overlay.Draw += DrawOverlay;
         AddChild(_overlay);
+        AddChild(_wireTip);
 
         _stats = MakeLabel(new Vector2(12, 8), 16);
         _sel = MakeLabel(new Vector2(12, 74), 15);
@@ -36,7 +41,8 @@ public partial class PlayerController : CanvasLayer
             "LMB select (drag a box, Shift adds)   Ctrl+A all units   RMB move (RMB-drag = draw a line to form up along it, facing away from the camera side)  |  RMB on a trench = occupy it  |  RMB on a building = garrison it\n" +
             "Select one unit to see its card. Infantry: Split breaks off a detachment (choose the share with the slider), Rejoin sends a detachment back to its company\n" +
             "F then LMB = fire at point, drag = fire at area   H fire at will   X cease fire (fire orders don't move units out of a trench or building)   G dig in (joins nearby trench ends)\n" +
-            "R then LMB = fire and advance to there, V then LMB = fire and withdraw to there (infantry: one half covers while the other runs, in turns)\n" +
+            "R then LMB (or drag a line) = fire and advance to there, V then LMB (or drag) = fire and withdraw to there (infantry: a walking skirmish line, each man stopping to shoot)\n" +
+            "C then LMB-drag = pioneers lay barbed wire (costs supplies)\n" +
             "T then LMB-drag = dig a trench along that line (dug exactly on the line; ends within 25 m of another trench join it; hold Shift to not connect)\n" +
             "Supply: B then LMB = mark a forward hub (again on an empty hub removes it)   L then LMB on a hub or the ground = selected trucks haul from the depot to it and back, selected teams carry from it to units nearby\n" +
             "K then LMB on a hub = reserve that hub for the selected units (more can be added later; again with units already on it takes them off; with none left it supplies everyone)\n" +
@@ -66,6 +72,8 @@ public partial class PlayerController : CanvasLayer
         _fireBtns.Add(AddOrderButton("Cease fire [X]", () => { foreach (var u in _selected) u.CeaseFire(); }, false));
         _infantryBtns.Add(AddOrderButton("Dig in [G]", () => { foreach (var u in _selected) if (u.OnFoot) u.OrderDigIn(); }, true));
         _infantryBtns.Add(AddOrderButton("Dig trench [T]", () => { if (_selected.Any(u => u.OnFoot)) { Disarm(); _digArmed = true; } }, true));
+        _wireBtns.Add(AddOrderButton("Barbed wire [C]", ArmWire, true));
+        _medBtns.Add(AddOrderButton("Hospital: deploy / pack up [U]", UnloadOrder, true));
         _boundBtns.Add(AddOrderButton("Fire and advance [R]", () => ArmBound(false), false));
         _boundBtns.Add(AddOrderButton("Fire and withdraw [V]", () => ArmBound(true), false));
         _fireBtns.Add(AddOrderButton("Tie to hub [K]", ArmTie, false));
@@ -81,6 +89,7 @@ public partial class PlayerController : CanvasLayer
         Card.SplitConfirmed += SplitOrder;
         Card.RejoinPressed += RejoinOrder;
         Battle.I.Merged += OnMerged;
+        Battle.I.Dismissed += u => { if (_selected.Remove(u)) RefreshSel(); };
         Battle.I.Notice += Toast;
 
         _banner = MakeLabel(Vector2.Zero, 56);
@@ -90,7 +99,8 @@ public partial class PlayerController : CanvasLayer
     }
 
     HBoxContainer _bar;
-    readonly List<Button> _infantryBtns = new(), _fireBtns = new(), _carrierBtns = new(), _truckBtns = new(), _boundBtns = new();
+    readonly List<Button> _infantryBtns = new(), _fireBtns = new(), _carrierBtns = new(), _truckBtns = new(), _boundBtns = new(), _wireBtns = new(), _medBtns = new();
+    void ArmWire() { if (_selected.Any(u => u.CanWire)) { Disarm(); _wireArmed = true; } }
     bool AnyArmed => _selected.Any(u => u.Armed);
     bool AnyCarrier => _selected.Any(u => u is SupplyCarrier && u.AliveSoldiers > 0);
     void ArmBound(bool withdraw) { if (_selected.Any(u => u.CanBound)) { Disarm(); if (withdraw) _withdrawArmed = true; else _advanceArmed = true; } }
@@ -131,10 +141,11 @@ public partial class PlayerController : CanvasLayer
         int t = (int)b.SimTime;
         _stats.Text =
             (River.Generated ? $"Map seed {MapGen.CurrentSeed}   |   " : "") +
-            $"T+{t / 60:00}:{t % 60:00}  x{b.TimeScale:0.#}{(b.Paused ? "  PAUSED" : "")}   |   {(!b.Vision.Enabled ? $"Zombies {b.Horde.Alive} (shuffling {b.Horde.Moving}, in melee {b.Horde.Fighting})  [fog off]" : $"Zombies in sight {b.Horde.VisibleCount}")}   |   Soldiers {b.Soldiers.AliveCount}/{b.Soldiers.Count}  (infected {b.Soldiers.InfectedAlive}, turned/rising {b.Soldiers.TurnedTotal})\n" +
+            $"T+{t / 60:00}:{t % 60:00}  x{b.TimeScale:0.#}{(b.Paused ? "  PAUSED" : "")}   |   {(!b.Vision.Enabled ? $"Zombies {b.Horde.Alive} (shuffling {b.Horde.Moving}, in melee {b.Horde.Fighting})  [fog off]" : $"Zombies in sight {b.Horde.VisibleCount}")}   |   Soldiers {b.Soldiers.AliveCount}/{b.Soldiers.Count - b.Soldiers.Withdrawn}  (infected {b.Soldiers.InfectedAlive}, turned/rising {b.Soldiers.TurnedTotal})\n" +
             $"Sound sources {b.Sound.ActiveCount}   |   sim {b.LastStepMs:0.0} ms/step  render-prep {b.LastRenderMs:0.0} ms   {Engine.GetFramesPerSecond():0} fps   |   build: close-sight fog (viewers {b.Vision.Viewers}, sweeps {b.Vision.Updates}, failed {b.Vision.Failures} {b.Vision.LastError}) " + FogAtSelected(b) +
             (_fireArmed ? "\nFIRE: click a point on the map (Esc cancels)" : "") + (_digArmed ? "\nDIG TRENCH: drag a line on the map (Esc cancels)" : "") +
-            (_advanceArmed ? "\nFIRE AND ADVANCE: click where to advance to (Esc cancels)" : "") + (_withdrawArmed ? "\nFIRE AND WITHDRAW: click where to fall back to (Esc cancels)" : "") +
+            (_advanceArmed ? "\nFIRE AND ADVANCE: click where to advance to, or drag a line to form up along (Esc cancels)" : "") + (_withdrawArmed ? "\nFIRE AND WITHDRAW: click where to fall back to, or drag a line to form up along (Esc cancels)" : "") +
+            (_wireArmed ? "\nBARBED WIRE: drag a line on the map (Esc cancels)" : "") +
             (_hubArmed ? "\nSUPPLY HUB: click where to mark one, or an empty hub to remove it (Esc cancels)" : "") +
             (_loopArmed ? "\nWORK FOR HUB: click a hub, or open ground to start one there (Esc cancels)" : "") +
             (_tieArmed ? "\nTIE TO HUB: click the hub to reserve for the selected units, or to take them off it (Esc cancels)" : "");
@@ -146,7 +157,7 @@ public partial class PlayerController : CanvasLayer
         var one = _selected.Count == 1 && _selected[0].AliveSoldiers > 0 ? _selected[0] : null;
         Card.Display(one, one == null ? "" : $"{PositionText(one)}, {TaskText(one)}");
         bool anyFire = AnyArmed, anyCarrier = AnyCarrier, anyTruck = _selected.Any(u => u is SupplyTruck && u.AliveSoldiers > 0);
-        _bar.Visible = anyFire || anyCarrier;
+        _bar.Visible = anyFire || anyCarrier || _selected.Any(u => u is Ambulance);
         foreach (var btn in _fireBtns) btn.Visible = anyFire;
         foreach (var btn in _carrierBtns) btn.Visible = anyCarrier;
         foreach (var btn in _truckBtns) btn.Visible = anyTruck;
@@ -154,11 +165,16 @@ public partial class PlayerController : CanvasLayer
         foreach (var btn in _infantryBtns) btn.Visible = anyInf;
         bool anyBound = _selected.Any(u => u.CanBound);
         foreach (var btn in _boundBtns) btn.Visible = anyBound;
+        bool anyWire = _selected.Any(u => u.CanWire);
+        foreach (var btn in _wireBtns) btn.Visible = anyWire;
+        bool anyMed = _selected.Any(u => u is Ambulance);
+        foreach (var btn in _medBtns) btn.Visible = anyMed;
         if (b.Result != Outcome.Running)
         {
             _banner.Visible = true;
             _banner.Text = b.Result == Outcome.Won ? "ALL ZOMBIES DEAD\nVICTORY" : "ALL SOLDIERS DEAD\nDEFEAT";
         }
+        WireTip();
         _overlay.QueueRedraw();
     }
 
@@ -174,9 +190,10 @@ public partial class PlayerController : CanvasLayer
 
     static string PositionText(Unit u) => u.Order switch
     {
-        OrderKind.Idle => "in the open",
+        OrderKind.Idle when u is Ambulance { Deployed: true } a => $"forward hospital: {a.Patients} healing, {a.PartiesOut} stretcher part{(a.PartiesOut == 1 ? "y" : "ies")} out{(a.Waiting > 0 ? $", {a.Waiting} WAITING FOR SUPPLIES" : "")}",
+        OrderKind.Idle => u.WireJob != null ? $"laying wire ({u.WireJob.Built:0} of {u.WireJob.LengthM:0} m)" : "in the open",
         OrderKind.Move => u.Rejoining ? "marching to rejoin" : "moving",
-        OrderKind.Bound => u.Withdrawing ? "withdrawing by halves" : "advancing by halves",
+        OrderKind.Bound => u.Withdrawing ? "withdrawing in skirmish line" : "advancing in skirmish line",
         OrderKind.Occupy => u.Digging ? "digging in" : (u.InTrench ? "in trench" : "moving to trench"),
         OrderKind.Garrison => u.GarrisonBuilding == null ? "" :
             (u.InBuilding ? "garrisoning " : "moving into ") + $"{u.GarrisonBuilding.DisplayName} ({u.GarrisonBuilding.Reserved}/{u.GarrisonBuilding.EffectiveCapacity})",
@@ -188,11 +205,12 @@ public partial class PlayerController : CanvasLayer
     {
         if (u is SupplyCarrier c) return c.WaitingForZombies ? c.WorkText() + ", waiting: zombies in the way" : c.WorkText();
         var hubs = string.Join(", ", SupplyHub.All().Where(h => h.IsTied(u)).Select(h => h.HubName));
-        return FireText(u) + (u.OutOfAmmo ? ", OUT OF AMMO" : "") + RunnerText(u) + (hubs == "" ? "" : $", tied to {hubs}");
+        int down = Battle.I.Casualties.All.Count(m => Battle.I.Soldiers.Units[Battle.I.Soldiers.UnitIdx[m.Id]] == u);
+        return FireText(u) + (down > 0 ? $", {down} down" : "") + (u.OutOfAmmo ? ", OUT OF SUPPLIES" : "") + RunnerText(u) + (hubs == "" ? "" : $", tied to {hubs}");
     }
 
     static string RunnerText(Unit u) => u.RunnersOut == 0 ? "" :
-        $", {u.RunnersOut} runner{(u.RunnersOut == 1 ? "" : "s")} out{(u.RunnersLaden > 0 ? $" ({u.RunnersLaden} bringing ammo)" : "")}";
+        $", {u.RunnersOut} runner{(u.RunnersOut == 1 ? "" : "s")} out{(u.RunnersLaden > 0 ? $" ({u.RunnersLaden} bringing supplies)" : "")}";
 
     static string FireText(Unit u) => u.Fire switch
     {
@@ -268,10 +286,94 @@ public partial class PlayerController : CanvasLayer
             }
     }
 
+    /// <summary>While dragging out a skirmish line: each unit's share, front and back, and which way it will face.</summary>
+    void DrawBoundDrag()
+    {
+        if (!_dragging || !(_advanceArmed || _withdrawArmed) || (_dragNow - _dragStart).Length() < 14f) return;
+        if (!GroundAt(_dragStart, out var pa) || !GroundAt(_dragNow, out var pb)) return;
+        Vector2 Scr(Vector2 w) => Cam.UnprojectPosition(new Vector3(w.X, Terrain.Instance.HeightAt(w.X, w.Y) + 1f, w.Y));
+        var col = _withdrawArmed ? new Color(1f, 0.75f, 0.35f, 0.95f) : new Color(0.4f, 1f, 0.5f, 0.95f);
+        foreach (var (u, c, h, w) in PlanBound(new Vector2(pa.X, pa.Z), new Vector2(pb.X, pb.Z), _withdrawArmed))
+        {
+            var fwd = new Vector2(Mathf.Sin(h), Mathf.Cos(h)); var side = new Vector2(fwd.Y, -fwd.X);
+            var (wide, deep) = u.SkirmishSize(w);
+            var half = side * (wide * 0.5f); var back = fwd * (deep * 0.5f);
+            var corners = new[] { Scr(c - half + back), Scr(c + half + back), Scr(c + half - back), Scr(c - half - back) };
+            _overlay.DrawLine(corners[0], corners[1], col, 5f);
+            for (int i = 1; i < 4; i++) _overlay.DrawLine(corners[i], corners[(i + 1) % 4], col, 1.5f);
+            _overlay.DrawLine(Scr(c), Scr(c + fwd * (deep * 0.5f + 12f)), col, 2f);
+        }
+    }
+
+    /// <summary>The selected infantry's shares of a skirmish line dragged from a to b. They face square to the line, toward the way
+    /// they are going (withdrawing: back toward where they came from), whichever end it was dragged from.</summary>
+    List<(Unit u, Vector2 centre, float heading, float width)> PlanBound(Vector2 a, Vector2 b, bool withdraw)
+    {
+        var plan = PlanFormation(a, b, _selected.Where(u => u.CanBound).ToList());
+        if (plan.Count == 0) return plan;
+        var from = Vector2.Zero;
+        foreach (var p in plan) from += p.u.Anchor;
+        var way = (a + b) * 0.5f - from / plan.Count;
+        if (withdraw) way = -way;
+        float h = plan[0].heading;
+        if (way.Dot(new Vector2(Mathf.Sin(h), Mathf.Cos(h))) < 0f) h = Mathf.Wrap(h + Mathf.Pi, -Mathf.Pi, Mathf.Pi);
+        return plan.Select(p => (p.u, p.centre, h, p.width)).ToList();
+    }
+
+    /// <summary>Fire and advance / withdraw to form up along a dragged line.</summary>
+    void BoundFormation(Vector2 sa, Vector2 sb, bool withdraw)
+    {
+        if (!GroundAt(sa, out var ha) || !GroundAt(sb, out var hb)) return;
+        var plan = PlanBound(new Vector2(ha.X, ha.Z), new Vector2(hb.X, hb.Z), withdraw);
+        foreach (var (u, c, h, w) in plan) u.OrderBound(c, withdraw, w, h);
+        if (plan.Count > 0) BoundToast(plan.Select(p => p.u).ToList(), withdraw);
+    }
+
+    void BoundToast(List<Unit> us, bool withdraw)
+    {
+        int rest = _selected.Count(u => u.AliveSoldiers > 0) - us.Count;
+        Toast((withdraw ? "Fire and withdraw: " : "Fire and advance: ") + string.Join(", ", us.Select(u => u.UnitName)) +
+              (rest > 0 ? $"  |  {rest} other unit(s) stay where they are (infantry only)" : ""));
+    }
+
+    /// <summary>By the cursor while wire is being laid out: what the line would cost.</summary>
+    void WireTip()
+    {
+        _wireTip.Visible = _wireArmed;
+        if (!_wireArmed) return;
+        var us = _selected.Where(u => u.CanWire && u.AliveSoldiers > 0).ToList();
+        float have = us.Sum(u => u.Ammo / u.Stats.RoundsPerSupply);
+        string text = $"drag a line: {Wire.SuppliesPerM:0.#} supplies a metre  (carried: {have:0})";
+        if (_dragging && GroundAt(_dragStart, out var a) && GroundAt(_dragNow, out var b))
+        {
+            float m = new Vector2(b.X - a.X, b.Z - a.Z).Length(), cost = m * Wire.SuppliesPerM;
+            text = $"{m:0} m of wire: {cost:0} supplies  (carried: {have:0})" + (cost > have ? "\nnot enough: the rest waits for more" : "");
+        }
+        _wireTip.Text = text;
+        _wireTip.Position = _wireTip.GetViewport().GetMousePosition() + new Vector2(18f, 12f);
+        if (_dragging) _wireTip.Position = _dragNow + new Vector2(18f, 12f);
+    }
+
+    /// <summary>Barbed wire along the dragged line: the selected pioneers take a stretch each.</summary>
+    void WireOrder(Vector2 sa, Vector2 sb)
+    {
+        var us = _selected.Where(u => u.CanWire && u.AliveSoldiers > 0).ToList();
+        if (us.Count == 0 || !GroundAt(sa, out var ha) || !GroundAt(sb, out var hb)) return;
+        var a = new Vector2(ha.X, ha.Z); var b = new Vector2(hb.X, hb.Z);
+        float len = (b - a).Length();
+        if (len < 5f) { Toast("Barbed wire: drag a line on the map"); return; }
+        us = us.OrderBy(u => (u.Anchor - a).Dot(b - a)).ToList();
+        for (int i = 0; i < us.Count; i++)
+            us[i].OrderWire(Wire.Lay(Battle.I, a.Lerp(b, i / (float)us.Count), a.Lerp(b, (i + 1f) / us.Count)));
+        float have = us.Sum(u => u.Ammo / u.Stats.RoundsPerSupply);
+        Toast($"Laying {len:0} m of wire: {len * Wire.SuppliesPerM:0} supplies" + (have < len * Wire.SuppliesPerM ? $" (they carry {have:0}; the rest waits for more)" : ""));
+    }
+
     void DrawOverlay()
     {
         DrawSupply();
         DrawBounds();
+        DrawBoundDrag();
         if (_rDown && (_rNow - _rStart).Length() > 14f && GroundAt(_rStart, out var pa) && GroundAt(_rNow, out var pb))
         {
             var A = new Vector2(pa.X, pa.Z); var B = new Vector2(pb.X, pb.Z);
@@ -298,8 +400,9 @@ public partial class PlayerController : CanvasLayer
                 prev = sp;
             }
         }
+        if (_dragging && _wireArmed) _overlay.DrawLine(_dragStart, _dragNow, new Color(0.75f, 0.55f, 0.4f, 0.95f), 4f);
         if (_dragging && _digArmed) _overlay.DrawLine(_dragStart, _dragNow, new Color(1f, 0.7f, 0.2f, 0.95f), 4f);
-        else if (_dragging && !_hubArmed && !_loopArmed && !_tieArmed && !_advanceArmed && !_withdrawArmed && (_dragNow - _dragStart).Length() > 6f)
+        else if (_dragging && !_wireArmed && !_hubArmed && !_loopArmed && !_tieArmed && !_advanceArmed && !_withdrawArmed && (_dragNow - _dragStart).Length() > 6f)
         {
             var r = new Rect2(_dragStart, _dragNow - _dragStart).Abs();
             _overlay.DrawRect(r, new Color(0.3f, 1f, 0.3f, 0.12f));
@@ -339,6 +442,7 @@ public partial class PlayerController : CanvasLayer
                 case Key.Escape: Disarm(); Card.CloseSplit(); break;
                 case Key.T: if (_selected.Count > 0) { Disarm(); _digArmed = true; } break;
                 case Key.F: if (AnyArmed) { Disarm(); _fireArmed = true; } break;
+                case Key.C: ArmWire(); break;
                 case Key.R: ArmBound(false); break;
                 case Key.V: ArmBound(true); break;
                 case Key.B: ArmHub(); break;
@@ -349,7 +453,7 @@ public partial class PlayerController : CanvasLayer
                 case Key.X: foreach (var u in _selected) u.CeaseFire(); break;
                 case Key.G: foreach (var u in _selected) if (u.OnFoot) u.OrderDigIn(); break;
                 case Key.A:
-                    if (k.CtrlPressed) { _selected.Clear(); _selected.AddRange(LeaveWorkers(b.Units.Where(u => u.AliveSoldiers > 0).ToList())); RefreshSel(); }
+                    if (k.CtrlPressed) { _selected.Clear(); _selected.AddRange(LeaveWorkers(b.Units.Where(u => u.AliveSoldiers > 0 && u is not Ambulance { Deployed: true }).ToList())); RefreshSel(); }
                     break;
             }
         }
@@ -366,7 +470,13 @@ public partial class PlayerController : CanvasLayer
                     if (_hubArmed) { Disarm(); HubAtScreen(mb.Position); }
                     else if (_loopArmed) { Disarm(); LoopAtScreen(mb.Position); }
                     else if (_tieArmed) { Disarm(); TieAtScreen(mb.Position); }
-                    else if (_advanceArmed || _withdrawArmed) { bool back = _withdrawArmed; Disarm(); BoundAtScreen(mb.Position, back); }
+                    else if (_advanceArmed || _withdrawArmed)
+                    {
+                        bool back = _withdrawArmed; Disarm();
+                        if ((mb.Position - _dragStart).Length() < 14f) BoundAtScreen(mb.Position, back);
+                        else BoundFormation(_dragStart, mb.Position, back);
+                    }
+                    else if (_wireArmed) { Disarm(); WireOrder(_dragStart, mb.Position); }
                     else if (_digArmed) { DigTrenchOrder(_dragStart, mb.Position, mb.ShiftPressed); _digArmed = false; }
                     else if (_fireArmed) { FireAtScreen(_dragStart, mb.Position); _fireArmed = false; }
                     else if ((mb.Position - _dragStart).Length() < 6f) ClickSelect(mb.Position, mb.ShiftPressed);
@@ -377,7 +487,7 @@ public partial class PlayerController : CanvasLayer
             {
                 if (mb.Pressed)
                 {
-                    if (_fireArmed || _digArmed || _hubArmed || _loopArmed || _tieArmed || _advanceArmed || _withdrawArmed) { Disarm(); return; }
+                    if (_fireArmed || _digArmed || _hubArmed || _loopArmed || _tieArmed || _advanceArmed || _withdrawArmed || _wireArmed) { Disarm(); return; }
                     _rDown = true; _rStart = _rNow = mb.Position;
                 }
                 else if (_rDown)
@@ -411,6 +521,8 @@ public partial class PlayerController : CanvasLayer
 
     /// <summary>Select u alone (tests).</summary>
     public void Choose(Unit u) { _selected.Clear(); _selected.Add(u); RefreshSel(); }
+    /// <summary>Add u to the selection (tests).</summary>
+    public void ChooseAlso(Unit u) { _selected.Add(u); RefreshSel(); }
 
     /// <summary>Split card confirmed: break n soldiers off u and select the new detachment.</summary>
     void SplitOrder(Unit u, int n)
@@ -485,7 +597,7 @@ public partial class PlayerController : CanvasLayer
             Toast($"{h.HubName} removed"); h.Remove(); return;
         }
         var problem = SupplyHub.Problem(at);
-        Toast(problem ?? $"{SupplyHub.Create(at).HubName} marked: select trucks and teams, press L and click it");
+        Toast(problem ?? $"{SupplyHub.Create(at).HubName} marked: its teams are ready; select trucks, press L and click it");
     }
 
     /// <summary>Put the selected trucks and teams to work for the clicked hub; on open ground a new one is started.</summary>
@@ -519,6 +631,13 @@ public partial class PlayerController : CanvasLayer
 
     void UnloadOrder()
     {
+        var vans = _selected.OfType<Ambulance>().Where(u => u.AliveSoldiers > 0).ToList();
+        if (vans.Count > 0)
+        {
+            bool up = vans.Any(v => !v.Deployed);
+            foreach (var v in vans) if (up) v.Deploy(); else v.PackUp();
+            Toast($"{string.Join(", ", vans.Select(v => v.UnitName))}: {(up ? "forward hospital deployed" : "packed up")}");
+        }
         var trucks = _selected.OfType<SupplyTruck>().Where(u => u.AliveSoldiers > 0).ToList();
         if (trucks.Count == 0) return;
         string problem = null;
@@ -561,10 +680,10 @@ public partial class PlayerController : CanvasLayer
     }
 
     /// <summary>Spread the selected units along the dragged line A->B; they face away from the camera side of the line.</summary>
-    List<(Unit u, Vector2 centre, float heading, float width)> PlanFormation(Vector2 a, Vector2 b)
+    List<(Unit u, Vector2 centre, float heading, float width)> PlanFormation(Vector2 a, Vector2 b, List<Unit> units = null)
     {
         var res = new List<(Unit, Vector2, float, float)>();
-        var us = _selected.Where(u => u.AliveSoldiers > 0).ToList();
+        var us = (units ?? _selected).Where(u => u.AliveSoldiers > 0).ToList();
         var d = b - a; float len = d.Length();
         if (us.Count == 0 || len < 4f) return res;
         var dn = d / len;
@@ -678,7 +797,7 @@ public partial class PlayerController : CanvasLayer
                 us[i].OrderOccupy(tr, cur + widths[i] * 0.5f);
                 cur += widths[i];
             }
-            MoveGroup(_selected.Where(u => u is SupplyCarrier).ToList(), pt);      // trucks and teams go up to the trench
+            MoveGroup(_selected.Where(u => u is SupplyCarrier or Recon or Mortar or Ambulance).ToList(), pt);      // trucks, teams and riders go up to the trench
             return;
         }
         MoveGroup(_selected, pt);
@@ -690,9 +809,7 @@ public partial class PlayerController : CanvasLayer
         var us = _selected.Where(u => u.CanBound).ToList();
         if (us.Count == 0 || !GroundAt(p, out var g)) return;
         foreach (var (u, to) in GroupPlaces(us, new Vector2(g.X, g.Z))) u.OrderBound(to, withdraw);
-        int rest = _selected.Count(u => u.AliveSoldiers > 0) - us.Count;
-        Toast((withdraw ? "Fire and withdraw: " : "Fire and advance: ") + string.Join(", ", us.Select(u => u.UnitName)) +
-              (rest > 0 ? $"  |  {rest} other unit(s) stay where they are (infantry only)" : ""));
+        BoundToast(us, withdraw);
     }
 
     /// <summary>Move units to pt, keeping their places relative to each other.</summary>

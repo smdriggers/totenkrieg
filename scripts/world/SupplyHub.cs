@@ -145,12 +145,14 @@ public partial class SupplyHub : Node3D
         h.Name = h.HubName.Replace(' ', '_');
         h.Position = new Vector3(p.X, 0f, p.Y);
         b.AddChild(h);
+        b.QueueTeams(h);
         return h;
     }
 
     /// <summary>Take the hub off the map, with whatever is on it. Trucks and teams assigned to it stop work.</summary>
     public void Remove()
     {
+        Battle.I.DismissTeams(this);
         foreach (var u in Battle.I.Units) if (u is SupplyCarrier c && c.Hub == this) c.StopWork();
         QueueFree();
     }

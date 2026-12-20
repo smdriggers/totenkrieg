@@ -44,14 +44,18 @@ public partial class Battle : Node3D
     MeshInstance3D _fxMi;
     readonly List<(Vector3 a, Vector3 b, float ttl)> _tracers = new();
     readonly List<(Vector3 p, float r, float ttl)> _flashes = new();
-    readonly List<(Vector3 a, Vector3 b, double t0, double t1)> _shells = new();
+    readonly List<(Vector3 a, Vector3 b, double t0, double t1, float apex)> _shells = new();
 
-    /// <summary>A shell in flight from a to b between sim times t0 and t1: drawn as its ballistic arc with the shell moving along it.</summary>
-    public void AddShell(Vector3 a, Vector3 b, double t0, double t1) { _shells.Add((a, b, t0, t1)); }
-    const float Gravity = 9.8f;
-    static Vector3 ArcPoint(Vector3 a, Vector3 b, float u, float flightS)
+    /// <summary>A shell in flight from a to b between sim times t0 and t1: drawn as its ballistic arc with the shell moving along it.
+    /// The arc peaks apex metres up, or, without one, as high as a drag-free lob taking that long would.</summary>
+    public void AddShell(Vector3 a, Vector3 b, double t0, double t1, float apex = 0f)
     {
-        float apex = Gravity * flightS * flightS / 8f;            // a drag-free lob that lands after flightS
+        float s = (float)(t1 - t0);
+        _shells.Add((a, b, t0, t1, apex > 0f ? apex : Gravity * s * s / 8f));
+    }
+    const float Gravity = 9.8f;
+    static Vector3 ArcPoint(Vector3 a, Vector3 b, float u, float apex)
+    {
         var p = a.Lerp(b, u);
         p.Y += 4f * apex * u * (1f - u);
         return p;
@@ -159,9 +163,11 @@ public partial class Battle : Node3D
         Sound.Tick(SimTime); pt = PerfLog.Add(PerfLog.P.Sound, pt);
         foreach (var n in GetTree().GetNodesInGroup("zombie_spawners")) ((ZombieSpawner)n).Inflow(Horde, dt, Terrain.Size);
         Horde.Step(dt, SimTime); pt = PerfLog.Add(PerfLog.P.Horde, pt);
+        Casualties.Step(dt, Soldiers, Horde);
         Soldiers.Step(dt, Horde); pt = PerfLog.Add(PerfLog.P.Soldiers, pt);
         foreach (var u in Units) { u.Step(dt, SimTime); pt = PerfLog.Add(u is ArtilleryGun ? PerfLog.P.Guns : PerfLog.P.Units, pt); }
         for (int i = Units.Count - 1; i >= 0; i--) Units[i].TickRejoin();     // may remove that unit from the list
+        ManHubs();
         Wear.Step(Units, Soldiers);
         _visT -= dt;
         if (_visT <= 0f) { _visT = 0.3f; var vsw = Stopwatch.StartNew(); Vision.Update(Units, Soldiers); LastVisionMs = vsw.Elapsed.TotalMilliseconds; }
@@ -172,6 +178,7 @@ public partial class Battle : Node3D
     {
         float real = (float)Mathf.Min(delta, 0.1);
         var sw = Stopwatch.StartNew();
+        ManHubs();          // also while paused
         if (!Paused && Result == Outcome.Running)
         {
             float rem = real * TimeScale;
@@ -192,6 +199,7 @@ public partial class Battle : Node3D
         long pt = PerfLog.Now;
         Horde.Render(cp, Vision); pt = PerfLog.Add(PerfLog.P.HordeRender, pt);
         foreach (var u in Units) u.Render(cp);
+        DrawCasualties(cp);
         pt = PerfLog.Add(PerfLog.P.UnitRender, pt);
         DrawFx(real); PerfLog.Add(PerfLog.P.Fx, pt);
         LastRenderMs = rs.Elapsed.TotalMilliseconds;
@@ -452,6 +460,13 @@ public partial class Battle : Node3D
     Unit _tDet, _tDet2, _tOpen, _tTrenchSq; Trench _tTrench;
 
     /// <summary>A mouse click at p through the real input path (PlayerController first, then the GUI).</summary>
+    void Drag(Vector2 a, Vector2 b)
+    {
+        GetViewport().PushInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true, Position = a, GlobalPosition = a }, true);
+        GetViewport().PushInput(new InputEventMouseMotion { Position = b, GlobalPosition = b }, true);
+        GetViewport().PushInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = false, Position = b, GlobalPosition = b }, true);
+    }
+
     void Click(Vector2 p)
     {
         foreach (var down in new[] { true, false })
@@ -583,7 +598,7 @@ public partial class Battle : Node3D
     Unit _m1, _m2, _m3; int _mAlive;
 
     /// <summary>Put a soldier down without infecting him (test only).</summary>
-    void Fell(int id) { for (int i = 0; i < 200 && Soldiers.Alive[id]; i++) { Soldiers.Hits[id] = 2; Soldiers.Wound(id, Rng, Horde); } }
+    void Fell(int id) { for (int i = 0; i < 200 && Soldiers.Alive[id]; i++) { Soldiers.Hits[id] = 2; Soldiers.Wound(id, Rng, Horde); } Casualties.Forget(id); }
 
     /// <summary>--mode=merge: detachments rejoining their company at once, after a march, in a building with limited room, in a trench,
     /// and each other when the company is gone.</summary>
@@ -893,7 +908,7 @@ public partial class Battle : Node3D
 
     void CheckOutcome()
     {
-        if (Soldiers.AliveCount == 0) Result = Outcome.Lost;
+        if (Soldiers.AliveCount == 0 && Casualties.Saveable == 0) Result = Outcome.Lost;
         else if (Horde.Alive == 0 && Horde.PendingRises == 0 && Soldiers.InfectedAlive == 0) Result = Outcome.Won;
     }
 
@@ -912,13 +927,13 @@ public partial class Battle : Node3D
             for (int k = 1; k <= seg; k++)
             {
                 float uk = k / (float)seg;
-                var q = ArcPoint(sh.a, sh.b, uk, flight);
+                var q = ArcPoint(sh.a, sh.b, uk, sh.apex);
                 var col = uk <= u ? new Color(1f, 0.85f, 0.4f, 1f) : new Color(0.7f, 0.45f, 0.2f, 1f);
                 _fx.SurfaceSetColor(col); _fx.SurfaceAddVertex(prev);
                 _fx.SurfaceSetColor(col); _fx.SurfaceAddVertex(q);
                 prev = q;
             }
-            var cur = ArcPoint(sh.a, sh.b, u, flight);
+            var cur = ArcPoint(sh.a, sh.b, u, sh.apex);
             var hot = new Color(1f, 1f, 0.8f, 1f);
             foreach (var d in new[] { new Vector3(4, 0, 0), new Vector3(0, 4, 0), new Vector3(0, 0, 4) })
             {
@@ -966,12 +981,14 @@ public partial class Battle : Node3D
     void AutoTest(float real)
     {
         _autoRealT += real;
-        bool scripted = _autoMode is "trenchfire" or "garrison" or "split" or "merge" or "card" or "walkpast" or "supply" or "hubs" or "runners" or "snag" or "bounds" or "rifles" or "avoid" or "roads" or "load" or "movement" or "river";
+        bool scripted = _autoMode is "trenchfire" or "garrison" or "split" or "merge" or "card" or "walkpast" or "supply" or "hubs" or "runners" or "snag" or "bounds" or "rifles" or "avoid" or "roads" or "load" or "movement" or "river" or "companies" or "medics" or "hubteams";
         if (_autoRealT > 1f && scripted)
         {
+            // the older checks place their own teams: hubs bring none there
+            if (_autoMode != "hubteams") SupplyHub.Settings.TeamsPerHub = 0;
             _tSquad ??= Units.Find(u => u is RifleSquad);
             _tMg ??= Units.Find(u => u is MgTeam);
-            if (_autoMode == "trenchfire") AutoTrenchFire(); else if (_autoMode == "garrison") AutoGarrison(); else if (_autoMode == "split") AutoSplit(); else if (_autoMode == "merge") AutoMerge(); else if (_autoMode == "walkpast") AutoWalkPast(); else if (_autoMode == "supply") AutoSupply(); else if (_autoMode == "hubs") AutoHubs(); else if (_autoMode == "runners") AutoRunners(); else if (_autoMode == "snag") AutoSnag(); else if (_autoMode == "bounds") AutoBounds(); else if (_autoMode == "rifles") AutoRifles(); else if (_autoMode == "avoid") AutoAvoid(); else if (_autoMode == "roads") AutoRoads(); else if (_autoMode == "load") AutoLoad(); else if (_autoMode == "movement") AutoMovement(); else if (_autoMode == "river") AutoRiver(); else AutoCard();
+            if (_autoMode == "trenchfire") AutoTrenchFire(); else if (_autoMode == "garrison") AutoGarrison(); else if (_autoMode == "split") AutoSplit(); else if (_autoMode == "merge") AutoMerge(); else if (_autoMode == "walkpast") AutoWalkPast(); else if (_autoMode == "supply") AutoSupply(); else if (_autoMode == "hubs") AutoHubs(); else if (_autoMode == "runners") AutoRunners(); else if (_autoMode == "snag") AutoSnag(); else if (_autoMode == "bounds") AutoBounds(); else if (_autoMode == "rifles") AutoRifles(); else if (_autoMode == "avoid") AutoAvoid(); else if (_autoMode == "roads") AutoRoads(); else if (_autoMode == "load") AutoLoad(); else if (_autoMode == "movement") AutoMovement(); else if (_autoMode == "river") AutoRiver(); else if (_autoMode == "companies") AutoCompanies(); else if (_autoMode == "medics") AutoMedics(); else if (_autoMode == "hubteams") AutoHubTeams(); else AutoCard();
         }
         if (_autoPhase == 0 && _autoRealT > 1f && !scripted)
         {

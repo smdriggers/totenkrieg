@@ -12,7 +12,7 @@ public class SoldierPool
     public int[] UnitIdx;
     public List<Unit> Units = new();
 
-    public int AliveCount, InfectedAlive, TurnedTotal, DownedTotal;
+    public int AliveCount, InfectedAlive, TurnedTotal, DownedTotal, Withdrawn;
 
     // fine grid for melee, coarse flag grid to skip far-away zombies cheaply
     const float G = 8f, GC = 25f;
@@ -66,12 +66,15 @@ public class SoldierPool
         RebuildGrid();
     }
 
-    void Remove(int i)
+    /// <summary>He leaves the battle alive.</summary>
+    public void Withdraw(int i) { Remove(i, false); Withdrawn++; }    // fallen or not, he is off the count
+
+    void Remove(int i, bool corpse = true)
     {
         if (!Alive[i]) return;
         Alive[i] = false; AliveCount--;
         if (Infected[i]) InfectedAlive--;
-        Relief.AddPile(X[i], Z[i]);
+        if (corpse) Relief.AddPile(X[i], Z[i]);
     }
 
     void RebuildGrid()
@@ -150,21 +153,33 @@ public class SoldierPool
     {
         var u = Units[UnitIdx[i]];
         if (rng.Randf() < u.ProtectionFor(i)) return false;
-        Hits[i]++;
         var s = u.Stats;
+        if (s.ZombieDamageTaken < 1f && rng.Randf() >= s.ZombieDamageTaken) return false;
+        Hits[i]++;
         if (Hits[i] == 1 && !Infected[i] && rng.Randf() < s.TurnChanceOnWound)
         {
             Infected[i] = true; TurnT[i] = s.TurnDelayS; InfectedAlive++;
         }
-        if (Hits[i] >= s.WoundsToDown)
-        {
-            bool inf = Infected[i];
-            float t = TurnT[i];
-            Remove(i);
-            DownedTotal++;
-            if (inf) { horde.QueueRise(X[i], Z[i], t); TurnedTotal++; }
-        }
+        if (Hits[i] >= s.WoundsToDown) Down(i, rng);
         return true;
+    }
+
+    /// <summary>He goes down: dead outright, or lying there to be saved, infected or not (Casualties).</summary>
+    void Down(int i, RandomNumberGenerator rng)
+    {
+        bool outright = rng.Randf() < Casualties.OutrightShare;
+        Remove(i, outright);
+        DownedTotal++;
+        if (!outright) Battle.I.Casualties.Add(i, new Vector2(X[i], Z[i]), rng.Randf() < Casualties.InfectedShare);
+    }
+
+    /// <summary>A healed man, back on his unit's roll at p.</summary>
+    public void Revive(int i, Vector2 p)
+    {
+        if (Alive[i]) return;
+        Alive[i] = true; AliveCount++;
+        Hits[i] = 0; Infected[i] = false; X[i] = p.X; Z[i] = p.Y;
+        Units[UnitIdx[i]].ManBack();
     }
 
     public void KillAll() { for (int i = 0; i < Count; i++) Remove(i); }

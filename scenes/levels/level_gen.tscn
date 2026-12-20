@@ -28,6 +28,22 @@
 [ext_resource type="Resource" path="res://data/stats_supply_team.tres" id="28_team2"]
 [ext_resource type="Resource" path="res://data/supply_settings.tres" id="29_supst"]
 [ext_resource type="Script" path="res://scripts/world/MapGen.cs" id="99_mapgen"]
+[ext_resource type="Script" path="res://scripts/units/Flamethrower.cs" id="co_flamethrower_s"]
+[ext_resource type="Resource" path="res://data/stats_flamethrower.tres" id="co_flamethrower_r"]
+[ext_resource type="Script" path="res://scripts/units/Ambulance.cs" id="co_ambulance_s"]
+[ext_resource type="Resource" path="res://data/stats_ambulance.tres" id="co_ambulance_r"]
+[ext_resource type="Script" path="res://scripts/units/Sniper.cs" id="co_sniper_s"]
+[ext_resource type="Resource" path="res://data/stats_sniper.tres" id="co_sniper_r"]
+[ext_resource type="Script" path="res://scripts/units/Mortar.cs" id="co_mortar_s"]
+[ext_resource type="Resource" path="res://data/stats_mortar.tres" id="co_mortar_r"]
+[ext_resource type="Script" path="res://scripts/units/Recon.cs" id="co_recon_s"]
+[ext_resource type="Resource" path="res://data/stats_recon.tres" id="co_recon_r"]
+[ext_resource type="Script" path="res://scripts/units/Stormtroopers.cs" id="co_stormtrooper_s"]
+[ext_resource type="Resource" path="res://data/stats_stormtrooper.tres" id="co_stormtrooper_r"]
+[ext_resource type="Script" path="res://scripts/units/Pioneers.cs" id="co_pioneer_s"]
+[ext_resource type="Resource" path="res://data/stats_pioneer.tres" id="co_pioneer_r"]
+[ext_resource type="Script" path="res://scripts/units/Militia.cs" id="co_militia_s"]
+[ext_resource type="Resource" path="res://data/stats_militia.tres" id="co_militia_r"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_3xboy"]
 
@@ -125,29 +141,100 @@ UnitName = "Squad 3"
 SoldierCount = 200
 Ranks = 4
 
-[node name="Squad_4" type="Node3D" parent="Units" unique_id=1519089441]
+[node name="Storm_1" type="Node3D" parent="Units" unique_id=1519089441]
 transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, -4700, 0, 50)
-script = ExtResource("14_cag23")
-Stats = ExtResource("15_3pila")
-UnitName = "Squad 4"
-SoldierCount = 200
+script = ExtResource("co_stormtrooper_s")
+Stats = ExtResource("co_stormtrooper_r")
+UnitName = "Stormtroopers"
+SoldierCount = 120
 Ranks = 4
 
-[node name="Squad_5" type="Node3D" parent="Units" unique_id=329171739]
+[node name="Pioneer_1" type="Node3D" parent="Units" unique_id=329171739]
 transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, -4700, 0, 150)
-script = ExtResource("14_cag23")
-Stats = ExtResource("15_3pila")
-UnitName = "Squad 5"
+script = ExtResource("co_pioneer_s")
+Stats = ExtResource("co_pioneer_r")
+UnitName = "Pioneers"
+SoldierCount = 150
+Ranks = 4
+
+[node name="Militia_1" type="Node3D" parent="Units" unique_id=298871805]
+transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, -4700, 0, 250)
+script = ExtResource("co_militia_s")
+Stats = ExtResource("co_militia_r")
+UnitName = "Militia"
 SoldierCount = 200
 Ranks = 4
 
-[node name="Squad_6" type="Node3D" parent="Units" unique_id=298871805]
-transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, -4700, 0, 250)
-script = ExtResource("14_cag23")
-Stats = ExtResource("15_3pila")
-UnitName = "Squad 6"
-SoldierCount = 200
-Ranks = 4
+[node name="Recon_1" type="Node3D" parent="Units"]
+transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, -4640, 0, 340)
+script = ExtResource("co_recon_s")
+Stats = ExtResource("co_recon_r")
+UnitName = "Recon"
+SoldierCount = 16
+Ranks = 2
+SpacingM = 4.0
+
+[node name="Sniper_1" type="Node3D" parent="Units"]
+transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, -4640, 0, -340)
+script = ExtResource("co_sniper_s")
+Stats = ExtResource("co_sniper_r")
+UnitName = "Snipers 1"
+SoldierCount = 2
+Ranks = 1
+SpacingM = 2.0
+
+[node name="Sniper_2" type="Node3D" parent="Units"]
+transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, -4640, 0, -300)
+script = ExtResource("co_sniper_s")
+Stats = ExtResource("co_sniper_r")
+UnitName = "Snipers 2"
+SoldierCount = 2
+Ranks = 1
+SpacingM = 2.0
+
+[node name="Mortar_1" type="Node3D" parent="Units"]
+transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, -4730, 0, -340)
+script = ExtResource("co_mortar_s")
+Stats = ExtResource("co_mortar_r")
+UnitName = "Mortars 1"
+SoldierCount = 6
+
+[node name="Mortar_2" type="Node3D" parent="Units"]
+transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, -4730, 0, 340)
+script = ExtResource("co_mortar_s")
+Stats = ExtResource("co_mortar_r")
+UnitName = "Mortars 2"
+SoldierCount = 6
+
+[node name="Flame_1" type="Node3D" parent="Units"]
+transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, -4670, 0, -100)
+script = ExtResource("co_flamethrower_s")
+Stats = ExtResource("co_flamethrower_r")
+UnitName = "Flamethrowers 1"
+SoldierCount = 2
+Ranks = 1
+
+[node name="Flame_2" type="Node3D" parent="Units"]
+transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, -4670, 0, 100)
+script = ExtResource("co_flamethrower_s")
+Stats = ExtResource("co_flamethrower_r")
+UnitName = "Flamethrowers 2"
+SoldierCount = 2
+Ranks = 1
+
+[node name="Ambulance_1" type="Node3D" parent="Units"]
+transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, -4760, 0, -160)
+script = ExtResource("co_ambulance_s")
+Stats = ExtResource("co_ambulance_r")
+UnitName = "Ambulance 1"
+SoldierCount = 8
+
+[node name="Ambulance_2" type="Node3D" parent="Units"]
+transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, -4760, 0, 160)
+script = ExtResource("co_ambulance_s")
+Stats = ExtResource("co_ambulance_r")
+UnitName = "Ambulance 2"
+SoldierCount = 8
 
 [node name="MG_1" type="Node3D" parent="Units" unique_id=1430578062]
 transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, -4670, 0, -190)
@@ -280,48 +367,6 @@ script = ExtResource("20_yl48f")
 Stats = ExtResource("21_i652i")
 UnitName = "Truck 6"
 SoldierCount = 2
-
-[node name="Team_1" type="Node3D" parent="Units" unique_id=1740193506]
-transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, -4860, 0, -50)
-script = ExtResource("27_team1")
-Stats = ExtResource("28_team2")
-UnitName = "Team 1"
-SoldierCount = 6
-
-[node name="Team_2" type="Node3D" parent="Units" unique_id=235520872]
-transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, -4860, 0, -30)
-script = ExtResource("27_team1")
-Stats = ExtResource("28_team2")
-UnitName = "Team 2"
-SoldierCount = 6
-
-[node name="Team_3" type="Node3D" parent="Units" unique_id=647756574]
-transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, -4860, 0, -10)
-script = ExtResource("27_team1")
-Stats = ExtResource("28_team2")
-UnitName = "Team 3"
-SoldierCount = 6
-
-[node name="Team_4" type="Node3D" parent="Units" unique_id=353228484]
-transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, -4860, 0, 10)
-script = ExtResource("27_team1")
-Stats = ExtResource("28_team2")
-UnitName = "Team 4"
-SoldierCount = 6
-
-[node name="Team_5" type="Node3D" parent="Units" unique_id=1163938749]
-transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, -4860, 0, 30)
-script = ExtResource("27_team1")
-Stats = ExtResource("28_team2")
-UnitName = "Team 5"
-SoldierCount = 6
-
-[node name="Team_6" type="Node3D" parent="Units" unique_id=1734154402]
-transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, -4860, 0, 50)
-script = ExtResource("27_team1")
-Stats = ExtResource("28_team2")
-UnitName = "Team 6"
-SoldierCount = 6
 
 [node name="SupplyDepot" type="Node3D" parent="." unique_id=263130742]
 transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, -4930, 0, 0)

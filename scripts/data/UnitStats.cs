@@ -1,4 +1,4 @@
-﻿using Godot;
+using Godot;
 
 /// <summary>
 /// Editable stats for a kind of unit. Values marked PLACEHOLDER are not in the design doc.
@@ -43,13 +43,15 @@ public partial class UnitStats : Resource
     /// <summary>Radius around a Fire-at point that a unit will shoot zombies in.</summary>
     [Export] public float FireAreaRadiusM { get; set; } = 40f;
 
-    [ExportGroup("Fire and movement")]
-    /// <summary>PLACEHOLDER: fire and advance / withdraw: how far past the covering half the other half runs before they change over.</summary>
-    [Export] public float BoundM { get; set; } = 30f;
-    /// <summary>PLACEHOLDER: how fast the moving half runs.</summary>
-    [Export] public float BoundSpeedMps { get; set; } = 4f;
-    /// <summary>PLACEHOLDER: pause between a half arriving and the other setting off, with both firing.</summary>
-    [Export] public float BoundPauseS { get; set; } = 2f;
+    [ExportGroup("Skirmish line")]
+    /// <summary>Fire and advance / withdraw: how fast a man walks between shots.</summary>
+    [Export] public float SkirmishSpeedMps { get; set; } = 2f;
+    /// <summary>PLACEHOLDER: space between men in a row, and between the three rows.</summary>
+    [Export] public float SkirmishSpacingM { get; set; } = 4f;
+    /// <summary>PLACEHOLDER: on the move, men stop to shoot only at zombies this close.</summary>
+    [Export] public float SkirmishFireM { get; set; } = 250f;
+    /// <summary>Advancing, a man comes no nearer to a zombie than this (50 yards).</summary>
+    [Export] public float SkirmishStandOffM { get; set; } = 45.7f;
 
     [ExportGroup("Indirect fire (artillery)")]
     /// <summary>PLACEHOLDER</summary>
@@ -57,6 +59,8 @@ public partial class UnitStats : Resource
     [Export] public float MaxRangeM { get; set; } = 5500f;
     [Export] public float ReloadS { get; set; } = 6f;
     [Export] public float FlightTimeS { get; set; } = 8f;
+    /// <summary>How high the shell is drawn to climb; 0: what its flight time gives.</summary>
+    [Export] public float ArcApexM { get; set; } = 0f;
     /// <summary>PLACEHOLDER: shells land anywhere within this many metres of the aim point at maximum range; less when closer.</summary>
     [Export] public float ScatterM { get; set; } = 40f;
     /// <summary>PLACEHOLDER: at short range the scatter never falls below this share of ScatterM.</summary>
@@ -65,6 +69,8 @@ public partial class UnitStats : Resource
     /// <summary>Chance each zombie inside the blast radius is killed.</summary>
     [Export] public float BlastKillChance { get; set; } = 0.85f;
     [Export] public SoundProfile BurstSound { get; set; }
+    /// <summary>Whether a burst digs a full crater and knocks down what stands in it; otherwise it only leaves a little hole.</summary>
+    [Export] public bool BlastWrecks { get; set; } = true;
 
     [ExportGroup("Ammunition")]
     /// <summary>PLACEHOLDER: rounds (or shells) carried when full. Per living soldier if AmmoPerSoldier, otherwise for the whole unit.</summary>
@@ -99,6 +105,9 @@ public partial class UnitStats : Resource
     [Export] public float TurnChanceOnWound { get; set; } = 0.35f;
     /// <summary>PLACEHOLDER: seconds from infection until the soldier rises as a zombie.</summary>
     [Export] public float TurnDelayS { get; set; } = 12f;
+
+    /// <summary>Share of zombie attacks that get through to the man at all (armour): 1 for cloth.</summary>
+    [Export] public float ZombieDamageTaken { get; set; } = 1f;
 
     [ExportGroup("Digging in")]
     /// <summary>PLACEHOLDER: seconds to fully dig in.</summary>

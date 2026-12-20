@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using Godot;
 
 /// <summary>
@@ -13,6 +13,10 @@ public partial class ArtilleryGun : Unit
     readonly List<(double t, Vector2 p)> _shells = new();
     readonly List<int> _blast = new();
     public int ShotsFired;
+    const float LittleCraterM = 2.5f, LittleCraterDeepM = 0.7f;      // PLACEHOLDER: what a bomb too light to wreck anything leaves
+    /// <summary>Seconds after moving before it can fire.</summary>
+    protected virtual float SetUpTimeS => 0f;
+    float _setUp;
 
     protected override Vector2[] BuildOffsets()
     {
@@ -49,7 +53,8 @@ public partial class ArtilleryGun : Unit
         _reload -= dt;
         // fire at will: aim at the closest visible zombie between min and max range
         Vector2 willPos = default; bool haveWill = false;
-        bool firing = Order != OrderKind.Move && Ammo >= 1f;     // guns don't fire on the move, or without shells
+        _setUp = Order == OrderKind.Move ? SetUpTimeS : _setUp - dt;
+        bool firing = Order != OrderKind.Move && _setUp <= 0f && Ammo >= 1f;     // guns don't fire on the move, or without shells
         if (firing && Fire == FireOrder.AtWill && alive > 0 && _reload <= 0f)
         {
             var vis = Battle.I.Vision;
@@ -83,7 +88,7 @@ public partial class ArtilleryGun : Unit
                 var muzzle = new Vector3(Anchor.X, T.HeightAt(Anchor.X, Anchor.Y) + 1.5f, Anchor.Y);
                 if (s.FireSound != null) sound.Pulse(muzzle, s.FireSound);   // the report, shot for shot
                 _shells.Add((now + s.FlightTimeS, impact));
-                Battle.I.AddShell(muzzle, new Vector3(impact.X, T.HeightAt(impact.X, impact.Y), impact.Y), now, now + s.FlightTimeS);
+                Battle.I.AddShell(muzzle, new Vector3(impact.X, T.HeightAt(impact.X, impact.Y), impact.Y), now, now + s.FlightTimeS, s.ArcApexM);
                 ShotsFired++; Ammo -= 1f; PerfLog.Fired++;
                 var d = aimPos - Anchor;
                 if (d.LengthSquared() > 1f) Heading = Mathf.Atan2(d.X, d.Y);
@@ -98,7 +103,8 @@ public partial class ArtilleryGun : Unit
             horde.InRadius(p, s.BlastRadiusM, _blast);
             foreach (var z in _blast) if (rng.Randf() < s.BlastKillChance) horde.Damage(z, 9999f);
             Battle.I.Flash(pos, s.BlastRadiusM);
-            Battle.I.Devastate(p, s.BlastRadiusM);
+            if (s.BlastWrecks) Battle.I.Devastate(p, s.BlastRadiusM);
+            else Relief.AddCrater(p.X, p.Y, LittleCraterM, LittleCraterDeepM);
         }
     }
 }

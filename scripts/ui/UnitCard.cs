@@ -113,7 +113,7 @@ public partial class UnitCard : PanelContainer
         if (u == null) return;
         _name.Text = u.UnitName;
         _kind.Text = u.Stats.DisplayName;
-        _strength.Text = $"{u.AliveSoldiers} / {u.SoldierCount} {(u is RifleSquad ? "soldiers" : "crew")}";
+        _strength.Text = $"{u.AliveSoldiers} / {u.SoldierCount} {(u is RifleSquad ? "soldiers" : u is Recon ? "riders" : "crew")}";
         (_fit, _wounded, _infected, _lost) = u.Health();
         _health.Text = $"{_fit} fit   {_wounded} wounded   {_infected} infected   {_lost} lost";
         _store.Text = u.StoreName; _storeNumbers.Text = u.StoreText;

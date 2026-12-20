@@ -17,6 +17,10 @@ public partial class SupplyTeam : SupplyCarrier
 
     /// <summary>The unit this team is bringing supplies to, or null.</summary>
     public Unit Delivering => _job is Job.ToUnit or Job.Giving ? _to : null;
+    /// <summary>The hub it came out of: it goes when that does, unless it has been given to another since.</summary>
+    public SupplyHub Home;
+    /// <summary>Off the battlefield.</summary>
+    public void Leave() { StopWork(); StopSound(); StopSteps(); AliveSoldiers = 0; Ids = System.Array.Empty<int>(); Active = false; QueueFree(); }
     /// <summary>Times the team has loaded at its hub and set out again.</summary>
     public int Trips { get; private set; }
 
@@ -52,7 +56,7 @@ public partial class SupplyTeam : SupplyCarrier
     // ---------------------------------------------------------------- orders
 
     /// <summary>Supply the units round hub h until told otherwise.</summary>
-    public override void Assign(SupplyHub h) { base.Assign(h); Trips = 0; _skip = null; GoToHub(); }
+    public override void Assign(SupplyHub h) { if (h != Home) Home = null; base.Assign(h); Trips = 0; _skip = null; GoToHub(); }
     public override void StopWork() { base.StopWork(); _to = null; _job = Job.ToHub; }
 
     void GoToHub() { _to = null; _job = Job.ToHub; DriveTo(ParkingSpot(Hub.Pos, HubParkM)); }
@@ -140,7 +144,7 @@ public partial class SupplyTeam : SupplyCarrier
     // ---------------------------------------------------------------- who to supply
 
     /// <summary>Still there, one this hub is for, and short of at least one round.</summary>
-    bool InNeed(Unit u) => u != null && IsInstanceValid(u) && u.Active && u.AliveSoldiers > 0 && u.Armed && MaySupply(u) && u.MaxAmmo - u.Ammo >= 1f;
+    bool InNeed(Unit u) => u != null && IsInstanceValid(u) && u.Active && u.AliveSoldiers > 0 && u.UsesSupplies && MaySupply(u) && u.MaxAmmo - u.Ammo >= 1f;
     bool InArea(Unit u) => u.DistanceToSoldiers(Hub.Pos) <= SupplyHub.Settings.ServiceRadiusM;
 
     /// <summary>The unit in the hub's area with the smallest share of its ammunition, counting what other teams are already bringing it.</summary>
