@@ -152,9 +152,10 @@ public class Vision
         }
         foreach (var a in OcclusionArea.All)
         {
-            if (a is not Forest) continue;
+            if (a is not Forest { Orchard: false }) continue;      // an orchard is too open and low to hide much
             var g = a.GlobalTransform;
-            Fill(g.Origin.X, g.Origin.Z, a.Size.X * 0.5f, a.Size.Y * 0.5f, g.Basis.GetEuler().Y, ForestHeightM);
+            var f = (Forest)a;
+            Fill(g.Origin.X, g.Origin.Z, a.Size.X * 0.5f, a.Size.Y * 0.5f, g.Basis.GetEuler().Y, ForestHeightM, f.Ragged ? f : null);
         }
         foreach (var n in tree.GetNodesInGroup("hedgerows"))
         {
@@ -169,7 +170,7 @@ public class Vision
         }
     }
 
-    void Fill(float cx, float cz, float hx, float hz, float yaw, float height)
+    void Fill(float cx, float cz, float hx, float hz, float yaw, float height, Forest ragged = null)
     {
         float c = Mathf.Cos(yaw), s = Mathf.Sin(yaw), r = Mathf.Sqrt(hx * hx + hz * hz);
         int i0 = Mathf.Max(0, (int)((cx - r + _half) / Cell)), i1 = Mathf.Min(_n - 1, (int)((cx + r + _half) / Cell));
@@ -180,6 +181,7 @@ public class Vision
             {
                 float wx = -_half + (i + 0.5f) * Cell - cx, wz = -_half + (j + 0.5f) * Cell - cz;
                 float lx = c * wx - s * wz, lz = s * wx + c * wz;
+                if (ragged != null && !Woods.Inside(lx, lz, ragged.Size, ragged.Seed)) continue;
                 if (Mathf.Abs(lx) <= hx + Cell * 0.5f && Mathf.Abs(lz) <= hz + Cell * 0.5f && _obs[j * _n + i] < v) _obs[j * _n + i] = v;
             }
     }

@@ -34,7 +34,7 @@ public partial class ZombieSpawner : Node3D
     // ---- trickle: the horde is released as packs of uneven size, speed and timing instead of all at once
     /// <summary>If true, zombies are grouped into packs released over TrickleSpanS (with lulls and surges); otherwise they all wait for sound.</summary>
     [Export] public bool Trickle { get; set; } = false;
-    /// <summary>When Trickle is off: true = scatter the zombies as awake packs (uneven sizes, PackSizeMedian/Sigma/SpreadM); false = an even scatter.</summary>
+    /// <summary>When Trickle is off: true = scatter the zombies as awake packs (uneven sizes, PackSizeMedian/Sigma/SpreadM); false = spaced evenly.</summary>
     [Export] public bool Clustered { get; set; } = true;
     /// <summary>PLACEHOLDER: seconds from the first to the last pack release.</summary>
     [Export] public float TrickleSpanS { get; set; } = 1500f;
@@ -54,8 +54,46 @@ public partial class ZombieSpawner : Node3D
     /// <summary>Trickle only: where released packs march (the safe edge) until they hear something else.</summary>
     [Export] public Vector2 MarchTargetM { get; set; } = new(-4500f, 0f);
 
+    /// <summary>Even scatter only. PLACEHOLDER: the spacing is bent by smooth noise, moving each zombie up to about this far, so it
+    /// is thicker here and thinner there without forming clumps. 0 = perfectly even.</summary>
+    [Export] public float DistortM { get; set; } = 0f;
+    /// <summary>PLACEHOLDER: roughly how far apart the thick and thin places are, metres.</summary>
+    [Export] public float DistortScaleM { get; set; } = 2000f;
+
+    /// <summary>Even scatter only. PLACEHOLDER: the western side thins out over this many metres, half inside the rectangle and half
+    /// beyond it, instead of stopping at a line. 0 = a hard edge.</summary>
+    [Export] public float WestFadeM { get; set; } = 0f;
+
+    // ---- inflow: during the battle more walk in over the north, south and east edges of the map (the west is the safe side)
+    /// <summary>PLACEHOLDER: zombies a minute over all three edges together, one at a time, each at its own random place. 0 = none.</summary>
+    [Export] public float InflowPerMinute { get; set; } = 0f;
+    /// <summary>PLACEHOLDER: a newcomer walks this long straight in from its edge before it starts to wander.</summary>
+    [Export] public float InflowWalkS { get; set; } = 400f;
+
+    float _due;
+    readonly RandomNumberGenerator _in = new();
+
+    /// <summary>One sim step of the inflow. Only the east edge and the eastern halves of the north and south edges are used.</summary>
+    public void Inflow(Horde horde, float dt, float mapSize)
+    {
+        if (InflowPerMinute <= 0f) return;
+        _due += InflowPerMinute / 60f * dt;
+        float edge = mapSize * 0.5f - 30f;
+        for (; _due >= 1f; _due -= 1f)
+        {
+            float at = _in.Randf() * 4f * edge;      // half the north edge, half the south edge, then the whole east edge
+            Vector2 p, inward;
+            if (at < edge) { p = new(at, -edge); inward = new(0f, 1f); }
+            else if (at < 2f * edge) { p = new(at - edge, edge); inward = new(0f, -1f); }
+            else { p = new(edge, at - 3f * edge); inward = new(-1f, 0f); }
+            p += inward * (_in.Randf() * 60f);
+            horde.SpawnEntering(p.X, p.Y, inward, InflowWalkS * _in.RandfRange(0.5f, 1.5f));
+        }
+    }
+
     public void SpawnInto(Horde horde)
     {
+        _in.Seed = (ulong)Seed * 31 + 7;
         horde.Rng.Seed = (ulong)Seed;
         var rng = horde.Rng;
         if (!Trickle && Clustered)
@@ -79,8 +117,27 @@ public partial class ZombieSpawner : Node3D
         if (!Trickle)
         {
             if (_shape == ShapeKind.Disc) { horde.SpawnDisc(GlobalPosition, _radius, Count); return; }
+            // one to each cell of a grid over the rectangle, anywhere within it: no clumps and no bare patches
+            int cols = Mathf.Max(1, Mathf.CeilToInt(Mathf.Sqrt(Count * _rect.X / _rect.Y))), rows = Mathf.CeilToInt(Count / (float)cols);
+            float w = _rect.X / cols, h = _rect.Y / rows, x0 = GlobalPosition.X - _rect.X * 0.5f, z0 = GlobalPosition.Z - _rect.Y * 0.5f;
+            var nx = new FastNoiseLite { Seed = Seed, Frequency = 1f / DistortScaleM, FractalOctaves = 1 };
+            var nz = new FastNoiseLite { Seed = Seed + 57, Frequency = 1f / DistortScaleM, FractalOctaves = 1 };
             for (int k = 0; k < Count; k++)
-                horde.Spawn(GlobalPosition.X + (rng.Randf() - 0.5f) * _rect.X, GlobalPosition.Z + (rng.Randf() - 0.5f) * _rect.Y);
+            {
+                int cell = (int)((long)k * cols * rows / Count);     // the few spare cells are left out all over, not in one corner
+                float x = x0 + (cell % cols + rng.Randf()) * w, z = z0 + (cell / cols + rng.Randf()) * h;
+                if (DistortM > 0f)
+                {
+                    // fades out towards the rectangle's sides, so nobody is pushed over them
+                    float room = Mathf.Min(Mathf.Min(x - x0, x0 + _rect.X - x), Mathf.Min(z - z0, z0 + _rect.Y - z));
+                    float a = DistortM * 2f * Mathf.Clamp(room / (DistortM * 2f), 0f, 1f);
+                    float wx = nx.GetNoise2D(x, z) * a, wz = nz.GetNoise2D(x, z) * a;
+                    x = Mathf.Clamp(x + wx, x0, x0 + _rect.X); z = Mathf.Clamp(z + wz, z0, z0 + _rect.Y);
+                }
+                // the westernmost strip, half as wide as the fade, is stretched over all of it: thinner the further west
+                if (x - x0 < WestFadeM * 0.5f) x = x0 - WestFadeM * 0.5f + Mathf.Sqrt(2f * WestFadeM * (x - x0));
+                horde.Spawn(x, z);
+            }
             return;
         }
         // 1. pack sizes and a raw release schedule (exponential gaps, stretched into lulls or squeezed into surges)

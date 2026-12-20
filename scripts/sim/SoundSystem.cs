@@ -312,8 +312,8 @@ public partial class SoundSystem : Node3D
         int cnt = snap.Length;
         var lv = new float[cnt][]; var ar = new float[cnt][];
         var st = new double[cnt]; var en = new double[cnt];
-        var px = new float[cnt]; var pz = new float[cnt];
-        for (int i = 0; i < cnt; i++) { lv[i] = snap[i].Lvl; ar[i] = snap[i].Arr; st[i] = snap[i].Start; en[i] = snap[i].End; px[i] = snap[i].Pos.X; pz[i] = snap[i].Pos.Z; }
+        var px = new float[cnt]; var pz = new float[cnt]; var far = new float[cnt];
+        for (int i = 0; i < cnt; i++) { lv[i] = snap[i].Lvl; ar[i] = snap[i].Arr; st[i] = snap[i].Start; en[i] = snap[i].End; px[i] = snap[i].Pos.X; pz[i] = snap[i].Pos.Z; far[i] = snap[i].MaxArr * speed; }
         _fieldJob = System.Threading.Tasks.Task.Run(() =>
         {
             long pt = PerfLog.Now;
@@ -332,7 +332,7 @@ public partial class SoundSystem : Node3D
                     if (L0 == null || A0 == null) continue;      // its maps are still being computed
                     double age = now - st[s];
                     if (age < 0) continue;
-                    float rOut = (float)(age * speed) + cell;
+                    float rOut = Mathf.Min((float)(age * speed), far[s]) + cell;
                     float dz = zc - pz[s];
                     if (Mathf.Abs(dz) > rOut) continue;
                     float xo = Mathf.Sqrt(rOut * rOut - dz * dz);

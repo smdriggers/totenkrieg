@@ -67,6 +67,7 @@ public partial class Battle : Node3D
         BuildingIndex.Reset();
         RoadNet.Reset();
         Wear.Reset();
+        River.Reset();
     }
 
     public override void _ExitTree() { Wear.Clear(); Vision?.Dispose(); PerfLog.Stop(); }
@@ -113,6 +114,7 @@ public partial class Battle : Node3D
         {
             if (a == "--autotest") _auto = true;
             if (a.StartsWith("--mode=")) _autoMode = a.Substring(7);
+            if (a.StartsWith("--zombies=")) _loadZombies = int.Parse(a.Substring(10));
             if (a.StartsWith("--scale=")) TimeScale = float.Parse(a.Substring(8));
             if (a.StartsWith("--limit=")) _autoLimit = double.Parse(a.Substring(8));
             if (a.StartsWith("--shot=")) _shotPath = a.Substring(7);
@@ -155,6 +157,7 @@ public partial class Battle : Node3D
         SimTime += dt;
         long pt = PerfLog.Now;
         Sound.Tick(SimTime); pt = PerfLog.Add(PerfLog.P.Sound, pt);
+        foreach (var n in GetTree().GetNodesInGroup("zombie_spawners")) ((ZombieSpawner)n).Inflow(Horde, dt, Terrain.Size);
         Horde.Step(dt, SimTime); pt = PerfLog.Add(PerfLog.P.Horde, pt);
         Soldiers.Step(dt, Horde); pt = PerfLog.Add(PerfLog.P.Soldiers, pt);
         foreach (var u in Units) { u.Step(dt, SimTime); pt = PerfLog.Add(u is ArtilleryGun ? PerfLog.P.Guns : PerfLog.P.Units, pt); }
@@ -963,12 +966,12 @@ public partial class Battle : Node3D
     void AutoTest(float real)
     {
         _autoRealT += real;
-        bool scripted = _autoMode is "trenchfire" or "garrison" or "split" or "merge" or "card" or "walkpast" or "supply" or "hubs" or "runners" or "snag" or "bounds" or "rifles" or "avoid" or "roads";
+        bool scripted = _autoMode is "trenchfire" or "garrison" or "split" or "merge" or "card" or "walkpast" or "supply" or "hubs" or "runners" or "snag" or "bounds" or "rifles" or "avoid" or "roads" or "load" or "movement" or "river";
         if (_autoRealT > 1f && scripted)
         {
             _tSquad ??= Units.Find(u => u is RifleSquad);
             _tMg ??= Units.Find(u => u is MgTeam);
-            if (_autoMode == "trenchfire") AutoTrenchFire(); else if (_autoMode == "garrison") AutoGarrison(); else if (_autoMode == "split") AutoSplit(); else if (_autoMode == "merge") AutoMerge(); else if (_autoMode == "walkpast") AutoWalkPast(); else if (_autoMode == "supply") AutoSupply(); else if (_autoMode == "hubs") AutoHubs(); else if (_autoMode == "runners") AutoRunners(); else if (_autoMode == "snag") AutoSnag(); else if (_autoMode == "bounds") AutoBounds(); else if (_autoMode == "rifles") AutoRifles(); else if (_autoMode == "avoid") AutoAvoid(); else if (_autoMode == "roads") AutoRoads(); else AutoCard();
+            if (_autoMode == "trenchfire") AutoTrenchFire(); else if (_autoMode == "garrison") AutoGarrison(); else if (_autoMode == "split") AutoSplit(); else if (_autoMode == "merge") AutoMerge(); else if (_autoMode == "walkpast") AutoWalkPast(); else if (_autoMode == "supply") AutoSupply(); else if (_autoMode == "hubs") AutoHubs(); else if (_autoMode == "runners") AutoRunners(); else if (_autoMode == "snag") AutoSnag(); else if (_autoMode == "bounds") AutoBounds(); else if (_autoMode == "rifles") AutoRifles(); else if (_autoMode == "avoid") AutoAvoid(); else if (_autoMode == "roads") AutoRoads(); else if (_autoMode == "load") AutoLoad(); else if (_autoMode == "movement") AutoMovement(); else if (_autoMode == "river") AutoRiver(); else AutoCard();
         }
         if (_autoPhase == 0 && _autoRealT > 1f && !scripted)
         {

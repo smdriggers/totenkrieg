@@ -10,6 +10,10 @@ public partial class FieldPatch : Node3D
     bool _pending;
 
     [Export] public Vector2 SizeM { get => _size; set { _size = value; Queue(); } }
+    /// <summary>One colour all over, no furrows: the floor of a wood or an orchard.</summary>
+    [Export] public bool Plain { get; set; }
+    /// <summary>Height above the ground: what lies on top of what.</summary>
+    [Export] public float LiftM { get; set; } = 0.10f;
     [Export] public Color CropColor { get => _col; set { _col = value; Queue(); } }
 
     void Queue()
@@ -47,14 +51,14 @@ public partial class FieldPatch : Node3D
         {
             float lx = -_size.X * 0.5f + _size.X * i / nx, lz = -_size.Y * 0.5f + _size.Y * j / nz;
             var w = gt * new Vector3(lx, 0, lz);
-            return inv * new Vector3(w.X, Drape.Ground(w.X, w.Z) + 0.10f, w.Z);
+            return inv * new Vector3(w.X, Drape.Ground(w.X, w.Z) + LiftM, w.Z);
         }
         for (int j = 0; j < nz; j++)
             for (int i = 0; i < nx; i++)
             {
-                var c = (i % 2 == 0) ? _col : _col.Darkened(0.07f);
+                var c = (Plain || i % 2 == 0) ? _col : _col.Darkened(0.07f);
                 var a = P(i, j); var b = P(i + 1, j); var cc = P(i, j + 1); var d = P(i + 1, j + 1);
-                foreach (var v in new[] { a, cc, b, b, cc, d }) { st.SetColor(c); st.SetNormal(Vector3.Up); st.AddVertex(v); }
+                foreach (var v in new[] { a, b, cc, b, d, cc }) { st.SetColor(c); st.SetNormal(Vector3.Up); st.AddVertex(v); }
             }
         var mesh = st.Commit();
         mesh.SurfaceSetMaterial(0, Wear.GroundMaterial());

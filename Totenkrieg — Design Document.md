@@ -139,6 +139,7 @@ Core systems the game is built from: sound, miasma, trenches, supply lines (truc
 ### Zombies (base)
 
 - Move at a gradual shuffle, about 3 mph (about 1.3 m/s).
+- Gait (added Dec 19, 2026): a lurching walk that veers either side of the way; bodies take up space; a horde closes on a wide front and arrives in waves.
 - Idle behavior: zombies are no longer "locked" in place until they hear something. With no sound pulling them, they **wander vaguely, with a slight bias toward the safe edge** of the map (see Section 13).
 - Combat: a zombie that reaches a soldier makes a melee attack that wounds that soldier. The wounded soldier may turn into a zombie.
 
@@ -245,5 +246,5 @@ The first three items are parked for now.
 
 **Where the build differs from this document**
 
-- First level horde: 50,000 zombies in the build, 10,000 in Section 13.
+- First level horde: 50,000 zombies at the start and about 1,000 more a minute from the east, north and south edges in the build, 10,000 in Section 13.
 - Zombie speed: 2.5 m/s when pursuing (0.8 m/s wandering) in the build, about 1.3 m/s in Section 7.

@@ -23,14 +23,22 @@ public static class NavPath
     public static Vector2 SafeGoal(Vector2 goal)
     {
         var b = BuildingIndex.At(goal.X, goal.Y);
-        return b != null ? b.PushedOut(goal, 2f) : goal;
+        return River.Dry(b != null ? b.PushedOut(goal, 2f) : goal);
     }
 
     /// <summary>The quickest way for somebody who is roadSpeed times as fast on a road: along roads where that saves time, round
     /// buildings on the open ground between. Same result as Find if no road helps.</summary>
-    public static List<Vector2> FindFastest(Vector2 from, Vector2 to, float roadSpeed)
+    public static List<Vector2> FindFastest(Vector2 from, Vector2 to, float roadSpeed, bool bridgeOnly = false)
     {
         to = SafeGoal(to);
+        // the other side of the river: by way of a crossing
+        if (River.Apart(from, to) && River.Over(from, to, bridgeOnly, out var enter, out var leave))
+        {
+            var way = enter is Vector2 e ? FindFastest(from, e, roadSpeed, bridgeOnly) : new List<Vector2>();
+            way.Add(leave);
+            way.AddRange(FindFastest(leave, to, roadSpeed, bridgeOnly));
+            return way;
+        }
         var by = RoadNet.Route(from, to, roadSpeed);
         if (by == null) return Find(from, to);
         var path = new List<Vector2>();

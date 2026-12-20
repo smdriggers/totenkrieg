@@ -80,14 +80,18 @@ public partial class Terrain : Node3D
         Rebuilt?.Invoke();
     }
 
+    /// <summary>A generated map's ground before the water has cut into it: falling the way the water runs, with hills.</summary>
+    float Natural(float x, float z) =>
+        _plateau - _tilt * (x * River.Fall.X + z * River.Fall.Y) + _hills.GetNoise2D(x, z) * _hillAmp + _detail.GetNoise2D(x, z) * _detailAmp + River.RidgeHeight(x, z);
+
     float Raw(float x, float z)
     {
+        if (River.Generated) return River.Carve(x, z, Natural(x, z));
         float h = _plateau + _tilt * (x - z);
         h += _hills.GetNoise2D(x, z) * _hillAmp;
         float d = _detail.GetNoise2D(x, z) * _detailAmp;
         // valley carve: a stream running roughly north-south with lazy meanders
-        float cx = _valleyOffsetX + _valleySwing * Mathf.Sin(z / 1900f) + 0.35f * _valleySwing * Mathf.Sin(z / 620f + 1.3f);
-        float dv = (x - cx) / _valleyHalfWidth;
+        float dv = ValleyDistance(x, z) / _valleyHalfWidth;
         h -= _valleyDepth * Mathf.Exp(-dv * dv);
         // keep the village area gentle
         float r = Mathf.Sqrt(x * x + z * z);
@@ -104,7 +108,7 @@ public partial class Terrain : Node3D
             float rr = Mathf.Sqrt((x - sp.X) * (x - sp.X) + (z - sp.Y) * (z - sp.Y));
             if (rr >= sp.Z) continue;
             float kk = Mathf.SmoothStep(0f, 1f, Mathf.Clamp((rr - sp.Z * 0.4f) / (sp.Z * 0.6f), 0f, 1f));
-            float dvs = (x - (_valleyOffsetX + _valleySwing * Mathf.Sin(z / 1900f) + 0.35f * _valleySwing * Mathf.Sin(z / 620f + 1.3f))) / _valleyHalfWidth;
+            float dvs = ValleyDistance(x, z) / _valleyHalfWidth;
             float flat = _plateau + _tilt * (x - z) + _hills.GetNoise2D(sp.X, sp.Y) * _hillAmp - _valleyDepth * Mathf.Exp(-dvs * dvs);
             h = Mathf.Lerp(flat, h, kk);
         }
@@ -112,6 +116,9 @@ public partial class Terrain : Node3D
     }
 
     public float StreamCenterX(float z) => _valleyOffsetX + _valleySwing * Mathf.Sin(z / 1900f) + 0.35f * _valleySwing * Mathf.Sin(z / 620f + 1.3f);
+
+    /// <summary>Sideways distance from the middle of the valley: the generated river's, or the built-in stream's.</summary>
+    float ValleyDistance(float x, float z) => River.Generated ? (River.Active ? River.Off(x, z) : 1e9f) : x - StreamCenterX(z);
 
     void BuildHeights()
     {
@@ -123,6 +130,7 @@ public partial class Terrain : Node3D
         _n = Mathf.RoundToInt(_mapSize / _cell) + 1;
         _h = new float[_n * _n];
         if (!Relief.Ready || Relief.Half != _half) Relief.Reset(_mapSize);
+        if (River.Generated) River.BuildLevels(Natural);
         for (int j = 0; j < _n; j++)
             for (int i = 0; i < _n; i++)
                 _h[j * _n + i] = Raw(-_half + i * _cell, -_half + j * _cell);
@@ -251,13 +259,29 @@ public partial class Terrain : Node3D
     static readonly Color Grass = new(0.30f, 0.42f, 0.17f), Grass2 = new(0.36f, 0.46f, 0.19f), Steep = new(0.33f, 0.30f, 0.20f), Water = new(0.20f, 0.38f, 0.55f);
     static readonly Color Mud = new(0.24f, 0.18f, 0.12f), Spoil = new(0.38f, 0.29f, 0.19f), Scorch = new(0.17f, 0.14f, 0.11f), Flesh = new(0.44f, 0.40f, 0.36f);
 
+    static readonly Color HighGround = new(0.72f, 0.60f, 0.40f);     // so that a ridge can be picked out from above
+    static readonly Color[] Crops = { new(0.55f, 0.55f, 0.24f), new(0.62f, 0.55f, 0.28f), new(0.40f, 0.50f, 0.20f), new(0.46f, 0.36f, 0.22f), new(0.50f, 0.52f, 0.30f), new(0.27f, 0.45f, 0.20f) };
+
+    /// <summary>Unhedged fields on a generated map's open ground: a patchwork of strips, painted on the ground itself.</summary>
+    Color OpenFields(float x, float z, Color grass)
+    {
+        float a = (MapGen.CurrentSeed % 628) * 0.01f, c = Mathf.Cos(a), s = Mathf.Sin(a);
+        float u = x * c - z * s, v = x * s + z * c;
+        int row = Mathf.FloorToInt(v / 170f);
+        uint h = unchecked((uint)row * 19349663u);
+        int col = Mathf.FloorToInt((u + h % 997) / 260f);      // each row of fields is shifted by its own amount
+        h = unchecked(((uint)col * 73856093u ^ h ^ (uint)MapGen.CurrentSeed * 83492791u) * 2654435761u);
+        return (h >> 8 & 0xff) < 140 ? grass.Lerp(Crops[(h >> 16) % (uint)Crops.Length], 0.75f) : grass;
+    }
+
     Color VertexColor(float x, float z, Vector3 nrm, int ri, int rj)
     {
         float p = _patch.GetNoise2D(x, z) * 0.5f + 0.5f;
         var c = Grass.Lerp(Grass2, p);
         c = c.Lerp(DryGrass, Mathf.SmoothStep(0.5f, 0.85f, _dry.GetNoise2D(x, z) * 0.5f + 0.5f) * 0.75f);
         c = c.Lerp(Steep, Mathf.Clamp((0.88f - nrm.Y) * 6f, 0f, 1f));
-        float dstream = Mathf.Abs(x - StreamCenterX(z));
+        if (River.Generated) c = OpenFields(x, z, c).Lerp(HighGround, Mathf.Clamp(River.RidgeHeight(x, z) / 50f, 0f, 1f) * 0.85f);
+        float dstream = River.Generated ? 1e9f : Mathf.Abs(x - StreamCenterX(z));     // a generated river has its own mesh
         if (dstream < 6f) c = Water;
         else if (dstream < 12f) c = c.Lerp(Water, 0.4f);
         float cut = Relief.At(Relief.LCut, ri, rj), fill = Relief.At(Relief.LFill, ri, rj), cr = Relief.At(Relief.LCrater, ri, rj), pile = Relief.At(Relief.LPile, ri, rj);

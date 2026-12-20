@@ -62,18 +62,16 @@ public class NavField
     }
 }
 
-/// <summary>Shared cache of flow fields keyed by goal cell.</summary>
+/// <summary>Shared cache of flow fields keyed by goal cell. Safe to ask from several threads; each field is built once.</summary>
 public static class NavFields
 {
-    static readonly Dictionary<long, NavField> _c = new();
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<long, System.Lazy<NavField>> _c = new();
     public static NavField Get(float gx, float gz)
     {
         int gi = NavGrid.ToCell(gx), gj = NavGrid.ToCell(gz);
         long key = ((long)gi << 20) | (uint)gj;
-        if (_c.TryGetValue(key, out var f)) return f;
+        if (_c.TryGetValue(key, out var f)) return f.Value;
         if (_c.Count > 60) _c.Clear();
-        f = NavField.Build(gi, gj); PerfLog.NavBuilds++;
-        _c[key] = f;
-        return f;
+        return _c.GetOrAdd(key, _ => new System.Lazy<NavField>(() => { System.Threading.Interlocked.Increment(ref PerfLog.NavBuilds); return NavField.Build(gi, gj); })).Value;
     }
 }

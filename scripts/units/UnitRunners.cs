@@ -93,7 +93,7 @@ public partial class Unit
             if (r.Route != null)
             {
                 // round any zombies near his way; home he goes even if they are at his unit's throat
-                float step = SupplyHub.Settings.RunnerSpeedMps * (RoadNet.On(p) ? _stats.RoadSpeed : 1f) * dt;
+                float step = SupplyHub.Settings.RunnerSpeedMps * (RoadNet.On(p) ? _stats.RoadSpeed : 1f) * River.Pace(p.X, p.Y) * dt;
                 var did = r.Avoid.Steer(ref p, r.Route, r.Leg, step, 150f, r.Back, now, out _);
                 if (did == ZombieAvoider.Result.Replan) r.Route = null;       // planned anew next step
                 else if (did == ZombieAvoider.Result.Route) Run(r, ref p, step);

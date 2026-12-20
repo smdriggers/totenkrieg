@@ -448,10 +448,12 @@ func _make_level(res: Dictionary) -> void:
 
 	terr.set("FlatSpots", spots)
 
-	# ---- zombies: spread over the map east of x = -3000 as awake packs that wander (a slight lean toward the safe west edge)
+	# ---- zombies: spread over the map east of x = -3000 spaced evenly, awake, wandering (a slight lean toward the safe west edge), with more walking in from the north, south and east edges
 	var zs: Node = _cs("world/ZombieSpawner.cs")
 	zs.set("Shape", 1); zs.set("RectSizeM", Vector2(8000, 10000)); zs.set("Count", 50000); zs.set("Seed", 100)
-	zs.set("Trickle", false); zs.set("Clustered", true)
+	zs.set("Trickle", false); zs.set("Clustered", false)
+	zs.set("DistortM", 130.0); zs.set("WestFadeM", 1600.0)
+	zs.set("InflowPerMinute", 1000.0)
 	_add(spawners, zs, "Spawner_Map", Vector3(1000, 0, 0))
 
 	# ---- player units start at the safe (west) edge, facing east (yaw -90 degrees), and have to be advanced inward

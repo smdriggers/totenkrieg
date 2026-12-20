@@ -8,6 +8,7 @@ using Godot;
 [Tool, GlobalClass]
 public partial class ArtilleryGun : Unit
 {
+    protected override bool NeedsBridge => true;
     float _reload;
     readonly List<(double t, Vector2 p)> _shells = new();
     readonly List<int> _blast = new();

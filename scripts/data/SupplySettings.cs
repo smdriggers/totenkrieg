@@ -20,7 +20,7 @@ public partial class SupplySettings : Resource
     [Export] public float RunnerSpeedMps { get; set; } = 4f;
     /// <summary>Trucks, distribution teams and runners keep this far from zombies where they can. Well over the distance at which a
     /// zombie sees a man (ZombieStats.SightRangeM).</summary>
-    [Export] public float ZombieMarginM { get; set; } = 70f;
+    [Export] public float ZombieMarginM { get; set; } = 85f;
     /// <summary>They never choose to pass closer than this: if there is no other way on they wait until there is.</summary>
     [Export] public float ZombieCloseM { get; set; } = 12f;
     /// <summary>How long a way round they accept to keep their distance: a metre right beside a zombie counts as this many more.</summary>

@@ -328,6 +328,9 @@ public static class GarrisonMap
         }
     }
 
+    /// <summary>Could (x,z) be within reach of a garrisoned building? A plain lookup, safe from any thread; At() gives the answer.</summary>
+    public static bool Touches(float x, float z) => _cells.ContainsKey(Key(Mathf.FloorToInt(x / Cell), Mathf.FloorToInt(z / Cell)));
+
     /// <summary>The garrisoned building whose walls are within reach of (x,z), or null.</summary>
     public static Building At(float x, float z)
     {
