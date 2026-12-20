@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="SoundProfile" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/SoundProfile.cs" id="1_7odvo"]
+
+[resource]
+script = ExtResource("1_7odvo")
+SourceName = "Marching men"
+LevelDb = 68.0
+AddCountDb = true
+Note = "PLACEHOLDER. Boots and kit, about 68 dB at 1 m for each man walking: over open ground 200 men are heard about 200 m off, a company half as big about 140 m, a handful little further than they can be seen. Only while they walk."

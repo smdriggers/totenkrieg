@@ -8,6 +8,7 @@ using Godot;
 public partial class Battle
 {
     SupplyTruck _aTruck; SupplyTeam _aTeam; Vector2 _aAt, _aTo; float _aNear, _aFar; SupplyHub _aHub; int _aOut, _aHome, _aHeard;
+    bool _aMarch;
     System.Action _aGo;       // the start of the next trip, once the last one's engine noise has died away
 
     /// <summary>Wounds taken by u, the fallen included.</summary>
@@ -88,6 +89,11 @@ public partial class Battle
             // ---- a team, which is slower than they are
             case 5: case 6:
                 _aNear = Mathf.Min(_aNear, NearestZombie(_aTeam.Anchor));
+                if (_tStage == 6 && !_aMarch && SimTime >= _hT0 + 40)
+                {
+                    _aMarch = true; var m = _aTeam.Anchor;
+                    Check(Sound.BestAt(m.X, m.Y, out float db) != null && Sound.BestAt(m.X, m.Y + 150f, out _) == null, $"men on foot are heard close by ({db:F0} dB), not 150 m off");
+                }
                 if (_aTeam.AliveSoldiers > 0 && !_aTeam.Stopped && SimTime < _hT0 + 900) break;
                 if (_tStage == 5)
                 {

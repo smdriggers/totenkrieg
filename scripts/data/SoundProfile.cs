@@ -17,9 +17,5 @@ public partial class SoundProfile : Resource
     /// <summary>If true, a group of N shooters adds 10*log10(N) dB (incoherent sum). Squad firing uses this.</summary>
     [Export] public bool AddCountDb { get; set; } = false;
 
-    /// <summary>PLACEHOLDER (not in doc): zombies in open country hear this no further than this many metres. 0 = only the dB floor
-    /// limits it (inverse-square alone carries a gunshot across any map).</summary>
-    [Export] public float HearingRangeM { get; set; } = 0f;
-
     [Export(PropertyHint.MultilineText)] public string Note { get; set; } = "";
 }

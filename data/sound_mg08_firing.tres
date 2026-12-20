@@ -6,5 +6,4 @@
 script = ExtResource("1_7odvo")
 SourceName = "MG08 firing"
 LevelDb = 158.0
-HearingRangeM = 2500.0
 Note = "Modern MGs measure 153-160 dB at the gunner (M60 155, M249 159.5). Whole-activity source while firing."

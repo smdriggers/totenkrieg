@@ -139,6 +139,7 @@ Core systems the game is built from: sound, miasma, trenches, supply lines (truc
 ### Zombies (base)
 
 - Move at a gradual shuffle, about 3 mph (about 1.3 m/s).
+- Gait (added Dec 19, 2026): a lurching walk that veers either side of the way; bodies take up space; a horde closes on a wide front and arrives in waves.
 - Idle behavior: zombies are no longer "locked" in place until they hear something. With no sound pulling them, they **wander vaguely, with a slight bias toward the safe edge** of the map (see Section 13).
 - Combat: a zombie that reaches a soldier makes a melee attack that wounds that soldier. The wounded soldier may turn into a zombie.
 
@@ -152,8 +153,6 @@ Core systems the game is built from: sound, miasma, trenches, supply lines (truc
 
 - Zombies path toward the loudest, closest sound source.
 - Volume falls off with distance by the **inverse-square** law, with a **45 dB floor**.
-  - **Hearing range (added Dec 19, 2026):** each weapon is also heard no further than a set distance in open country, because inverse-square alone carries a gunshot across the whole section. Starting values: rifle squad 1.5 km, machine gun 2.5 km, field gun 5 km. Occlusion shortens these.
-  - **Chain reaction (added Dec 19, 2026):** zombies on the move after something they heard or saw stir up idle ones near them, who head for the same place. Each step of the chain is weaker than the last, and it dies down once there is nothing more to hear.
   - Occlusion: a negative decibel value tied to an area, which modifies sound propagation through that area. Travel delay: sound travels at about 343 m/s (about 3 s per km), so the farther a zombie is from a source, the later it hears that sound start and stop. Lingering decay: once the last of a sound reaches a zombie, it fades over about 1 second instead of cutting off.
 - An MG opening fire must visibly and immediately begin pulling the horde toward it, in real time — the sound-to-horde reaction needs to read clearly to the player as it happens.
 - Sounds are modeled as **whole activities** with a duration and a volume — e.g., “MG firing” or “squad firing” — rather than as individual discrete shots.
@@ -247,5 +246,5 @@ The first three items are parked for now.
 
 **Where the build differs from this document**
 
-- First level horde: 120,000 zombies in the build, 10,000 in Section 13.
+- First level horde: 50,000 zombies at the start and about 1,000 more a minute from the east, north and south edges in the build, 10,000 in Section 13.
 - Zombie speed: 2.5 m/s when pursuing (0.8 m/s wandering) in the build, about 1.3 m/s in Section 7.

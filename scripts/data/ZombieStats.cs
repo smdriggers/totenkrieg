@@ -16,7 +16,7 @@ public partial class ZombieStats : Resource
     /// <summary>PLACEHOLDER: zombies aim at the sound source +/- this much so they don't all stack on one point.</summary>
     [Export] public float TargetJitterM { get; set; } = 12f;
     /// <summary>PLACEHOLDER: a zombie that can see a soldier within this range pursues that soldier (takes priority over sound).</summary>
-    [Export] public float SightRangeM { get; set; } = 45f;
+    [Export] public float SightRangeM { get; set; } = 60f;
     /// <summary>PLACEHOLDER: a pursuing zombie gives up when its target is further than SightRangeM times this.</summary>
     [Export] public float LoseSightFactor { get; set; } = 1.6f;
     /// <summary>Zombie stops when this close to the sound source point.</summary>
@@ -32,19 +32,22 @@ public partial class ZombieStats : Resource
     /// <summary>PLACEHOLDER: a dormant pack that hears gunfire/shelling has its remaining wait multiplied by this (0 = wakes at once, 1 = ignores sound).</summary>
     [Export] public float SoundPullFactor { get; set; } = 0.25f;
 
-    // ---- stirring: zombies on the move after something rouse idle ones nearby, who make for the same place
-    /// <summary>PLACEHOLDER: side of the squares zombies notice each other in, metres (an idle one looks at its own and the eight round it).</summary>
-    [Export] public float StirCellM { get; set; } = 75f;
-    /// <summary>PLACEHOLDER: it takes at least this many roused zombies in a square to stir anyone.</summary>
-    [Export] public int StirMinMovers { get; set; } = 5;
-    /// <summary>PLACEHOLDER: chance per second that an idle zombie by a roused group joins in. 0 = no chain reaction.</summary>
-    [Export] public float StirChancePerS { get; set; } = 0.3f;
-    /// <summary>PLACEHOLDER: a stirred zombie is this much as roused as the one that stirred it (one that hears or sees for itself: 1).</summary>
-    [Export] public float StirPassOn { get; set; } = 0.8f;
-    /// <summary>PLACEHOLDER: too little roused to matter; the chain stops here.</summary>
-    [Export] public float StirMin { get; set; } = 0.25f;
-    /// <summary>PLACEHOLDER: seconds for a fully roused zombie with nothing more to hear or see to calm down.</summary>
-    [Export] public float CalmDownS { get; set; } = 60f;
+    // ---- gait and crowding
+    /// <summary>PLACEHOLDER: a walking zombie veers this many degrees either side of its way, back and forth (0 = walks straight).</summary>
+    [Export] public float LurchAngleDeg { get; set; } = 35f;
+    /// <summary>PLACEHOLDER: seconds for one lurch to one side and back, +/-30% from zombie to zombie.</summary>
+    [Export] public float LurchPeriodS { get; set; } = 4f;
+    /// <summary>PLACEHOLDER: how much its pace rises and falls with each lurch (fraction).</summary>
+    [Export] public float LurchPace { get; set; } = 0.3f;
+    /// <summary>PLACEHOLDER: zombies don't stand closer to each other than this, metres (0 = they overlap freely).</summary>
+    [Export] public float BodyM { get; set; } = 0.7f;
+    /// <summary>PLACEHOLDER: far from a sound, each zombie slants off the direct way by its own angle, up to this many degrees either
+    /// side, so a crowd closes on a wide front. The slant fades out over the last couple of hundred metres.</summary>
+    [Export] public float FrontAngleDeg { get; set; } = 25f;
+    /// <summary>PLACEHOLDER: zombies that started near each other press on and hang back together, by this much (fraction of speed)...</summary>
+    [Export] public float SurgeStrength { get; set; } = 0.4f;
+    /// <summary>...over a cycle this long, seconds, so a horde arrives in waves.</summary>
+    [Export] public float SurgePeriodS { get; set; } = 45f;
 
     // ---- wandering: zombies that have nothing to chase or listen to drift about, with a slight lean toward the safe edge
     /// <summary>PLACEHOLDER: shamble speed while wandering, m/s (a trudge, well under the pursuit speed).</summary>

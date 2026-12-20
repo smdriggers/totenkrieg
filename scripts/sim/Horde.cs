@@ -18,7 +18,7 @@ public partial class Horde : Node3D
 
     float[] X, Z, Hp, Atk, Jx, Jz, Spd, Lx, Lz;   // Lx,Lz: last sound heard (the spot to keep shambling to)
     bool[] HasLast;
-    float[] Agit, SX, SZ;   // how roused (0..1) and by what place: what a zombie passes on to idle ones near it
+    float[] Surge;          // where in the surge cycle it is: shared by those that started near each other
     float[] PX, PZ;     // where it was before its last step: a wanderer is drawn gliding from there, not hopping every eighth step
     float[] StuckT, DetourT, DetX, DetZ, Gx, Gz, FieldT;
     bool[] Heard;
@@ -52,7 +52,7 @@ public partial class Horde : Node3D
         X = new float[Capacity]; Z = new float[Capacity]; Hp = new float[Capacity]; Atk = new float[Capacity];
         Jx = new float[Capacity]; Jz = new float[Capacity]; Spd = new float[Capacity]; Mode = new byte[Capacity];
         PX = new float[Capacity]; PZ = new float[Capacity];
-        Agit = new float[Capacity]; SX = new float[Capacity]; SZ = new float[Capacity];
+        Surge = new float[Capacity];
         Lx = new float[Capacity]; Lz = new float[Capacity]; HasLast = new bool[Capacity];
         Tgt = new int[Capacity]; SeekT = new float[Capacity];
         Gx = new float[Capacity]; Gz = new float[Capacity]; FieldT = new float[Capacity];
@@ -81,12 +81,31 @@ public partial class Horde : Node3D
         }
         WanderT[i] = Rng.Randf() * Stats.WanderLegMaxS; WdX[i] = 0f; WdZ[i] = 0f;
         HasLast[i] = false; Wake[i] = 0f; Heard[i] = false; SteerT[i] = Rng.Randf() * 0.5f; SCos[i] = 1f; SSin[i] = 0f; GF[i] = 1f; Tgt[i] = -1; SeekT[i] = Rng.Randf() * 0.5f; StuckT[i] = 0f; DetourT[i] = 0f; FieldT[i] = 0f;
-        X[i] = x; Z[i] = z; PX[i] = x; PZ[i] = z; Agit[i] = 0f; Hp[i] = Stats.HitPoints; Atk[i] = Rng.Randf() * Stats.AttackIntervalS; Mode[i] = 1;
+        X[i] = x; Z[i] = z; PX[i] = x; PZ[i] = z; Surge[i] = Patch(x, z) * Mathf.Tau; Hp[i] = Stats.HitPoints; Atk[i] = Rng.Randf() * Stats.AttackIntervalS; Mode[i] = 1;
         float a = Rng.Randf() * Mathf.Tau, r = Mathf.Sqrt(Rng.Randf()) * Stats.TargetJitterM;
         Jx[i] = Mathf.Cos(a) * r; Jz[i] = Mathf.Sin(a) * r;
         Spd[i] = Stats.SpeedMps * (1f + Rng.RandfRange(-Stats.SpeedVariation, Stats.SpeedVariation));
         Alive++;
         return i;
+    }
+
+    /// <summary>A number 0..1 for the 120 m square a place is in.</summary>
+    static float Patch(float x, float z)
+    {
+        uint h = unchecked((uint)Mathf.FloorToInt(x / 120f) * 73856093u ^ (uint)Mathf.FloorToInt(z / 120f) * 19349663u);
+        return (h * 2654435761u >> 8) * (1f / 16777216f);
+    }
+
+    /// <summary>The shambling gait: veer to one side then the other, quicker and slower. strength scales it (0..1).</summary>
+    void Lurch(int i, ref float dx, ref float dz, ref float len, float strength)
+    {
+        if (Stats.LurchPeriodS <= 0f) return;
+        float vary = i * 0.6180339f; vary -= (int)vary;       // every zombie its own rhythm
+        double cycles = _now / (Stats.LurchPeriodS * (0.7f + 0.6f * vary)) + i * 0.7548777;
+        float phase = (float)(cycles - System.Math.Floor(cycles)) * Mathf.Tau;
+        float a = Mathf.DegToRad(Stats.LurchAngleDeg) * strength * Mathf.Sin(phase), c = Mathf.Cos(a), s = Mathf.Sin(a);
+        (dx, dz) = (dx * c - dz * s, dx * s + dz * c);
+        len *= 1f + Stats.LurchPace * strength * Mathf.Cos(phase * 2f);
     }
 
     /// <summary>A zombie that stays put until sim time <paramref name="wake"/>, then marches toward (tx,tz) (until it hears something louder).</summary>
@@ -96,6 +115,15 @@ public partial class Horde : Node3D
         if (i < 0) return -1;
         Wake[i] = Mathf.Max(wake, 0.001f); Spd[i] *= speedMul;
         Lx[i] = tx + Jx[i]; Lz[i] = tz + Jz[i]; Gx[i] = tx; Gz[i] = tz;
+        return i;
+    }
+
+    /// <summary>A zombie walking in from a map edge: its first wander leg is long and leads inward.</summary>
+    public int SpawnEntering(float x, float z, Vector2 heading, float walkS)
+    {
+        int i = Spawn(x, z);
+        if (i < 0) return -1;
+        WdX[i] = heading.X; WdZ[i] = heading.Y; WanderT[i] = walkS;
         return i;
     }
 
@@ -145,7 +173,6 @@ public partial class Horde : Node3D
         }
 
         var vis = Battle.I?.Vision;
-        if (now >= _nextStir) { _nextStir = now + StirEveryS; MapStirring(); }
         int nb = (_high + SBlock - 1) / SBlock;
         while (_blocks.Count < nb) _blocks.Add(new Block());
         int high = _high;
@@ -169,52 +196,76 @@ public partial class Horde : Node3D
             mv += blk.Moving; ft += blk.Fighting;
         }
         Moving = mv; Fighting = ft;
+        if (Stats.BodyM > 0f) Crowd(dt0);
     }
 
-    // ---- chain reaction: a coarse map of where roused zombies are, refreshed now and then and only read while they think
-    const double StirEveryS = 1.0;
-    double _nextStir;
-    float _stirCell; int _stirN;
-    int[] _stirCount; float[] _stirS, _stirX, _stirZ;
-    readonly List<int> _stirUsed = new();
+    // ---- crowding: after everyone has moved, those too close push apart. Positions are first copied out, bucket by bucket, into
+    // packed arrays; each zombie then reads only the copy and writes only itself, so it can run on all cores. A third of the
+    // zombies are looked at each tick, against a copy at most two ticks old: overlaps close slowly enough for that.
+    const int Buckets = 1 << 18, PerBucket = 16, CrowdEvery = 3;
+    readonly int[] _bStart = new int[Buckets + 1];
+    int[] _bKey, _bId; float[] _bX, _bZ;
 
-    void MapStirring()
+    static int Bucket(int cx, int cz) => (int)(unchecked((uint)cx * 73856093u ^ (uint)cz * 19349663u) & (Buckets - 1));
+
+    void Crowd(float dt0)
     {
-        if (_stirCount == null)
-        {
-            _stirCell = Mathf.Max(10f, Stats.StirCellM); _stirN = Mathf.CeilToInt(_half * 2f / _stirCell);
-            _stirCount = new int[_stirN * _stirN]; _stirS = new float[_stirN * _stirN]; _stirX = new float[_stirN * _stirN]; _stirZ = new float[_stirN * _stirN];
-        }
-        foreach (int c in _stirUsed) { _stirCount[c] = 0; _stirS[c] = 0f; }
-        _stirUsed.Clear();
+        _bKey ??= new int[Capacity]; _bId ??= new int[Capacity]; _bX ??= new float[Capacity]; _bZ ??= new float[Capacity];
+        float d = Stats.BodyM, inv = 1f / d;
+        if ((_tick - 1) % CrowdEvery == 0) CopyPositions(inv);
+        PushApart(d, inv, dt0);
+    }
+
+    void CopyPositions(float inv)
+    {
+        System.Array.Clear(_bStart);
         for (int i = 0; i < _high; i++)
         {
-            if (Mode[i] < 2 || Agit[i] < Stats.StirMin) continue;
-            int cx = (int)((X[i] + _half) / _stirCell), cz = (int)((Z[i] + _half) / _stirCell);
-            if (cx < 0 || cz < 0 || cx >= _stirN || cz >= _stirN) continue;
-            int c = cz * _stirN + cx;
-            if (_stirCount[c]++ == 0) _stirUsed.Add(c);
-            if (Agit[i] > _stirS[c]) { _stirS[c] = Agit[i]; _stirX[c] = SX[i]; _stirZ[c] = SZ[i]; }
+            if (Mode[i] == 0) continue;
+            int k = Bucket((int)((X[i] + _half) * inv), (int)((Z[i] + _half) * inv));
+            _bKey[i] = k; _bStart[k]++;
+        }
+        for (int k = 0, sum = 0; k <= Buckets; k++) { sum += _bStart[k]; _bStart[k] = sum; }     // each entry: where its bucket ends
+        for (int i = 0; i < _high; i++)
+        {
+            if (Mode[i] == 0) continue;
+            int at = --_bStart[_bKey[i]];                                                          // ...and now where it starts
+            _bId[at] = i; _bX[at] = X[i]; _bZ[at] = Z[i];
         }
     }
 
-    /// <summary>An idle zombie beside a roused group may set off after what they are after. True if it did.</summary>
-    bool TryStir(int i, float x, float z, float dt, ref Rand rng)
+    void PushApart(float d, float inv, float dt0)
     {
-        if (_stirUsed.Count == 0 || rng.Randf() >= Stats.StirChancePerS * dt) return false;
-        int cx = (int)((x + _half) / _stirCell), cz = (int)((z + _half) / _stirCell);
-        int best = -1; float bs = 0f;
-        for (int b = System.Math.Max(0, cz - 1); b <= System.Math.Min(_stirN - 1, cz + 1); b++)
-            for (int a = System.Math.Max(0, cx - 1); a <= System.Math.Min(_stirN - 1, cx + 1); a++)
+        int high = _high, tick = _tick;
+        float maxPush = 3f * dt0 * CrowdEvery;
+        FrameJobs.For((high + SBlock - 1) / SBlock, b =>
+        {
+            for (int i = b * SBlock, end = System.Math.Min(high, i + SBlock); i < end; i++)
             {
-                int c = b * _stirN + a;
-                if (_stirCount[c] >= Stats.StirMinMovers && _stirS[c] > bs) { bs = _stirS[c]; best = c; }
+                // idle zombies are only looked at on the tick they move (see StepOne), dormant ones never
+                if (Mode[i] == 0 || Wake[i] > 0f || (Mode[i] == 1 ? ((i + tick) & 7) != 0 : (i + tick) % CrowdEvery != 0)) continue;
+                float x = X[i], z = Z[i], px = 0f, pz = 0f;
+                int cx = (int)((x + _half) * inv), cz = (int)((z + _half) * inv);
+                for (int gz = cz - 1; gz <= cz + 1; gz++)
+                    for (int gx = cx - 1; gx <= cx + 1; gx++)
+                    {
+                        int k = Bucket(gx, gz);
+                        for (int n = _bStart[k], stop = System.Math.Min(_bStart[k + 1], n + PerBucket); n < stop; n++)
+                        {
+                            float ax = x - _bX[n], az = z - _bZ[n], q = ax * ax + az * az;
+                            if (q >= d * d || _bId[n] == i) continue;
+                            if (q < 1e-6f) { ax = Mathf.Cos(i * 2.4f) * 0.01f; az = Mathf.Sin(i * 2.4f) * 0.01f; q = 1e-4f; }     // on the same spot
+                            float dist = Mathf.Sqrt(q), w = (d - dist) * 0.5f / dist;
+                            px += ax * w; pz += az * w;
+                        }
+                    }
+                float len = Mathf.Sqrt(px * px + pz * pz);
+                if (len < 0.002f) continue;
+                if (len > maxPush) { px *= maxPush / len; pz *= maxPush / len; }
+                NavGrid.Move(ref x, ref z, px, pz);
+                X[i] = x; Z[i] = z;
             }
-        if (best < 0 || bs * Stats.StirPassOn < Stats.StirMin) return false;
-        Agit[i] = bs * Stats.StirPassOn;
-        SX[i] = Gx[i] = _stirX[best]; SZ[i] = Gz[i] = _stirZ[best];
-        Lx[i] = SX[i] + Jx[i]; Lz[i] = SZ[i] + Jz[i]; HasLast[i] = true;
-        return true;
+        });
     }
 
     const int SBlock = 1024;
@@ -251,7 +302,6 @@ public partial class Horde : Node3D
         }
         float x = X[i], z = Z[i];
         PX[i] = x; PZ[i] = z;
-        if (Agit[i] > 0f) Agit[i] = Mathf.Max(0f, Agit[i] - dt / Stats.CalmDownS);
         // melee
         int s = _soldiers.Nearest(x, z, meleeR);
         if (s >= 0)
@@ -294,10 +344,11 @@ public partial class Horde : Node3D
             {
                 float px = _soldiers.X[tg] - x, pz = _soldiers.Z[tg] - z;
                 float pd = Mathf.Sqrt(px * px + pz * pz);
-                Agit[i] = 1f; SX[i] = _soldiers.X[tg]; SZ[i] = _soldiers.Z[tg];
                 if (pd > 0.05f)
                 {
-                    Advance(i, px / pd, pz / pd, Mathf.Min(Spd[i] * dt, pd), dt, ref blk.Rng);
+                    float ux = px / pd, uz = pz / pd, len = Spd[i] * dt;
+                    if (pd > 4f) Lurch(i, ref ux, ref uz, ref len, 0.5f);
+                    Advance(i, ux, uz, Mathf.Min(len, pd), dt, ref blk.Rng);
                 }
                 Mode[i] = 2; blk.Moving++;
                 return;
@@ -309,16 +360,29 @@ public partial class Horde : Node3D
         {
             tx = src.Pos.X + Jx[i]; tz = src.Pos.Z + Jz[i];
             Lx[i] = tx; Lz[i] = tz; HasLast[i] = true; Gx[i] = src.Pos.X; Gz[i] = src.Pos.Z;          // remember where the last sound was
-            Agit[i] = 1f; SX[i] = src.Pos.X; SZ[i] = src.Pos.Z;
         }
         else if (HasLast[i]) { tx = Lx[i]; tz = Lz[i]; }      // nothing audible now: keep shambling to the last sound
-        else if (TryStir(i, x, z, dt, ref blk.Rng)) { tx = Lx[i]; tz = Lz[i]; }
         else { Mode[i] = 1; Wander(i, dt, ref blk.Rng); return; }
+        float far = Mathf.Sqrt(Dist2(x, z, Gx[i], Gz[i]));
         float dx = tx - x, dz = tz - z;
         float d2 = dx * dx + dz * dz;
         if (d2 < arrive2) { Mode[i] = 1; if (src == null) { HasLast[i] = false; Wander(i, dt, ref blk.Rng); } return; }
         float dd = Mathf.Sqrt(d2);
-        Advance(i, dx / dd, dz / dd, Mathf.Min(Spd[i] * dt, dd), dt, ref blk.Rng, true);
+        float wx = dx / dd, wz = dz / dd, step = Spd[i] * dt;
+        if (far > 60f && Stats.SurgePeriodS > 0f)
+        {
+            double cycles = now / Stats.SurgePeriodS;
+            step *= 1f + Stats.SurgeStrength * Mathf.Sin((float)(cycles - System.Math.Floor(cycles)) * Mathf.Tau + Surge[i]);
+        }
+        if (far > 30f)
+        {
+            float lane = i * 0.5698403f; lane -= (int)lane;
+            float a = Mathf.DegToRad(Stats.FrontAngleDeg) * (lane * 2f - 1f) * Mathf.Min(1f, (far - 30f) / 200f);
+            float ca = Mathf.Cos(a), sa = Mathf.Sin(a);
+            (wx, wz) = (wx * ca - wz * sa, wx * sa + wz * ca);
+        }
+        if (dd > 4f) Lurch(i, ref wx, ref wz, ref step, 1f);
+        Advance(i, wx, wz, Mathf.Min(step, dd), dt, ref blk.Rng, true);
         Mode[i] = 2; blk.Moving++;
     }
 
@@ -445,7 +509,9 @@ public partial class Horde : Node3D
         float lim = _half - 25f;      // turn back at the map edge
         if ((X[i] < -lim && WdX[i] < 0f) || (X[i] > lim && WdX[i] > 0f)) WdX[i] = -WdX[i];
         if ((Z[i] < -lim && WdZ[i] < 0f) || (Z[i] > lim && WdZ[i] > 0f)) WdZ[i] = -WdZ[i];
-        Advance(i, WdX[i], WdZ[i], Stats.WanderSpeedMps * (Spd[i] / Stats.SpeedMps) * dt, dt, ref rng);
+        float hx = WdX[i], hz = WdZ[i], len = Stats.WanderSpeedMps * (Spd[i] / Stats.SpeedMps) * dt;
+        Lurch(i, ref hx, ref hz, ref len, 0.5f);
+        Advance(i, hx, hz, len, dt, ref rng);
     }
 
     static readonly float[] SteerAng = { 0f, 0.5236f, -0.5236f, 1.0472f, -1.0472f };

@@ -16,6 +16,7 @@ public partial class SupplyTruck : SupplyCarrier
     public int Trips { get; private set; }
 
     public override bool CrewRides => true;
+    protected override bool Walks => false;       // its engine is what is heard
     protected override float PortraitCrewM => 2.2f;
     Vector2 _was;
 

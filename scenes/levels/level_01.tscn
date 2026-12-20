@@ -10401,7 +10401,11 @@ script = ExtResource("12_stkom")
 [node name="Spawner_Map" type="Node3D" parent="ZombieSpawners" unique_id=1575664757]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1000, 0, 0)
 script = ExtResource("13_5t8rk")
-Count = 120000
+Count = 50000
+Clustered = false
+DistortM = 130.0
+WestFadeM = 1600.0
+InflowPerMinute = 1000.0
 Shape = 1
 RectSizeM = Vector2(8000, 10000)
 Seed = 100

@@ -8,7 +8,6 @@ public class SoundSource
     public string Name;
     public Vector3 Pos;
     public float LevelDb;           // level at 1 m (reference distance already folded in)
-    public float RangeM;             // hearing range in open country (0 = no limit but the dB floor)
     public double Start;
     public double End = double.PositiveInfinity;
     public bool OneShot;
@@ -113,7 +112,6 @@ public partial class SoundSystem : Node3D
         if (s == null) return;
         s.Pos = pos;
         s.LevelDb = LevelFor(p, count);
-        s.RangeM = p.HearingRangeM;
         s.Dirty = true;
         Precompute(s);
         _fieldDirty = true;
@@ -129,21 +127,12 @@ public partial class SoundSystem : Node3D
 
     SoundSource Create(Vector3 pos, SoundProfile p, int count)
     {
-        var s = new SoundSource { Name = p.SourceName, Pos = pos, LevelDb = LevelFor(p, count), RangeM = p.HearingRangeM, Start = Now };
+        var s = new SoundSource { Name = p.SourceName, Pos = pos, LevelDb = LevelFor(p, count), Start = Now };
         Precompute(s);
         _all.Add(s);
         _snap = _all.ToArray();
         _fieldDirty = true;
         return s;
-    }
-
-    /// <summary>The quietest level at which this source is heard. A source with a hearing range gets its own floor: the level it has at
-    /// that distance. Levels themselves are untouched, so which of two sounds is louder stays as before, and woods and villages
-    /// (which take decibels off) still shorten the distance.</summary>
-    float FloorFor(SoundSource s)
-    {
-        if (s.RangeM <= 0f) return Settings.FloorDb;
-        return Mathf.Max(Settings.FloorDb, s.LevelDb - 20f * MathF.Log10(s.RangeM) - Settings.ExtraDbPerKm * s.RangeM * 0.001f);
     }
 
     void Precompute(SoundSource s)
@@ -155,7 +144,7 @@ public partial class SoundSystem : Node3D
         _mapJobs.Add(new MapJob
         {
             S = s, Ver = ver, X = s.Pos.X, Z = s.Pos.Z, Lvl = s.LevelDb, Areas = areas,
-            Floor = FloorFor(s), Speed = Settings.SpeedMps, Extra = Settings.ExtraDbPerKm,
+            Floor = Settings.FloorDb, Speed = Settings.SpeedMps, Extra = Settings.ExtraDbPerKm,
             L = _pool.Count > 0 ? _pool.Pop() : null, A = _pool.Count > 0 ? _pool.Pop() : null,
         });
     }
@@ -323,8 +312,8 @@ public partial class SoundSystem : Node3D
         int cnt = snap.Length;
         var lv = new float[cnt][]; var ar = new float[cnt][];
         var st = new double[cnt]; var en = new double[cnt];
-        var px = new float[cnt]; var pz = new float[cnt];
-        for (int i = 0; i < cnt; i++) { lv[i] = snap[i].Lvl; ar[i] = snap[i].Arr; st[i] = snap[i].Start; en[i] = snap[i].End; px[i] = snap[i].Pos.X; pz[i] = snap[i].Pos.Z; }
+        var px = new float[cnt]; var pz = new float[cnt]; var far = new float[cnt];
+        for (int i = 0; i < cnt; i++) { lv[i] = snap[i].Lvl; ar[i] = snap[i].Arr; st[i] = snap[i].Start; en[i] = snap[i].End; px[i] = snap[i].Pos.X; pz[i] = snap[i].Pos.Z; far[i] = snap[i].MaxArr * speed; }
         _fieldJob = System.Threading.Tasks.Task.Run(() =>
         {
             long pt = PerfLog.Now;
@@ -343,7 +332,7 @@ public partial class SoundSystem : Node3D
                     if (L0 == null || A0 == null) continue;      // its maps are still being computed
                     double age = now - st[s];
                     if (age < 0) continue;
-                    float rOut = (float)(age * speed) + cell;
+                    float rOut = Mathf.Min((float)(age * speed), far[s]) + cell;
                     float dz = zc - pz[s];
                     if (Mathf.Abs(dz) > rOut) continue;
                     float xo = Mathf.Sqrt(rOut * rOut - dz * dz);
@@ -425,7 +414,7 @@ public partial class SoundSystem : Node3D
             bool on = double.IsPositiveInfinity(s.End) || Now < s.End;
             var warm = s.OneShot ? new Color(1f, 0.6f, 0.2f) : new Color(1f, 0.95f, 0.5f);
             float rl = (float)(age * speed);
-            if (rl < (s.RangeM > 0f ? Mathf.Min(maxR, s.RangeM) : maxR)) Circle(s.Pos, rl, new Color(warm.R, warm.G, warm.B, 0.6f * (1f - rl / maxR)));
+            if (rl < maxR) Circle(s.Pos, rl, new Color(warm.R, warm.G, warm.B, 0.6f * (1f - rl / maxR)));
             if (!on)
             {
                 float rt = (float)((Now - s.End) * speed);

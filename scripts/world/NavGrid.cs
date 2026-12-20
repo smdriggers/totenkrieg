@@ -39,7 +39,7 @@ public static class NavGrid
         int ci = (int)((x + _half) / Cell), cj = (int)((z + _half) / Cell);
         for (int j = cj - rc; j <= cj + rc; j++)
         {
-            for (int i = ci - rc; i <= ci + rc; i++) sb.Append(i == ci && j == cj ? 'Z' : (_b[j * _n + i] != 0 ? '#' : '.'));
+            for (int i = ci - rc; i <= ci + rc; i++) sb.Append(i == ci && j == cj ? 'Z' : (BlockedCell(i, j) ? '#' : '.'));
             sb.Append('\n');
         }
         return sb.ToString();
