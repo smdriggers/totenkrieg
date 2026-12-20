@@ -190,9 +190,9 @@ public partial class Unit : Node3D
     public bool OutOfAmmo => Armed && Ammo < 1f;
 
     /// <summary>The bar on the unit's card: what it is called, how full it is (0-1) and the numbers. Ammunition, or a truck's cargo.</summary>
-    public virtual string StoreName => "Ammo";
+    public virtual string StoreName => "Supplies";
     public virtual float StoreLeft => MaxAmmo > 0f ? Mathf.Clamp(Ammo / MaxAmmo, 0f, 1f) : 0f;
-    public virtual string StoreText => $"{Mathf.Floor(Ammo):N0} / {MaxAmmo:N0}";
+    public virtual string StoreText => $"{Mathf.Ceil(Ammo / _stats.RoundsPerSupply):N0} / {Mathf.Ceil(MaxAmmo / _stats.RoundsPerSupply):N0}";
 
     /// <summary>Soldiers on foot: they can dig, occupy trenches and garrison buildings. Not guns or trucks.</summary>
     public virtual bool OnFoot => true;
@@ -287,6 +287,7 @@ public partial class Unit : Node3D
     void HaltIfMarching()
     {
         if (Order != OrderKind.Move) return;
+        WireJob = null;
         Order = OrderKind.Idle; _hasFinal = false; Rejoining = false;
     }
 
@@ -784,6 +785,7 @@ public partial class Unit : Node3D
         TickSteps(dt, alive);
         Ammo = Mathf.Min(Ammo, MaxAmmo);
         TickRunners(dt, now);
+        TickWire(dt, alive);
         _pace = 1f;
         if (Order is OrderKind.Idle or OrderKind.Bound || InTrench || InBuilding) EndMarch();
 

@@ -437,7 +437,7 @@ public partial class Horde : Node3D
     {
         float x = X[i], z = Z[i], ox = x, oz = z;
         Steer(i, dirx, dirz, dt, ref rng);
-        stepLen *= GF[i] * River.Pace(x, z);
+        stepLen *= GF[i] * River.Pace(x, z) * Wire.Pace(x, z);
         // stuck behind a building: follow the obstacle-aware flow field toward the goal for a while
         if (useField && FieldT[i] > 0f)
         {

@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="UnitStats" format=3]
+
+[ext_resource type="Resource" path="res://data/sound_squad_firing.tres" id="1_yh13h"]
+[ext_resource type="Script" path="res://scripts/data/UnitStats.cs" id="2_cmebj"]
+
+[resource]
+script = ExtResource("2_cmebj")
+DisplayName = "Militia (old rifles)"
+Tint = Color(0.45, 0.36, 0.27, 1)
+RangeM = 400.0
+ShotsPerMinute = 6.0
+HitChanceNear = 0.6
+HitChanceFar = 0.04
+HitFalloff = 1.5
+FireSound = ExtResource("1_yh13h")
+MaxAmmo = 60.0
+WoundsToDown = 2

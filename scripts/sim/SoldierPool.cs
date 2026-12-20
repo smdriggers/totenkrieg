@@ -150,8 +150,9 @@ public class SoldierPool
     {
         var u = Units[UnitIdx[i]];
         if (rng.Randf() < u.ProtectionFor(i)) return false;
-        Hits[i]++;
         var s = u.Stats;
+        if (s.ZombieDamageTaken < 1f && rng.Randf() >= s.ZombieDamageTaken) return false;
+        Hits[i]++;
         if (Hits[i] == 1 && !Infected[i] && rng.Randf() < s.TurnChanceOnWound)
         {
             Infected[i] = true; TurnT[i] = s.TurnDelayS; InfectedAlive++;

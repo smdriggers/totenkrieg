@@ -42,6 +42,7 @@ public partial class Unit
     const float SectorM = 45f;          // men this close along the line share one look for targets
     const float LeadM = 12f;            // PLACEHOLDER: a man this far ahead of the line waits for it
     const float StopS = 2f;             // PLACEHOLDER: how long he stands to take a shot ...
+    const float CycleS = 6f;            // PLACEHOLDER: walk and stop together, for a weapon quick enough to fire more than once in it
     const float ShotAtS = 0.8f;         // ... which goes off with this much of the stop left
 
     /// <summary>Skirmish to p. With a width (a dragged line), form up that wide facing heading; otherwise three rows, facing the way it goes
@@ -52,6 +53,7 @@ public partial class Unit
         _skWidth = width;
         bool held = InPosition;         // in a trench or building the heading says nothing about where the enemy is
         LeaveTrench(); LeaveBuilding();
+        WireJob = null;
         var way = p - Anchor;
         _hasFinal = false; Rejoining = false; _route = null;
         if (width > 0f) Heading = heading;
@@ -76,6 +78,7 @@ public partial class Unit
     /// <summary>Out of the skirmish line, back to the usual close formation. Every other order that moves the unit does this.</summary>
     void CloseUp()
     {
+        WireJob = null;                 // any new order drops the wiring
         if (!Spread) return;
         Spread = false; _men.Clear();
         Offsets = BuildOffsets();
@@ -138,8 +141,10 @@ public partial class Unit
         return m;
     }
 
-    /// <summary>Seconds walked between shots, so that one walk and one stop make one aimed shot at the unit's rate of fire.</summary>
-    float WalkS => Mathf.Max(0.5f, 60f / Mathf.Max(0.1f, _stats.ShotsPerMinute) - StopS);
+    /// <summary>Rounds a man gets off in one stop: one aimed shot from a rifle, a burst from a quicker weapon.</summary>
+    int Burst => Mathf.Max(1, Mathf.RoundToInt(_stats.ShotsPerMinute * CycleS / 60f));
+    /// <summary>Seconds walked between stops, so that a walk and a stop use the unit's rate of fire.</summary>
+    float WalkS => Mathf.Max(0.5f, Burst * 60f / Mathf.Max(0.1f, _stats.ShotsPerMinute) - StopS);
 
     /// <summary>The point soldier k's place is measured from: the unit's centre, or how far along the way he has got.</summary>
     Vector2 CentreOf(int k) => InColumn ? ColumnPlace(k).centre : Bounding ? PathPoint(ManOf(Ids[k]).At) : Anchor;
@@ -215,15 +220,18 @@ public partial class Unit
             if (m.Stop > 0f)
             {
                 m.Stop -= dt;
-                if (!m.Fired && m.Stop <= ShotAtS && firing && Ammo >= 1f && PickTarget(m, from, out int z, out var aim))
+                if (!m.Fired && m.Stop <= ShotAtS && firing)
                 {
-                    m.Fired = true; shooting = true; RoundsFired++; Ammo -= 1f;
-                    if (tracers < 2 && rng.Randf() < 0.15f)
+                    for (int b = Burst; b > 0 && Ammo >= 1f && PickTarget(m, from, out int z, out var aim); b--)
                     {
-                        tracers++;
-                        Battle.I.AddTracer(new Vector3(from.X, T.HeightAt(from.X, from.Y) + 1.4f, from.Y), new Vector3(aim.X, T.HeightAt(aim.X, aim.Y) + 1f, aim.Y));
+                        m.Fired = true; shooting = true; RoundsFired++; Ammo -= 1f;
+                        if (tracers < 2 && rng.Randf() < 0.15f)
+                        {
+                            tracers++;
+                            Battle.I.AddTracer(new Vector3(from.X, T.HeightAt(from.X, from.Y) + 1.4f, from.Y), new Vector3(aim.X, T.HeightAt(aim.X, aim.Y) + 1f, aim.Y));
+                        }
+                        if (z >= 0 && rng.Randf() < _stats.HitChanceAt((aim - from).Length())) horde.Damage(z, _stats.Damage);
                     }
-                    if (z >= 0 && rng.Randf() < _stats.HitChanceAt((aim - from).Length())) horde.Damage(z, _stats.Damage);
                 }
                 if (m.Stop <= 0f) m.Walk = WalkS * rng.RandfRange(0.7f, 1.3f);
             }

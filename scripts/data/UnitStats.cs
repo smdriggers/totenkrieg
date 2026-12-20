@@ -102,6 +102,9 @@ public partial class UnitStats : Resource
     /// <summary>PLACEHOLDER: seconds from infection until the soldier rises as a zombie.</summary>
     [Export] public float TurnDelayS { get; set; } = 12f;
 
+    /// <summary>Share of zombie attacks that get through to the man at all (armour): 1 for cloth.</summary>
+    [Export] public float ZombieDamageTaken { get; set; } = 1f;
+
     [ExportGroup("Digging in")]
     /// <summary>PLACEHOLDER: seconds to fully dig in.</summary>
     [Export] public float DigTimeS { get; set; } = 300f;
