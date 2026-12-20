@@ -146,6 +146,7 @@ public partial class MapGen : Node3D
                 var p = c + right * (size.X * (i / (float)nx - 0.5f)) + fwd * (size.Y * (j / (float)nz - 0.5f));
                 if (Mathf.Abs(p.X) > 4900f || Mathf.Abs(p.Y) > 4900f) return false;
                 if (p.X < -4100f && Mathf.Abs(p.Y) < 900f) return false;
+                if (ragged < 0 && Woods.Cleared(p.X, p.Y)) return false;     // a wood may stand across a road; a field or orchard not
                 if (River.Active && Mathf.Abs(River.Off(p.X, p.Y)) < River.HalfWidth + 25f) return false;
                 foreach (var s in River.Streams)
                     if (s.Near(p.X, p.Y, out float off, out _) && Mathf.Abs(off) < Stream.HalfWidth + 8f) return false;
@@ -218,8 +219,11 @@ public partial class MapGen : Node3D
 
     public override void _Ready()
     {
+        Settlements(new RandomNumberGenerator { Seed = (ulong)CurrentSeed + 9000 });
         Scenery(new RandomNumberGenerator { Seed = (ulong)CurrentSeed + 5000 });
         if (River.Active) NavGrid.BlockWhere(River.Deep);
+        RoadNet.On(0f, 0f);       // built now, on the main thread
+        GD.Print($"[Map] {_villages.Count} villages, {_farms} farmsteads, {_houses.Count} buildings, {RoadNet.Nodes} road points");
         // greybox: a blue ribbon, pale over the fords, with a wooden deck at each bridge
         var st = new SurfaceTool();
         st.Begin(Mesh.PrimitiveType.Triangles);

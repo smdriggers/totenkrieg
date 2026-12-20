@@ -11,7 +11,26 @@ public static class Woods
     const int N = 1000;
     static byte[] _g;      // 1 wood, 2 orchard
 
-    public static void Reset() => _g = null;
+    static bool[] _open;      // roads, village ground and yards: no trees or fields, whatever grows round them
+
+    public static void Reset() { _g = null; _open = null; }
+
+    public static void Clear(Vector2 centre, float radius)
+    {
+        _open ??= new bool[N * N];
+        int i0 = Mathf.Max(0, (int)((centre.X - radius + Half) / Cell)), i1 = Mathf.Min(N - 1, (int)((centre.X + radius + Half) / Cell));
+        int j0 = Mathf.Max(0, (int)((centre.Y - radius + Half) / Cell)), j1 = Mathf.Min(N - 1, (int)((centre.Y + radius + Half) / Cell));
+        for (int j = j0; j <= j1; j++)
+            for (int i = i0; i <= i1; i++)
+                if (new Vector2(-Half + (i + 0.5f) * Cell - centre.X, -Half + (j + 0.5f) * Cell - centre.Y).Length() <= radius) _open[j * N + i] = true;
+    }
+
+    public static bool Cleared(float x, float z)
+    {
+        if (_open == null) return false;
+        int i = (int)((x + Half) / Cell), j = (int)((z + Half) / Cell);
+        return i >= 0 && j >= 0 && i < N && j < N && _open[j * N + i];
+    }
 
     /// <summary>How far a wood reaches in one direction, 0.6 to 1 of the way to the edge of the oval in its rectangle.</summary>
     public static float Edge(float angle, int seed) =>
@@ -35,6 +54,7 @@ public static class Woods
             {
                 float wx = -Half + (i + 0.5f) * Cell - centre.X, wz = -Half + (j + 0.5f) * Cell - centre.Y;
                 float lx = c * wx - s * wz, lz = s * wx + c * wz;
+                if (_open != null && _open[j * N + i]) continue;
                 if (orchard ? Mathf.Abs(lx) <= size.X * 0.5f && Mathf.Abs(lz) <= size.Y * 0.5f : Inside(lx, lz, size, seed)) _g[j * N + i] = (byte)(orchard ? 2 : 1);
             }
     }

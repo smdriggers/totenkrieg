@@ -85,7 +85,9 @@ public partial class Forest : OcclusionArea
             var w = gt * new Vector3(lx, 0, lz);
             float gy = Drape.Ground(w.X, w.Z);
             var local = inv * new Vector3(w.X, gy, w.Z);
+            bool open = Ragged && Woods.Cleared(w.X, w.Z);       // a road or a village runs through here
             float s = Orchard ? rng.RandfRange(0.7f, 0.8f) : rng.RandfRange(0.75f, 1.4f);
+            if (open) s = 0.001f;
             var b = Basis.FromScale(new Vector3(s, s, s)).Rotated(Vector3.Up, rng.Randf() * Mathf.Tau);
             trunks.SetInstanceTransform(i, new Transform3D(b, local + new Vector3(0, 2f * s, 0)));
             crowns.SetInstanceTransform(i, new Transform3D(b, local + new Vector3(0, (Orchard ? 5f : 7.5f) * s, 0)));

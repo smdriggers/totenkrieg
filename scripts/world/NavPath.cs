@@ -34,9 +34,9 @@ public static class NavPath
         // the other side of the river: by way of a crossing
         if (River.Apart(from, to) && River.Over(from, to, bridgeOnly, out var enter, out var leave))
         {
-            var way = enter is Vector2 e ? Find(from, e) : new List<Vector2>();
+            var way = enter is Vector2 e ? FindFastest(from, e, roadSpeed, bridgeOnly) : new List<Vector2>();
             way.Add(leave);
-            way.AddRange(Find(leave, to));
+            way.AddRange(FindFastest(leave, to, roadSpeed, bridgeOnly));
             return way;
         }
         var by = RoadNet.Route(from, to, roadSpeed);

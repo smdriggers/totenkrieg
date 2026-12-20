@@ -72,6 +72,8 @@ public partial class Horde : Node3D
 
     public int Spawn(float x, float z)
     {
+        var house = BuildingIndex.At(x, z);       // nobody starts inside a wall
+        if (house != null) { var yard = house.PushedOut(new Vector2(x, z), 1f); x = yard.X; z = yard.Y; }
         if (River.Active) { var dry = River.Dry(new Vector2(x, z)); x = dry.X; z = dry.Y; }
         int i;
         if (_free.Count > 0) i = _free.Pop();
@@ -386,7 +388,12 @@ public partial class Horde : Node3D
             (wx, wz) = (wx * ca - wz * sa, wx * sa + wz * ca);
         }
         if (dd > 4f) Lurch(i, ref wx, ref wz, ref step, viaRiver ? 0.3f : 1f);
-        Advance(i, wx, wz, Mathf.Min(step, dd), dt, ref blk.Rng, !viaRiver);
+        // stuck behind a house on the way to a crossing, the way round to look for is the way to the crossing (to the nearest
+        // 40 m, so that those making for the same one share it)
+        float gx = Gx[i], gz = Gz[i];
+        if (viaRiver) { Gx[i] = Mathf.Round(tx / 40f) * 40f; Gz[i] = Mathf.Round(tz / 40f) * 40f; }
+        Advance(i, wx, wz, Mathf.Min(step, dd), dt, ref blk.Rng, true);
+        Gx[i] = gx; Gz[i] = gz;
         Mode[i] = 2; blk.Moving++;
     }
 

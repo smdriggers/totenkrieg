@@ -34,9 +34,18 @@ public partial class Battle
         }
         Check(uphill == 0, $"the river and {River.Streams.Count} streams only ever run downhill ({uphill} rises)");
         Check(dry == 0, $"and the ground never stands above the water in their beds ({dry} of {n} places)");
+        int houses = 0, wet = 0;
+        foreach (var bn in GetTree().GetNodesInGroup("buildings"))
+        {
+            houses++; var b = (Building)bn; var p = new Vector2(b.GlobalPosition.X, b.GlobalPosition.Z);
+            if (River.Deep(p.X, p.Y) || River.Wading(p.X, p.Y)) wet++;
+        }
+        Check(houses > 100 && wet == 0 && RoadNet.Nodes > 100, $"villages and farms stand on dry ground, with roads ({houses} buildings, {wet} in water, {RoadNet.Nodes} road points)");
+        var bridgeAt = River.Centre(River.Crossings.Find(c => c.Bridge).Along);
+        Check(RoadNet.On(bridgeAt), "a road runs over the bridge");
         int wood = 0, slow = 0;
         foreach (var a in OcclusionArea.All)
-            if (a is Forest f && !f.Orchard) { wood++; var p = f.GlobalPosition; if (River.Pace(p.X, p.Z) < 1f) slow++; }
+            if (a is Forest f && !f.Orchard) { wood++; var p = f.GlobalPosition; if (Woods.Cleared(p.X, p.Z) || River.Pace(p.X, p.Z) < 1f) slow++; }
         Check(wood > 15 && slow == wood, $"woods are there and slow whoever goes through them ({slow} of {wood} blocks)");
         var st = River.Streams.Count > 0 ? River.Streams[0] : null;
         if (st == null) return;
