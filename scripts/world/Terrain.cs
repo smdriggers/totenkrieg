@@ -259,12 +259,27 @@ public partial class Terrain : Node3D
     static readonly Color Grass = new(0.30f, 0.42f, 0.17f), Grass2 = new(0.36f, 0.46f, 0.19f), Steep = new(0.33f, 0.30f, 0.20f), Water = new(0.20f, 0.38f, 0.55f);
     static readonly Color Mud = new(0.24f, 0.18f, 0.12f), Spoil = new(0.38f, 0.29f, 0.19f), Scorch = new(0.17f, 0.14f, 0.11f), Flesh = new(0.44f, 0.40f, 0.36f);
 
+    static readonly Color[] Crops = { new(0.55f, 0.55f, 0.24f), new(0.62f, 0.55f, 0.28f), new(0.40f, 0.50f, 0.20f), new(0.46f, 0.36f, 0.22f), new(0.50f, 0.52f, 0.30f), new(0.27f, 0.45f, 0.20f) };
+
+    /// <summary>Unhedged fields on a generated map's open ground: a patchwork of strips, painted on the ground itself.</summary>
+    Color OpenFields(float x, float z, Color grass)
+    {
+        float a = (MapGen.CurrentSeed % 628) * 0.01f, c = Mathf.Cos(a), s = Mathf.Sin(a);
+        float u = x * c - z * s, v = x * s + z * c;
+        int row = Mathf.FloorToInt(v / 170f);
+        uint h = unchecked((uint)row * 19349663u);
+        int col = Mathf.FloorToInt((u + h % 997) / 260f);      // each row of fields is shifted by its own amount
+        h = unchecked(((uint)col * 73856093u ^ h ^ (uint)MapGen.CurrentSeed * 83492791u) * 2654435761u);
+        return (h >> 8 & 0xff) < 140 ? grass.Lerp(Crops[(h >> 16) % (uint)Crops.Length], 0.75f) : grass;
+    }
+
     Color VertexColor(float x, float z, Vector3 nrm, int ri, int rj)
     {
         float p = _patch.GetNoise2D(x, z) * 0.5f + 0.5f;
         var c = Grass.Lerp(Grass2, p);
         c = c.Lerp(DryGrass, Mathf.SmoothStep(0.5f, 0.85f, _dry.GetNoise2D(x, z) * 0.5f + 0.5f) * 0.75f);
         c = c.Lerp(Steep, Mathf.Clamp((0.88f - nrm.Y) * 6f, 0f, 1f));
+        if (River.Generated) c = OpenFields(x, z, c);
         float dstream = River.Generated ? 1e9f : Mathf.Abs(x - StreamCenterX(z));     // a generated river has its own mesh
         if (dstream < 6f) c = Water;
         else if (dstream < 12f) c = c.Lerp(Water, 0.4f);

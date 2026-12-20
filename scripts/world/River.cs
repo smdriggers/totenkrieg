@@ -50,7 +50,7 @@ public static class River
     static Vector2 _dir, _perp;
     static float _off, _a1, _a2, _l1, _l2, _p1, _p2;
 
-    public static void Reset() { Generated = false; Active = false; Crossings.Clear(); Streams.Clear(); _level = null; Fall = Vector2.Right; }
+    public static void Reset() { Generated = false; Active = false; Crossings.Clear(); Streams.Clear(); _level = null; Fall = Vector2.Right; Woods.Reset(); }
 
     // ---- the lie of the water
     public static readonly List<Stream> Streams = new();
@@ -144,7 +144,7 @@ public static class River
     }
 
     /// <summary>The share of its speed somebody keeps here.</summary>
-    public static float Pace(float x, float z, bool wheels = false) => Wading(x, z) ? (wheels ? WheelWadePace : WadePace) : 1f;
+    public static float Pace(float x, float z, bool wheels = false) => Wading(x, z) ? (wheels ? WheelWadePace : WadePace) : Woods.Pace(x, z, wheels);
 
     public static void SetCourse(float angle, Vector2 through, RandomNumberGenerator rng)
     {

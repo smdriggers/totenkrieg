@@ -2,7 +2,7 @@ using Godot;
 
 /// <summary>
 /// Makes the map from a seed as the level loads. Must be the level's first child, so that it has done its work before the
-/// terrain is built. So far: the river and its crossings. A new seed every game; --seed=N repeats one.
+/// terrain is built. So far: river and streams, woods, orchards, fields. A new seed every game; --seed=N repeats one.
 /// </summary>
 [GlobalClass]
 public partial class MapGen : Node3D
@@ -124,8 +124,101 @@ public partial class MapGen : Node3D
         }
     }
 
+    /// <summary>PLACEHOLDER: how many woods, orchards and fields a map has, and the most trees in all (trees are what costs
+    /// the graphics card most).</summary>
+    [Export] public int WoodClumps { get; set; } = 18;
+    [Export] public int OrchardCount { get; set; } = 25;
+    [Export] public int FieldCount { get; set; } = 220;
+    [Export] public int MaxTrees { get; set; } = 220000;
+
+    const float WoodDensity = 0.8f;      // PLACEHOLDER: trees per 100 square metres
+    int _trees, _woods, _orchards, _fields;
+
+    /// <summary>Whether a rectangle is on the map, out of the water and clear of where the troops start.</summary>
+    static bool Fits(Vector2 c, Vector2 size, float yaw, int ragged = -1)
+    {
+        var right = new Vector2(Mathf.Cos(yaw), -Mathf.Sin(yaw)); var fwd = new Vector2(Mathf.Sin(yaw), Mathf.Cos(yaw));
+        int nx = Mathf.Max(2, Mathf.CeilToInt(size.X / 20f)), nz = Mathf.Max(2, Mathf.CeilToInt(size.Y / 20f));
+        for (int i = 0; i <= nx; i++)
+            for (int j = 0; j <= nz; j++)
+            {
+                if (ragged >= 0 && !Woods.Inside(size.X * (i / (float)nx - 0.5f), size.Y * (j / (float)nz - 0.5f), size, ragged)) continue;
+                var p = c + right * (size.X * (i / (float)nx - 0.5f)) + fwd * (size.Y * (j / (float)nz - 0.5f));
+                if (Mathf.Abs(p.X) > 4900f || Mathf.Abs(p.Y) > 4900f) return false;
+                if (p.X < -4100f && Mathf.Abs(p.Y) < 900f) return false;
+                if (River.Active && Mathf.Abs(River.Off(p.X, p.Y)) < River.HalfWidth + 25f) return false;
+                foreach (var s in River.Streams)
+                    if (s.Near(p.X, p.Y, out float off, out _) && Mathf.Abs(off) < Stream.HalfWidth + 8f) return false;
+            }
+        return true;
+    }
+
+    bool Plant(RandomNumberGenerator rng, Vector2 c, Vector2 size, float yaw, bool orchard)
+    {
+        int seed = (int)(rng.Randi() % 1000000);
+        int trees = orchard ? (int)(size.X / Forest.RowM) * (int)(size.Y / Forest.RowM) : (int)(size.X * size.Y / 100f * WoodDensity * 0.52f);
+        if (_trees + trees > MaxTrees || !Fits(c, size, yaw, orchard ? -1 : seed)) return false;
+        _trees += trees;
+        AddChild(new Forest
+        {
+            Position = new Vector3(c.X, 0f, c.Y), Rotation = new Vector3(0f, yaw, 0f), Size = size, TreesPer100m2 = WoodDensity,
+            Seed = seed, Db = orchard ? -3f : -12f, Orchard = orchard, Ragged = !orchard,
+        });
+        Woods.Add(c, size, yaw, orchard, seed);
+        return true;
+    }
+
+    void Scenery(RandomNumberGenerator rng)
+    {
+        Vector2 Anywhere() => new(rng.RandfRange(-4600f, 4700f), rng.RandfRange(-4700f, 4700f));
+        // woods: clumps of a few overlapping blocks, the first few of them great ones
+        for (int attempt = 0; attempt < 600 && _woods < WoodClumps; attempt++)
+        {
+            var at = Anywhere(); bool great = _woods < 3, any = false;
+            int lobes = great ? rng.RandiRange(6, 8) : rng.RandiRange(3, 5);
+            for (int l = 0; l < lobes; l++)
+            {
+                var size = new Vector2(rng.RandfRange(440f, 980f), rng.RandfRange(310f, 710f)) * (great ? 1.4f : 1f);
+                var c = at + new Vector2(rng.RandfRange(-1f, 1f), rng.RandfRange(-1f, 1f)) * (great ? 850f : 420f);
+                any |= Plant(rng, c, size, rng.Randf() * Mathf.Pi, false);
+            }
+            if (any) _woods++;
+        }
+        var used = new System.Collections.Generic.List<(Vector2 c, float r)>();
+        bool Free(Vector2 c, float r) => used.TrueForAll(u => (u.c - c).Length() > u.r + r) && Woods.Pace(c.X, c.Y, false) >= 1f;
+        for (int attempt = 0; attempt < 600 && _orchards < OrchardCount; attempt++)
+        {
+            var c = Anywhere(); var size = new Vector2(rng.RandfRange(70f, 150f), rng.RandfRange(60f, 110f));
+            if (Free(c, size.Length() * 0.5f) && Plant(rng, c, size, rng.Randf() * Mathf.Pi, true)) { used.Add((c, size.Length() * 0.5f)); _orchards++; }
+        }
+        // fields lie in groups, most with a hedge on three sides
+        var crops = new[] { new Color(0.50f, 0.62f, 0.24f), new Color(0.68f, 0.64f, 0.28f), new Color(0.42f, 0.55f, 0.22f), new Color(0.58f, 0.46f, 0.28f), new Color(0.74f, 0.70f, 0.36f), new Color(0.34f, 0.50f, 0.24f) };
+        for (int attempt = 0; attempt < 200 && _fields < FieldCount; attempt++)
+        {
+            var at = Anywhere(); float yaw = rng.Randf() * Mathf.Pi;
+            var right = new Vector2(Mathf.Cos(yaw), -Mathf.Sin(yaw)); var fwd = new Vector2(Mathf.Sin(yaw), Mathf.Cos(yaw));
+            var size = new Vector2(rng.RandfRange(160f, 260f), rng.RandfRange(110f, 180f));
+            for (int gx = -2; gx <= 2; gx++)
+                for (int gz = -2; gz <= 2; gz++)
+                {
+                    if (rng.Randf() < 0.45f || _fields >= FieldCount) continue;
+                    var c = at + right * (gx * (size.X + 14f)) + fwd * (gz * (size.Y + 14f));
+                    if (!Free(c, size.Y * 0.5f) || !Fits(c, size, yaw)) continue;
+                    used.Add((c, size.Y * 0.5f)); _fields++;
+                    AddChild(new FieldPatch { Position = new Vector3(c.X, 0f, c.Y), Rotation = new Vector3(0f, yaw, 0f), SizeM = size, CropColor = crops[rng.RandiRange(0, crops.Length - 1)] });
+                    if (rng.Randf() < 0.4f) continue;
+                    var corner = new[] { c - right * size.X * 0.5f - fwd * size.Y * 0.5f, c + right * size.X * 0.5f - fwd * size.Y * 0.5f, c + right * size.X * 0.5f + fwd * size.Y * 0.5f, c - right * size.X * 0.5f + fwd * size.Y * 0.5f };
+                    var curve = new Curve3D(); int start = rng.RandiRange(0, 3);
+                    for (int k = 0; k < 4; k++) { var p = corner[(start + k) % 4]; curve.AddPoint(new Vector3(p.X, 0f, p.Y)); }     // the fourth side is the gate
+                    AddChild(new Hedgerow { Curve = curve });
+                }
+        }
+        GD.Print($"[Map] {_woods} woods over {Woods.WoodedKm2():F2} km2, {_orchards} orchards ({_trees} trees), {_fields} fields");
+    }
+
     public override void _Ready()
     {
+        Scenery(new RandomNumberGenerator { Seed = (ulong)CurrentSeed + 5000 });
         if (River.Active) NavGrid.BlockWhere(River.Deep);
         // greybox: a blue ribbon, pale over the fords, with a wooden deck at each bridge
         var st = new SurfaceTool();

@@ -34,6 +34,10 @@ public partial class Battle
         }
         Check(uphill == 0, $"the river and {River.Streams.Count} streams only ever run downhill ({uphill} rises)");
         Check(dry == 0, $"and the ground never stands above the water in their beds ({dry} of {n} places)");
+        int wood = 0, slow = 0;
+        foreach (var a in OcclusionArea.All)
+            if (a is Forest f && !f.Orchard) { wood++; var p = f.GlobalPosition; if (River.Pace(p.X, p.Z) < 1f) slow++; }
+        Check(wood > 15 && slow == wood, $"woods are there and slow whoever goes through them ({slow} of {wood} blocks)");
         var st = River.Streams.Count > 0 ? River.Streams[0] : null;
         if (st == null) return;
         var mid = st.Centre(st.Length * 0.4f);
