@@ -43,6 +43,22 @@ public partial class Battle
         Check(houses > 100 && wet == 0 && RoadNet.Nodes > 100, $"villages and farms stand on dry ground, with roads ({houses} buildings, {wet} in water, {RoadNet.Nodes} road points)");
         var bridgeAt = River.Centre(River.Crossings.Find(c => c.Bridge).Along);
         Check(RoadNet.On(bridgeAt), "a road runs over the bridge");
+        int high = 0;
+        foreach (var r in River.Ridges)
+        {
+            var side = r.Along.Orthogonal() * r.HalfWidth * 2.5f;
+            Vector2 a = r.Centre - side, b = r.Centre + side;
+            if (Terrain.BaseHeightAt(r.Centre.X, r.Centre.Y) - (Terrain.BaseHeightAt(a.X, a.Y) + Terrain.BaseHeightAt(b.X, b.Y)) * 0.5f > 15f) high++;
+        }
+        Check(high >= River.Ridges.Count - 1 && high >= 2, $"ridges stand above the ground either side ({high} of {River.Ridges.Count})");
+        int across = 0;
+        foreach (var r in River.Ridges)
+            for (float u = -r.HalfLength; u <= r.HalfLength; u += 25f)
+            {
+                var p = r.Centre + r.Along * u;
+                if (River.Deep(p.X, p.Y) || River.Wading(p.X, p.Y)) across++;
+            }
+        Check(across == 0, $"no ridge crosses the river or a stream ({across} places)");
         int wood = 0, slow = 0;
         foreach (var a in OcclusionArea.All)
             if (a is Forest f && !f.Orchard) { wood++; var p = f.GlobalPosition; if (Woods.Cleared(p.X, p.Z) || River.Pace(p.X, p.Z) < 1f) slow++; }

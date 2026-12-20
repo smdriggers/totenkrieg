@@ -25,6 +25,7 @@ public partial class MapGen : Node3D
         River.Fall = Vector2.FromAngle(rng.Randf() * Mathf.Tau);
         if (rng.Randf() >= NoRiverChance) MakeRiver(rng);
         MakeStreams(rng);
+        MakeRidges(new RandomNumberGenerator { Seed = (ulong)seed + 13000 });
         var terrain = GetParent().GetNode<Terrain>("Terrain");
         terrain.NoiseSeed = seed;
         terrain.HillAmplitudeM = 35f;
@@ -217,13 +218,53 @@ public partial class MapGen : Node3D
         GD.Print($"[Map] {_woods} woods over {Woods.WoodedKm2():F2} km2, {_orchards} orchards ({_trees} trees), {_fields} fields");
     }
 
+    /// <summary>PLACEHOLDER: ridges on a map, mostly lying across the way east.</summary>
+    [Export] public int RidgeCount { get; set; } = 4;
+
+    void MakeRidges(RandomNumberGenerator rng)
+    {
+        for (int attempt = 0; attempt < 3000 && River.Ridges.Count < RidgeCount; attempt++)
+        {
+            // half of them lie along the river, as the sides of its wider valley; long ones first, shorter if there's no room
+            var lie = River.Active && rng.Randf() < 0.5f ? River.Direction : Vector2.Down;
+            float longest = attempt < 1000 ? 1700f : 1100f;
+            var r = new River.Ridge
+            {
+                Centre = new Vector2(rng.RandfRange(-2800f, 3600f), rng.RandfRange(-3800f, 3800f)),
+                Along = lie.Rotated(rng.RandfRange(-0.4f, 0.4f)),
+                HalfLength = rng.RandfRange(longest * 0.45f, longest), HalfWidth = rng.RandfRange(140f, 260f), Height = rng.RandfRange(45f, 75f),
+            };
+            if (ClearOfWater(r) && River.Ridges.TrueForAll(o => (o.Centre - r.Centre).Length() > 1400f)) River.Ridges.Add(r);
+        }
+    }
+
+    /// <summary>A ridge stands between watercourses, never across one.</summary>
+    static bool ClearOfWater(in River.Ridge r)
+    {
+        for (float u = -r.HalfLength; u <= r.HalfLength; u += 50f)
+        {
+            var p = r.Centre + r.Along * u;
+            if (River.Active && Mathf.Abs(River.Off(p.X, p.Y)) < River.HalfWidth + r.HalfWidth * 2f) return false;
+            foreach (var s in River.Streams)
+                if (s.Near(p.X, p.Y, out float off, out _) && Mathf.Abs(off) < r.HalfWidth * 1.6f) return false;
+        }
+        // and no watercourse comes in under one of its flanks from the side
+        foreach (var s in River.Streams)
+            for (float up = 0f; up <= s.Length; up += 50f)
+            {
+                var d = s.Centre(up) - r.Centre;
+                if (Mathf.Abs(d.Dot(r.Along)) < r.HalfLength && Mathf.Abs(d.Dot(r.Along.Orthogonal())) < r.HalfWidth * 1.6f) return false;
+            }
+        return true;
+    }
+
     public override void _Ready()
     {
         Settlements(new RandomNumberGenerator { Seed = (ulong)CurrentSeed + 9000 });
         Scenery(new RandomNumberGenerator { Seed = (ulong)CurrentSeed + 5000 });
         if (River.Active) NavGrid.BlockWhere(River.Deep);
         RoadNet.On(0f, 0f);       // built now, on the main thread
-        GD.Print($"[Map] {_villages.Count} villages, {_farms} farmsteads, {_houses.Count} buildings, {RoadNet.Nodes} road points");
+        GD.Print($"[Map] {_villages.Count} villages, {_farms} farmsteads,  {_houses.Count} buildings ({_ruins} in ruins), {River.Ridges.Count} ridges, {RoadNet.Nodes} road points");
         // greybox: a blue ribbon, pale over the fords, with a wooden deck at each bridge
         var st = new SurfaceTool();
         st.Begin(Mesh.PrimitiveType.Triangles);

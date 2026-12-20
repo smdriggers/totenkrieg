@@ -82,8 +82,11 @@ public partial class MapGen
             links.Add((i, j)); Lay(rng, w, 6f); extra++;
         }
 
-        foreach (var v in _villages) Village(rng, v);
+        // one village has been fought over already; the others have the odd burnt house
+        for (int i = 0; i < _villages.Count; i++) { _ruinShare = i == _villages.Count - 1 ? 0.7f : 0.08f; Village(rng, _villages[i]); }
+        _ruinShare = 0.1f;
         Farmsteads(rng);
+        Ruins(rng);
     }
 
     /// <summary>The corners of a road from a to b, over the best bridge if the river is between; null if it can't be built.</summary>
@@ -190,6 +193,28 @@ public partial class MapGen
         }
     }
 
+    float _ruinShare;
+    int _ruins;
+
+    /// <summary>PLACEHOLDER: clusters of wrecked houses standing by themselves.</summary>
+    [Export] public int RuinedHamlets { get; set; } = 6;
+
+    void Ruins(RandomNumberGenerator rng)
+    {
+        _ruinShare = 1f;
+        for (int attempt = 0, done = 0; attempt < 300 && done < RuinedHamlets; attempt++)
+        {
+            var c = new Vector2(rng.RandfRange(-3500f, 4600f), rng.RandfRange(-4500f, 4500f));
+            if (!_villages.TrueForAll(v => (v - c).Length() > 600f) || Wet(c, 80f)) continue;
+            int built = 0;
+            for (int k = 0; k < 14 && built < 8; k++)
+                if (House(rng, c + new Vector2(rng.RandfRange(-55f, 55f), rng.RandfRange(-55f, 55f)), rng.Randf() * Mathf.Pi)) built++;
+            if (built == 0) continue;
+            Woods.Clear(c, 80f);
+            done++;
+        }
+    }
+
     bool House(RandomNumberGenerator rng, Vector2 p, float yaw, Vector3? size = null, float roof = 0f)
     {
         var s = size ?? new Vector3(rng.RandfRange(8f, 13f), rng.RandfRange(4.5f, 6.5f), rng.RandfRange(7.5f, 10.5f));
@@ -199,11 +224,13 @@ public partial class MapGen
         _houses.Add(p);
         var walls = new[] { new Color(0.70f, 0.64f, 0.52f), new Color(0.62f, 0.58f, 0.50f), new Color(0.72f, 0.66f, 0.56f) };
         var roofs = new[] { new Color(0.45f, 0.20f, 0.14f), new Color(0.38f, 0.22f, 0.17f), new Color(0.30f, 0.28f, 0.30f) };
-        AddChild(new Building
+        var house = new Building
         {
             Name = $"House_{_houses.Count:000}", Position = new Vector3(p.X, 0f, p.Y), Rotation = new Vector3(0f, yaw, 0f), SizeM = s,
             RoofHeightM = roof > 0f ? roof : rng.RandfRange(2.6f, 3.6f), WallColor = walls[rng.RandiRange(0, 2)], RoofColor = roofs[rng.RandiRange(0, 2)],
-        });
+        };
+        AddChild(house);
+        if (roof <= 0f && rng.Randf() < _ruinShare) { house.Destroy(); _ruins++; }      // never the church
         return true;
     }
 }

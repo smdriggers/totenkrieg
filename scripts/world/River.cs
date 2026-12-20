@@ -50,7 +50,26 @@ public static class River
     static Vector2 _dir, _perp;
     static float _off, _a1, _a2, _l1, _l2, _p1, _p2;
 
-    public static void Reset() { Generated = false; Active = false; Crossings.Clear(); Streams.Clear(); _level = null; Fall = Vector2.Right; Woods.Reset(); }
+    public static void Reset() { Generated = false; Active = false; Crossings.Clear(); Streams.Clear(); Ridges.Clear(); _level = null; Fall = Vector2.Right; Woods.Reset(); }
+
+    // ---- ridges: long rises that hide what is behind them. Water cuts through them like through any other ground.
+    public struct Ridge { public Vector2 Centre, Along; public float HalfLength, HalfWidth, Height; }
+    public static readonly List<Ridge> Ridges = new();
+
+    /// <summary>How far the ridges raise the ground here.</summary>
+    public static float RidgeHeight(float x, float z)
+    {
+        float h = 0f;
+        foreach (var r in Ridges)
+        {
+            var d = new Vector2(x, z) - r.Centre;
+            float u = Mathf.Abs(d.Dot(r.Along)), v = d.Dot(r.Along.Orthogonal()) / r.HalfWidth;
+            if (u > r.HalfLength || Mathf.Abs(v) > 3f) continue;
+            float end = Mathf.SmoothStep(0f, 1f, Mathf.Clamp((r.HalfLength - u) / (r.HalfLength * 0.4f), 0f, 1f));
+            h = Mathf.Max(h, r.Height * end * Mathf.Exp(-v * v));
+        }
+        return h;
+    }
 
     // ---- the lie of the water
     public static readonly List<Stream> Streams = new();
