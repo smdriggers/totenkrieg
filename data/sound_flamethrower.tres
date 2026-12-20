@@ -1,0 +1,9 @@
+[gd_resource type="Resource" script_class="SoundProfile" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/SoundProfile.cs" id="1_7wkfv"]
+
+[resource]
+script = ExtResource("1_7wkfv")
+SourceName = "Flamethrower"
+LevelDb = 120.0
+Note = "PLACEHOLDER. A roar, far below gunfire."

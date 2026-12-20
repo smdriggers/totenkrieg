@@ -59,6 +59,8 @@ public partial class UnitStats : Resource
     [Export] public float MaxRangeM { get; set; } = 5500f;
     [Export] public float ReloadS { get; set; } = 6f;
     [Export] public float FlightTimeS { get; set; } = 8f;
+    /// <summary>How high the shell is drawn to climb; 0: what its flight time gives.</summary>
+    [Export] public float ArcApexM { get; set; } = 0f;
     /// <summary>PLACEHOLDER: shells land anywhere within this many metres of the aim point at maximum range; less when closer.</summary>
     [Export] public float ScatterM { get; set; } = 40f;
     /// <summary>PLACEHOLDER: at short range the scatter never falls below this share of ScatterM.</summary>

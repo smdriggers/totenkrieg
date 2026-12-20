@@ -9,7 +9,7 @@ public partial class Wire : Node3D
 {
     public const float DepthM = 10f;            // how deep the belt is
     public const float ZombiePace = 0.15f;      // share of their pace zombies make in it
-    public const float SuppliesPerM = 0.5f;
+    public const float SuppliesPerM = 2f;
     public const float LayMps = 1f;             // a whole pioneer company; fewer men, slower
 
     public Vector2 A, B;

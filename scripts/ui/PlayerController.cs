@@ -73,6 +73,7 @@ public partial class PlayerController : CanvasLayer
         _infantryBtns.Add(AddOrderButton("Dig in [G]", () => { foreach (var u in _selected) if (u.OnFoot) u.OrderDigIn(); }, true));
         _infantryBtns.Add(AddOrderButton("Dig trench [T]", () => { if (_selected.Any(u => u.OnFoot)) { Disarm(); _digArmed = true; } }, true));
         _wireBtns.Add(AddOrderButton("Barbed wire [C]", ArmWire, true));
+        _medBtns.Add(AddOrderButton("Hospital: deploy / pack up [U]", UnloadOrder, true));
         _boundBtns.Add(AddOrderButton("Fire and advance [R]", () => ArmBound(false), false));
         _boundBtns.Add(AddOrderButton("Fire and withdraw [V]", () => ArmBound(true), false));
         _fireBtns.Add(AddOrderButton("Tie to hub [K]", ArmTie, false));
@@ -88,6 +89,7 @@ public partial class PlayerController : CanvasLayer
         Card.SplitConfirmed += SplitOrder;
         Card.RejoinPressed += RejoinOrder;
         Battle.I.Merged += OnMerged;
+        Battle.I.Dismissed += u => { if (_selected.Remove(u)) RefreshSel(); };
         Battle.I.Notice += Toast;
 
         _banner = MakeLabel(Vector2.Zero, 56);
@@ -97,7 +99,7 @@ public partial class PlayerController : CanvasLayer
     }
 
     HBoxContainer _bar;
-    readonly List<Button> _infantryBtns = new(), _fireBtns = new(), _carrierBtns = new(), _truckBtns = new(), _boundBtns = new(), _wireBtns = new();
+    readonly List<Button> _infantryBtns = new(), _fireBtns = new(), _carrierBtns = new(), _truckBtns = new(), _boundBtns = new(), _wireBtns = new(), _medBtns = new();
     void ArmWire() { if (_selected.Any(u => u.CanWire)) { Disarm(); _wireArmed = true; } }
     bool AnyArmed => _selected.Any(u => u.Armed);
     bool AnyCarrier => _selected.Any(u => u is SupplyCarrier && u.AliveSoldiers > 0);
@@ -139,7 +141,7 @@ public partial class PlayerController : CanvasLayer
         int t = (int)b.SimTime;
         _stats.Text =
             (River.Generated ? $"Map seed {MapGen.CurrentSeed}   |   " : "") +
-            $"T+{t / 60:00}:{t % 60:00}  x{b.TimeScale:0.#}{(b.Paused ? "  PAUSED" : "")}   |   {(!b.Vision.Enabled ? $"Zombies {b.Horde.Alive} (shuffling {b.Horde.Moving}, in melee {b.Horde.Fighting})  [fog off]" : $"Zombies in sight {b.Horde.VisibleCount}")}   |   Soldiers {b.Soldiers.AliveCount}/{b.Soldiers.Count}  (infected {b.Soldiers.InfectedAlive}, turned/rising {b.Soldiers.TurnedTotal})\n" +
+            $"T+{t / 60:00}:{t % 60:00}  x{b.TimeScale:0.#}{(b.Paused ? "  PAUSED" : "")}   |   {(!b.Vision.Enabled ? $"Zombies {b.Horde.Alive} (shuffling {b.Horde.Moving}, in melee {b.Horde.Fighting})  [fog off]" : $"Zombies in sight {b.Horde.VisibleCount}")}   |   Soldiers {b.Soldiers.AliveCount}/{b.Soldiers.Count - b.Soldiers.Withdrawn}  (infected {b.Soldiers.InfectedAlive}, turned/rising {b.Soldiers.TurnedTotal})\n" +
             $"Sound sources {b.Sound.ActiveCount}   |   sim {b.LastStepMs:0.0} ms/step  render-prep {b.LastRenderMs:0.0} ms   {Engine.GetFramesPerSecond():0} fps   |   build: close-sight fog (viewers {b.Vision.Viewers}, sweeps {b.Vision.Updates}, failed {b.Vision.Failures} {b.Vision.LastError}) " + FogAtSelected(b) +
             (_fireArmed ? "\nFIRE: click a point on the map (Esc cancels)" : "") + (_digArmed ? "\nDIG TRENCH: drag a line on the map (Esc cancels)" : "") +
             (_advanceArmed ? "\nFIRE AND ADVANCE: click where to advance to, or drag a line to form up along (Esc cancels)" : "") + (_withdrawArmed ? "\nFIRE AND WITHDRAW: click where to fall back to, or drag a line to form up along (Esc cancels)" : "") +
@@ -155,7 +157,7 @@ public partial class PlayerController : CanvasLayer
         var one = _selected.Count == 1 && _selected[0].AliveSoldiers > 0 ? _selected[0] : null;
         Card.Display(one, one == null ? "" : $"{PositionText(one)}, {TaskText(one)}");
         bool anyFire = AnyArmed, anyCarrier = AnyCarrier, anyTruck = _selected.Any(u => u is SupplyTruck && u.AliveSoldiers > 0);
-        _bar.Visible = anyFire || anyCarrier;
+        _bar.Visible = anyFire || anyCarrier || _selected.Any(u => u is Ambulance);
         foreach (var btn in _fireBtns) btn.Visible = anyFire;
         foreach (var btn in _carrierBtns) btn.Visible = anyCarrier;
         foreach (var btn in _truckBtns) btn.Visible = anyTruck;
@@ -165,6 +167,8 @@ public partial class PlayerController : CanvasLayer
         foreach (var btn in _boundBtns) btn.Visible = anyBound;
         bool anyWire = _selected.Any(u => u.CanWire);
         foreach (var btn in _wireBtns) btn.Visible = anyWire;
+        bool anyMed = _selected.Any(u => u is Ambulance);
+        foreach (var btn in _medBtns) btn.Visible = anyMed;
         if (b.Result != Outcome.Running)
         {
             _banner.Visible = true;
@@ -186,6 +190,7 @@ public partial class PlayerController : CanvasLayer
 
     static string PositionText(Unit u) => u.Order switch
     {
+        OrderKind.Idle when u is Ambulance { Deployed: true } a => $"forward hospital: {a.Patients} healing, {a.PartiesOut} stretcher part{(a.PartiesOut == 1 ? "y" : "ies")} out{(a.Waiting > 0 ? $", {a.Waiting} WAITING FOR SUPPLIES" : "")}",
         OrderKind.Idle => u.WireJob != null ? $"laying wire ({u.WireJob.Built:0} of {u.WireJob.LengthM:0} m)" : "in the open",
         OrderKind.Move => u.Rejoining ? "marching to rejoin" : "moving",
         OrderKind.Bound => u.Withdrawing ? "withdrawing in skirmish line" : "advancing in skirmish line",
@@ -200,7 +205,8 @@ public partial class PlayerController : CanvasLayer
     {
         if (u is SupplyCarrier c) return c.WaitingForZombies ? c.WorkText() + ", waiting: zombies in the way" : c.WorkText();
         var hubs = string.Join(", ", SupplyHub.All().Where(h => h.IsTied(u)).Select(h => h.HubName));
-        return FireText(u) + (u.OutOfAmmo ? ", OUT OF SUPPLIES" : "") + RunnerText(u) + (hubs == "" ? "" : $", tied to {hubs}");
+        int down = Battle.I.Casualties.All.Count(m => Battle.I.Soldiers.Units[Battle.I.Soldiers.UnitIdx[m.Id]] == u);
+        return FireText(u) + (down > 0 ? $", {down} down" : "") + (u.OutOfAmmo ? ", OUT OF SUPPLIES" : "") + RunnerText(u) + (hubs == "" ? "" : $", tied to {hubs}");
     }
 
     static string RunnerText(Unit u) => u.RunnersOut == 0 ? "" :
@@ -447,7 +453,7 @@ public partial class PlayerController : CanvasLayer
                 case Key.X: foreach (var u in _selected) u.CeaseFire(); break;
                 case Key.G: foreach (var u in _selected) if (u.OnFoot) u.OrderDigIn(); break;
                 case Key.A:
-                    if (k.CtrlPressed) { _selected.Clear(); _selected.AddRange(LeaveWorkers(b.Units.Where(u => u.AliveSoldiers > 0).ToList())); RefreshSel(); }
+                    if (k.CtrlPressed) { _selected.Clear(); _selected.AddRange(LeaveWorkers(b.Units.Where(u => u.AliveSoldiers > 0 && u is not Ambulance { Deployed: true }).ToList())); RefreshSel(); }
                     break;
             }
         }
@@ -591,7 +597,7 @@ public partial class PlayerController : CanvasLayer
             Toast($"{h.HubName} removed"); h.Remove(); return;
         }
         var problem = SupplyHub.Problem(at);
-        Toast(problem ?? $"{SupplyHub.Create(at).HubName} marked: select trucks and teams, press L and click it");
+        Toast(problem ?? $"{SupplyHub.Create(at).HubName} marked: its teams are ready; select trucks, press L and click it");
     }
 
     /// <summary>Put the selected trucks and teams to work for the clicked hub; on open ground a new one is started.</summary>
@@ -625,6 +631,13 @@ public partial class PlayerController : CanvasLayer
 
     void UnloadOrder()
     {
+        var vans = _selected.OfType<Ambulance>().Where(u => u.AliveSoldiers > 0).ToList();
+        if (vans.Count > 0)
+        {
+            bool up = vans.Any(v => !v.Deployed);
+            foreach (var v in vans) if (up) v.Deploy(); else v.PackUp();
+            Toast($"{string.Join(", ", vans.Select(v => v.UnitName))}: {(up ? "forward hospital deployed" : "packed up")}");
+        }
         var trucks = _selected.OfType<SupplyTruck>().Where(u => u.AliveSoldiers > 0).ToList();
         if (trucks.Count == 0) return;
         string problem = null;
@@ -784,7 +797,7 @@ public partial class PlayerController : CanvasLayer
                 us[i].OrderOccupy(tr, cur + widths[i] * 0.5f);
                 cur += widths[i];
             }
-            MoveGroup(_selected.Where(u => u is SupplyCarrier or Recon or Mortar).ToList(), pt);      // trucks, teams and riders go up to the trench
+            MoveGroup(_selected.Where(u => u is SupplyCarrier or Recon or Mortar or Ambulance).ToList(), pt);      // trucks, teams and riders go up to the trench
             return;
         }
         MoveGroup(_selected, pt);

@@ -26,5 +26,7 @@ public partial class SupplySettings : Resource
     /// <summary>How long a way round they accept to keep their distance: a metre right beside a zombie counts as this many more.</summary>
     [Export] public float ZombieDanger { get; set; } = 25f;
     /// <summary>How many supplies each crate drawn on a pile stands for.</summary>
+    /// <summary>Distribution teams that step out of a hub as soon as it is made.</summary>
+    [Export] public int TeamsPerHub { get; set; } = 2;
     [Export] public float PointsPerCrate { get; set; } = 125f;
 }

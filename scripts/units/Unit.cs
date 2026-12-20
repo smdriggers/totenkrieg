@@ -201,12 +201,21 @@ public partial class Unit : Node3D
     public virtual float StoreLeft => MaxAmmo > 0f ? Mathf.Clamp(Ammo / MaxAmmo, 0f, 1f) : 0f;
     public virtual string StoreText => $"{Mathf.Ceil(Ammo / _stats.RoundsPerSupply):N0} / {Mathf.Ceil(MaxAmmo / _stats.RoundsPerSupply):N0}";
 
+    /// <summary>A healed man is back: give him a place among the others.</summary>
+    public void ManBack()
+    {
+        AliveSoldiers++;
+        if (Order != OrderKind.Garrison && !InTrenchSlotsActive) ReassignSlots();
+    }
+
     /// <summary>Soldiers on foot: they can dig, occupy trenches and garrison buildings. Not guns or trucks.</summary>
     public virtual bool OnFoot => true;
     /// <summary>The men ride instead of walking.</summary>
     public virtual bool CrewRides => false;
     /// <summary>Has a weapon, so it takes fire orders.</summary>
     public virtual bool Armed => true;
+    /// <summary>Uses up supplies, so hub teams bring it more.</summary>
+    public virtual bool UsesSupplies => Armed;
 
     /// <summary>The unit's roll by condition: unhurt, wounded, infected (will turn), and lost (dead or turned).</summary>
     public (int fit, int wounded, int infected, int lost) Health()
@@ -911,7 +920,7 @@ public partial class Unit : Node3D
         for (int k = 0; k < Ids.Length; k++)
         {
             int id = Ids[k];
-            if (!pool.Alive[id] || (_runners.Count > 0 && IsRunner(id))) continue;
+            if (!pool.Alive[id] || IsRunner(id)) continue;
             float x = pool.X[id], z = pool.Z[id];
             // garrisoning: soldiers make for the door, and once close to the walls go straight in to their windows
             bool direct = false;
@@ -1260,7 +1269,7 @@ public partial class Unit : Node3D
         else if (!_steps.Dirty && (new Vector2(_steps.Pos.X, _steps.Pos.Z) - Anchor).LengthSquared() > 400f) sound.Move(_steps, pos, alive, _footsteps);
     }
 
-    void StopSteps()
+    protected void StopSteps()
     {
         if (_steps != null) { Battle.I.Sound.End(_steps); _steps = null; }
     }

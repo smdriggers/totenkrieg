@@ -162,6 +162,15 @@ public static class Relief
         Notify(cx - lip - Cell, cz - lip - Cell, cx + lip + Cell, cz + lip + Cell);
     }
 
+    /// <summary>Fire: the corpse mounds within radius are burned away.</summary>
+    public static void Burn(float cx, float cz, float radius)
+    {
+        if (_L == null) return;
+        bool any = false;
+        ForVertices(cx, cz, radius, (i, j, d) => { if (At(LPile, i, j) > 0.001f) { Put(LPile, i, j, 0f); any = true; } });
+        if (any) Notify(cx - radius - Cell, cz - radius - Cell, cx + radius + Cell, cz + radius + Cell);
+    }
+
     /// <summary>One corpse: adds a low sloped mound (gaussian, sigma ~1.7 m).</summary>
     public static void AddPile(float x, float z, float amount = 0.05f)
     {
