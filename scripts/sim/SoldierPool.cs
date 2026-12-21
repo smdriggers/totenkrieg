@@ -164,13 +164,22 @@ public class SoldierPool
         return true;
     }
 
-    /// <summary>He goes down: dead outright, or lying there to be saved, infected or not (Casualties).</summary>
-    void Down(int i, RandomNumberGenerator rng)
+    /// <summary>A shell bursts beside soldier i: with this chance it puts him down, less often behind cover. True if it did.</summary>
+    public bool Shell(int i, float chance, RandomNumberGenerator rng)
+    {
+        if (!Alive[i] || rng.Randf() >= chance || rng.Randf() < Units[UnitIdx[i]].ProtectionFor(i)) return false;
+        Down(i, rng, Infected[i]);      // a shell infects nobody
+        return true;
+    }
+
+    /// <summary>He goes down: dead outright, or lying there to be saved, infected or not (Casualties).
+    /// Without infected given, it's zombies that got him and it's a toss-up.</summary>
+    void Down(int i, RandomNumberGenerator rng, bool? infected = null)
     {
         bool outright = rng.Randf() < Casualties.OutrightShare;
         Remove(i, outright);
         DownedTotal++;
-        if (!outright) Battle.I.Casualties.Add(i, new Vector2(X[i], Z[i]), rng.Randf() < Casualties.InfectedShare);
+        if (!outright) Battle.I.Casualties.Add(i, new Vector2(X[i], Z[i]), infected ?? rng.Randf() < Casualties.InfectedShare);
     }
 
     /// <summary>A healed man, back on his unit's roll at p.</summary>

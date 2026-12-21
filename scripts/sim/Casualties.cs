@@ -50,6 +50,19 @@ public class Casualties
         m.Ward = ward; m.Carried = false; m.Left = HealS;
     }
 
+    /// <summary>A shell at p, radius r: each man lying (or being carried) there, or in a hospital standing there, may be killed.</summary>
+    public void Shell(Vector2 p, float r, float chance, RandomNumberGenerator rng)
+    {
+        foreach (var m in All)
+        {
+            var at = m.Ward != null && GodotObject.IsInstanceValid(m.Ward) ? m.Ward.Anchor : m.At;
+            if (m.Gone || at.DistanceTo(p) > r || rng.Randf() >= chance) continue;
+            m.Gone = true; Died++;
+            Relief.AddPile(at.X, at.Y);
+        }
+        All.RemoveAll(m => m.Gone);
+    }
+
     public void Step(float dt, SoldierPool pool, Horde horde)
     {
         for (int i = All.Count - 1; i >= 0; i--)

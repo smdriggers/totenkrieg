@@ -42,7 +42,7 @@ public partial class Battle : Node3D
     // tracers / blast flashes (visual only)
     ImmediateMesh _fx;
     MeshInstance3D _fxMi;
-    readonly List<(Vector3 a, Vector3 b, float ttl)> _tracers = new();
+    readonly List<(Vector3 a, Vector3 b, float age, float life)> _tracers = new();     // bullets in flight; seconds of real time
     readonly List<(Vector3 p, float r, float ttl)> _flashes = new();
     readonly List<(Vector3 a, Vector3 b, double t0, double t1, float apex)> _shells = new();
 
@@ -110,7 +110,7 @@ public partial class Battle : Node3D
         {
             Mesh = _fx, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
             CustomAabb = new Aabb(new Vector3(-6000, -200, -6000), new Vector3(12000, 3000, 12000)),
-            MaterialOverride = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, VertexColorUseAsAlbedo = true }
+            MaterialOverride = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, VertexColorUseAsAlbedo = true, CullMode = BaseMaterial3D.CullModeEnum.Disabled }
         };
         AddChild(_fxMi);
 
@@ -132,7 +132,13 @@ public partial class Battle : Node3D
         GD.Print($"[Battle] ready: {Horde.Alive} zombies, {Soldiers.AliveCount} soldiers, {Units.Count} units, field cell {Sound.Settings?.FieldCellM}");
     }
 
-    public void AddTracer(Vector3 a, Vector3 b) { if (_tracers.Count < 120) _tracers.Add((a, b, 0.12f)); }
+    const int MaxTracers = 1500;
+    const float BulletMps = 450f;       // as drawn: slow enough for the eye to follow
+    /// <summary>One bullet from a to b.</summary>
+    public void AddTracer(Vector3 a, Vector3 b)
+    {
+        if (_tracers.Count < MaxTracers) _tracers.Add((a, b, 0f, Mathf.Max(0.1f, a.DistanceTo(b) / BulletMps)));
+    }
     /// <summary>A shell burst at p: digs a crater, flattens buildings and fells trees inside the blast.</summary>
     public void Devastate(Vector2 p, float blastR)
     {
@@ -915,7 +921,8 @@ public partial class Battle : Node3D
     void DrawFx(float real)
     {
         _fx.ClearSurfaces();
-        if (_tracers.Count == 0 && _flashes.Count == 0 && _shells.Count == 0) return;
+        DrawTracers(real);
+        if (_flashes.Count == 0 && _shells.Count == 0) return;
         _fx.SurfaceBegin(Mesh.PrimitiveType.Lines);
         for (int i = _shells.Count - 1; i >= 0; i--)
         {
@@ -947,14 +954,6 @@ public partial class Battle : Node3D
             _fx.SurfaceSetColor(new Color(1f, 0.3f, 0.2f, 1f)); _fx.SurfaceAddVertex(land + new Vector3(0, 0.3f, -6));
             _fx.SurfaceSetColor(new Color(1f, 0.3f, 0.2f, 1f)); _fx.SurfaceAddVertex(land + new Vector3(0, 0.3f, 6));
         }
-        for (int i = _tracers.Count - 1; i >= 0; i--)
-        {
-            var t = _tracers[i];
-            _fx.SurfaceSetColor(new Color(1f, 0.9f, 0.4f, 1f)); _fx.SurfaceAddVertex(t.a);
-            _fx.SurfaceSetColor(new Color(1f, 0.6f, 0.2f, 1f)); _fx.SurfaceAddVertex(t.b);
-            float ttl = t.ttl - real;
-            if (ttl <= 0f) _tracers.RemoveAt(i); else _tracers[i] = (t.a, t.b, ttl);
-        }
         for (int i = _flashes.Count - 1; i >= 0; i--)
         {
             var f = _flashes[i];
@@ -977,18 +976,55 @@ public partial class Battle : Node3D
         _fx.SurfaceEnd();
     }
 
+    /// <summary>Each bullet is a short bright streak flying to its target, turned to face the camera and kept a couple of pixels
+    /// wide however far off it is, with a flash at the muzzle as it leaves.</summary>
+    void DrawTracers(float real)
+    {
+        if (_tracers.Count == 0) return;
+        var cam = GetViewport().GetCamera3D();
+        var eye = cam != null ? cam.GlobalPosition : Vector3.Up * 100f;
+        var right = cam != null ? cam.GlobalBasis.X : Vector3.Right; var up = cam != null ? cam.GlobalBasis.Y : Vector3.Up;
+        var head = new Color(1f, 0.97f, 0.7f); var tail = new Color(1f, 0.5f, 0.1f);
+        _fx.SurfaceBegin(Mesh.PrimitiveType.Triangles);
+        void V(Vector3 p, Color c) { _fx.SurfaceSetColor(c); _fx.SurfaceAddVertex(p); }
+        for (int i = _tracers.Count - 1; i >= 0; i--)
+        {
+            var t = _tracers[i];
+            float u = Mathf.Min(1f, t.age / t.life), len = t.a.DistanceTo(t.b);
+            var p = t.a.Lerp(t.b, u);
+            float far = eye.DistanceTo(p), w = Mathf.Max(0.05f, far * 0.0012f);
+            float streak = Mathf.Min(len * u, Mathf.Clamp(far * 0.03f, 6f, 30f));
+            if (len > 0.1f && streak > 0.05f)
+            {
+                var dir = (t.b - t.a) / len;
+                var side = dir.Cross(eye - p).Normalized() * w;
+                var q = p - dir * streak;
+                V(p - side, head); V(p + side, head); V(q, tail);
+            }
+            if (t.age <= 0f)
+            {
+                float f = Mathf.Max(0.3f, eye.DistanceTo(t.a) * 0.003f);
+                V(t.a - right * f, head); V(t.a + up * f, head); V(t.a + right * f, head);
+                V(t.a - right * f, tail); V(t.a - up * f, tail); V(t.a + right * f, tail);
+            }
+            if (Paused) continue;
+            if (t.age >= t.life) _tracers.RemoveAt(i); else _tracers[i] = (t.a, t.b, t.age + real, t.life);
+        }
+        _fx.SurfaceEnd();
+    }
+
     // -------------------------------------------------------------- headless/windowed smoke test: --autotest
     void AutoTest(float real)
     {
         _autoRealT += real;
-        bool scripted = _autoMode is "trenchfire" or "garrison" or "split" or "merge" or "card" or "walkpast" or "supply" or "hubs" or "runners" or "snag" or "bounds" or "rifles" or "avoid" or "roads" or "load" or "movement" or "river" or "companies" or "medics" or "hubteams";
+        bool scripted = _autoMode is "trenchfire" or "garrison" or "split" or "merge" or "card" or "walkpast" or "supply" or "hubs" or "runners" or "snag" or "bounds" or "rifles" or "avoid" or "roads" or "load" or "movement" or "river" or "companies" or "medics" or "hubteams" or "combat";
         if (_autoRealT > 1f && scripted)
         {
             // the older checks place their own teams: hubs bring none there
-            if (_autoMode != "hubteams") SupplyHub.Settings.TeamsPerHub = 0;
+            if (_autoMode is not ("hubteams" or "combat")) SupplyHub.Settings.TeamsPerHub = 0;
             _tSquad ??= Units.Find(u => u is RifleSquad);
             _tMg ??= Units.Find(u => u is MgTeam);
-            if (_autoMode == "trenchfire") AutoTrenchFire(); else if (_autoMode == "garrison") AutoGarrison(); else if (_autoMode == "split") AutoSplit(); else if (_autoMode == "merge") AutoMerge(); else if (_autoMode == "walkpast") AutoWalkPast(); else if (_autoMode == "supply") AutoSupply(); else if (_autoMode == "hubs") AutoHubs(); else if (_autoMode == "runners") AutoRunners(); else if (_autoMode == "snag") AutoSnag(); else if (_autoMode == "bounds") AutoBounds(); else if (_autoMode == "rifles") AutoRifles(); else if (_autoMode == "avoid") AutoAvoid(); else if (_autoMode == "roads") AutoRoads(); else if (_autoMode == "load") AutoLoad(); else if (_autoMode == "movement") AutoMovement(); else if (_autoMode == "river") AutoRiver(); else if (_autoMode == "companies") AutoCompanies(); else if (_autoMode == "medics") AutoMedics(); else if (_autoMode == "hubteams") AutoHubTeams(); else AutoCard();
+            if (_autoMode == "trenchfire") AutoTrenchFire(); else if (_autoMode == "garrison") AutoGarrison(); else if (_autoMode == "split") AutoSplit(); else if (_autoMode == "merge") AutoMerge(); else if (_autoMode == "walkpast") AutoWalkPast(); else if (_autoMode == "supply") AutoSupply(); else if (_autoMode == "hubs") AutoHubs(); else if (_autoMode == "runners") AutoRunners(); else if (_autoMode == "snag") AutoSnag(); else if (_autoMode == "bounds") AutoBounds(); else if (_autoMode == "rifles") AutoRifles(); else if (_autoMode == "avoid") AutoAvoid(); else if (_autoMode == "roads") AutoRoads(); else if (_autoMode == "load") AutoLoad(); else if (_autoMode == "movement") AutoMovement(); else if (_autoMode == "river") AutoRiver(); else if (_autoMode == "companies") AutoCompanies(); else if (_autoMode == "medics") AutoMedics(); else if (_autoMode == "hubteams") AutoHubTeams(); else if (_autoMode == "combat") AutoCombat(); else AutoCard();
         }
         if (_autoPhase == 0 && _autoRealT > 1f && !scripted)
         {

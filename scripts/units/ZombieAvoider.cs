@@ -92,7 +92,7 @@ public class ZombieAvoider
         battle.Horde.GatherNear(p, lookM * 1.42f + margin, int.MaxValue, _near);
         if (_near.Count == 0) return false;
         _seen.Clear();
-        foreach (int i in _near) { var z = battle.Horde.PosOf(i); if (battle.Vision == null || battle.Vision.IsVisible(z.X, z.Y)) _seen.Add(z); }
+        foreach (int i in _near) { var z = battle.Horde.PosOf(i); if (battle.Vision == null || battle.Horde.Seen(i, battle.Vision)) _seen.Add(z); }
         if (_seen.Count == 0) return false;
         if (!InTheWay(p, route, leg, lookM, margin)) return false;
 

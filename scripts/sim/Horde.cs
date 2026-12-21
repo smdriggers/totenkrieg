@@ -149,6 +149,8 @@ public partial class Horde : Node3D
     public Vector2 PosOf(int i) => new(X[i], Z[i]);
 
     public bool IsCrawler(int i) => IsAlive(i) && Crawler[i];
+    /// <summary>Whether anybody can see zombie i.</summary>
+    public bool Seen(int i, Vision vision) => vision.IsVisible(X[i], Z[i], Crawler[i]);
 
     /// <summary>Apply damage; returns true if the zombie died for good. The first time it would die it falls and becomes a
     /// crawler instead (what is left over of the blow is lost).</summary>
@@ -669,7 +671,7 @@ public partial class Horde : Node3D
                 byte m = Mode[i];
                 if (m == 0) continue;
                 float x = X[i], z = Z[i];
-                if (vision != null && !vision.IsVisible(x, z)) continue;     // in fog of war: not drawn
+                if (vision != null && !vision.IsVisible(x, z, Crawler[i])) continue;     // in fog of war: not drawn
                 nv++;
                 if (m == 1)
                 {

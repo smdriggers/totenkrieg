@@ -19,7 +19,7 @@ public partial class UnitCard : PanelContainer
     public HSlider Slider { get; private set; }
     public bool SplitOpen => _splitBox.Visible;
 
-    Label _name, _kind, _strength, _health, _status, _share, _store, _storeNumbers;
+    Label _name, _kind, _strength, _health, _kills, _status, _share, _store, _storeNumbers;
     UnitPortrait _picture;
     Control _bar, _ammoBar;
     int _fit, _wounded, _infected, _lost;
@@ -55,6 +55,7 @@ public partial class UnitCard : PanelContainer
         _bar.Draw += DrawBar;
         col.AddChild(_bar);
         _health = AddLabel(col, 14);
+        _kills = AddLabel(col, 14);
         var ammo = new HBoxContainer();
         ammo.AddThemeConstantOverride("separation", 8);
         col.AddChild(ammo);
@@ -116,6 +117,7 @@ public partial class UnitCard : PanelContainer
         _strength.Text = $"{u.AliveSoldiers} / {u.SoldierCount} {(u is RifleSquad ? "soldiers" : u is Recon ? "riders" : "crew")}";
         (_fit, _wounded, _infected, _lost) = u.Health();
         _health.Text = $"{_fit} fit   {_wounded} wounded   {_infected} infected   {_lost} lost";
+        _kills.Visible = u.Armed; _kills.Text = $"{u.Kills:N0} kill{(u.Kills == 1 ? "" : "s")}";
         _store.Text = u.StoreName; _storeNumbers.Text = u.StoreText;
         AmmoShown = u.StoreLeft; _ammoBar.QueueRedraw();
         _bar.QueueRedraw();

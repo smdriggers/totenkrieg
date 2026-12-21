@@ -9,8 +9,11 @@ using Godot;
 /// </summary>
 public static class Wear
 {
-    /// <summary>PLACEHOLDER: this many men passing over the same spot wear it fully. Vehicles count as several (UnitStats.GroundWear).</summary>
+    /// <summary>PLACEHOLDER: a weight of this much passing over the same spot wears it fully. Vehicles weigh UnitStats.GroundWear.</summary>
     public const float FullPasses = 800f;
+    /// <summary>PLACEHOLDER: what each man weighs, so a unit on foot leaves a track; the few of a small team weigh SmallUnit between
+    /// them, so that they leave one too.</summary>
+    const float ManWear = 8f, SmallUnitWear = 80f;
     const float Cell = 2f, MoveM = 1f, JumpM = 12f;
     const int Tile = 320, Tiles = 16, N = Tile * Tiles, Border = 4, Tex = Tile + 2 * Border;
     const float Half = N * Cell * 0.5f;
@@ -91,7 +94,8 @@ void fragment() {{
                 if (Tread(ref last, u.Anchor, u.Stats.GroundWear) || v == default) _vehicle[u] = last;
             }
             if (u.CrewRides) continue;
-            foreach (var id in u.Ids) if (pool.Alive[id]) Tread(ref _man[id], new Vector2(pool.X[id], pool.Z[id]), 1f);
+            float each = Mathf.Max(ManWear, SmallUnitWear / u.AliveSoldiers);
+            foreach (var id in u.Ids) if (pool.Alive[id]) Tread(ref _man[id], new Vector2(pool.X[id], pool.Z[id]), each);
         }
     }
 

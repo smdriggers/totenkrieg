@@ -64,18 +64,60 @@ public partial class Ambulance : Unit
         base._Ready();
         _reachRing = RangeRing.Make("HospitalRing", ReachM, new Color(0.9f, 0.35f, 0.3f, 0.35f));
         AddChild(_reachRing);
+        BuildTent();
+    }
+
+    Node3D _tent;
+    const float TentAsideM = 7f;
+
+    /// <summary>Greybox of the hospital, put up beside the ambulance while it is deployed: a ridge tent with red crosses, a flag
+    /// and a few cots outside.</summary>
+    void BuildTent()
+    {
+        _tent = new Node3D { Name = "Hospital", Visible = false, Position = new Vector3(TentAsideM, 0f, 0f) };
+        AddChild(_tent);
+        var canvas = new StandardMaterial3D { AlbedoColor = new Color(0.86f, 0.84f, 0.76f) };
+        var red = new StandardMaterial3D { AlbedoColor = new Color(0.75f, 0.08f, 0.08f) };
+        var wood = new StandardMaterial3D { AlbedoColor = new Color(0.45f, 0.36f, 0.24f) };
+        void Part(Mesh m, Vector3 p, Material mat, Vector3 rotDeg = default) =>
+            _tent.AddChild(new MeshInstance3D { Mesh = m, Position = p, MaterialOverride = mat, RotationDegrees = rotDeg });
+        const float Wide = 6f, Long = 8f, Wall = 1.6f, Roof = 1.8f;
+        Part(new BoxMesh { Size = new Vector3(Wide, Wall, Long) }, new Vector3(0, Wall * 0.5f, 0), canvas);
+        Part(new PrismMesh { Size = new Vector3(Wide + 0.4f, Roof, Long + 0.2f) }, new Vector3(0, Wall + Roof * 0.5f, 0), canvas);
+        // a cross lying on each slope of the roof, where it can be seen from above
+        float pitch = Mathf.RadToDeg(Mathf.Atan2(Roof, (Wide + 0.4f) * 0.5f));
+        foreach (float side in new[] { -1f, 1f })
+        {
+            var at = new Vector3(side * (Wide + 0.4f) * 0.25f, Wall + Roof * 0.5f + 0.08f, 0);
+            var tilt = new Vector3(0, 0, -side * pitch);
+            Part(new BoxMesh { Size = new Vector3(2.4f, 0.06f, 0.7f) }, at, red, tilt);
+            Part(new BoxMesh { Size = new Vector3(0.7f, 0.06f, 2.4f) }, at, red, tilt);
+        }
+        // the way in, at one end
+        Part(new BoxMesh { Size = new Vector3(1.4f, 1.5f, 0.05f) }, new Vector3(0, 0.75f, -Long * 0.5f - 0.03f), wood);
+        Part(new BoxMesh { Size = new Vector3(0.1f, 5f, 0.1f) }, new Vector3(Wide * 0.5f + 0.6f, 2.5f, -Long * 0.5f), wood);
+        var flag = new Vector3(Wide * 0.5f + 1.45f, 4.4f, -Long * 0.5f);
+        Part(new BoxMesh { Size = new Vector3(1.6f, 1.1f, 0.04f) }, flag, canvas);
+        Part(new BoxMesh { Size = new Vector3(0.8f, 0.24f, 0.07f) }, flag, red);
+        Part(new BoxMesh { Size = new Vector3(0.24f, 0.8f, 0.07f) }, flag, red);
+        for (int k = 0; k < 3; k++) Part(new BoxMesh { Size = new Vector3(2f, 0.45f, 0.8f) }, new Vector3(Wide * 0.5f + 1.6f, 0.25f, -1.6f + k * 1.6f), canvas);
     }
 
     public override void _Process(double delta)
     {
         base._Process(delta);
         if (_reachRing != null) _reachRing.Visible = Active && Selected && Deployed && AliveSoldiers > 0;
+        if (_tent == null) return;
+        _tent.Visible = Deployed && AliveSoldiers > 0;
+        if (!_tent.Visible) return;
+        var p = _tent.GlobalPosition;       // on its own ground, not the ambulance's
+        _tent.GlobalPosition = new Vector3(p.X, Terrain.Instance.HeightAt(p.X, p.Z), p.Z);
     }
 
     protected override Vector2[] BuildOffsets()
     {
         var o = new Vector2[SoldierCount];
-        for (int k = 0; k < o.Length; k++) o[k] = new Vector2(k % 2 == 0 ? -0.45f : 0.45f, 1.5f - k / 2 * 0.9f);
+        for (int k = 0; k < o.Length; k++) o[k] = new Vector2(k % 2 == 0 ? -0.45f : 0.45f, 1.5f - k / 2 * 0.45f);     // a full load: the drivers and six parties
         return o;
     }
 

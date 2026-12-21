@@ -130,6 +130,9 @@ public partial class Unit : Node3D
 
     public override void _EnterTree() { AddToGroup("units"); }
 
+    /// <summary>Its name is left off the map for now.</summary>
+    protected virtual bool QuietLabel => false;
+
     /// <summary>One man as drawn: close up (standing on the origin, facing +Z), and the two distant stand-ins (centred).</summary>
     protected virtual (Mesh detail, Mesh capsule, Mesh box) SoldierMeshes()
     {
@@ -732,6 +735,7 @@ public partial class Unit : Node3D
         foreach (var id in d.Ids) pool.Transfer(id, this);
         d.HandOverRunners(this);
         _count += d._count; AliveSoldiers = live.Length + joining.Length;
+        Kills += d.Kills;
         Ammo = Mathf.Min(Ammo + d.Ammo, MaxAmmo);
         Offsets = BuildOffsets();
         _ring.Mesh = RingMesh();
@@ -1171,7 +1175,7 @@ public partial class Unit : Node3D
                     if (Targets.Count >= MaxClearTargets) break;
                     var p = horde.PosOf(i);
                     var o = FireOrigin(p);
-                    if (vis.IsVisible(p.X, p.Y) && vis.ShotClear(o.X, o.Y, p.X, p.Y, out _)) Targets.Add(i);
+                    if (horde.Seen(i, vis) && vis.ShotClear(o.X, o.Y, p.X, p.Y, out _)) Targets.Add(i);
                 }
                 _areaStop = -1f;
                 if (Fire == FireOrder.AtPoint) { var o = FireOrigin(FirePos); if (!vis.ShotClear(o.X, o.Y, FirePos.X, FirePos.Y, out _areaStop)) { } }
@@ -1192,8 +1196,6 @@ public partial class Unit : Node3D
                 int n = (int)_shotAccum;
                 _shotAccum -= n;
                 n = Mathf.Min(n, (int)Ammo);
-                int tracers = 0;
-                var T = Terrain.Instance;
                 for (int s = 0; s < n; s++)
                 {
                     shooting = true;
@@ -1204,36 +1206,74 @@ public partial class Unit : Node3D
                         float aa = rng.Randf() * Mathf.Tau, rr = Mathf.Sqrt(rng.Randf()) * OrderRadius;
                         aim += new Vector2(Mathf.Cos(aa), Mathf.Sin(aa)) * rr;
                     }
+                    // each shot is one man's: the next in turn along the unit, from where he stands
+                    bool own = _stats.RatePerSoldier && !Garrisoned;
+                    var from = own ? NextShooter() : _fireFrom;
                     int z = -1;
-                    // default aim: the closest live zombie
+                    // default aim: the live zombie closest to him
                     float best = float.MaxValue;
                     for (int ti = Targets.Count - 1; ti >= 0; ti--)
                     {
                         int c = Targets[ti];
                         if (!horde.IsAlive(c)) { Targets.RemoveAt(ti); continue; }
-                        float d2 = (horde.PosOf(c) - _fireFrom).LengthSquared();
+                        float d2 = (horde.PosOf(c) - from).LengthSquared();
                         if (d2 < best) { best = d2; z = c; }
                     }
                     if (z >= 0) aim = horde.PosOf(z);
                     else if (!areaFire) break;
                     RoundsFired++; Ammo -= 1f;
-                    var from = FireOrigin(aim);
-                    if (tracers < 2 && rng.Randf() < 0.15f)
-                    {
-                        tracers++;
-                        var tip = aim;
-                        if (z < 0 && _areaStop >= 0f) { var dd = aim - from; tip = from + dd.Normalized() * _areaStop; }
-                        Battle.I.AddTracer(new Vector3(from.X, T.HeightAt(from.X, from.Y) + 1.4f, from.Y), new Vector3(tip.X, T.HeightAt(tip.X, tip.Y) + 1f, tip.Y));
-                    }
-                    if (z >= 0)
-                    {
-                        float dist = (aim - from).Length();
-                        if (rng.Randf() < _stats.HitChanceAt(dist) * Topography.PlungeScale(from, aim)) horde.Damage(z, _stats.Damage);
-                    }
+                    // at a window it is the man on a wall that faces the target; a single gun fires from where it stands
+                    if (!own) from = Garrisoned && _stats.RatePerSoldier ? NextShooter(aim) : FireOrigin(aim);
+                    bool hit = z >= 0 && rng.Randf() < _stats.HitChanceAt((aim - from).Length()) * Topography.PlungeScale(from, aim);
+                    var tip = aim;
+                    if (z < 0 && _areaStop >= 0f) { var dd = aim - from; tip = from + dd.Normalized() * _areaStop; }
+                    Tracer(from, tip, z >= 0 && !hit);
+                    if (hit) Shoot(z, _stats.Damage);
                 }
             }
         }
         UpdateSound(shooting, now, !_stats.RatePerSoldier ? 1 : alive);
+    }
+
+    /// <summary>Zombies this unit has killed for good (one knocked down to crawl isn't dead yet).</summary>
+    public int Kills;
+    int _shooter;
+
+    /// <summary>Damage zombie z, counting it if that finished it off.</summary>
+    protected void Shoot(int z, float dmg) { if (Battle.I.Horde.Damage(z, dmg)) Kills++; }
+
+    /// <summary>Where the next shot leaves from: the men take turns, a few places apart, so fire ripples all over the unit.
+    /// Garrisoned, only a man at a window facing target.</summary>
+    Vector2 NextShooter(Vector2? target = null)
+    {
+        var pool = Battle.I.Soldiers; int n = Ids.Length;
+        int stride = n % 37 == 0 ? 1 : 37;      // visits everyone once before anyone fires again
+        for (int tries = 0; tries < n; tries++)
+        {
+            _shooter = (_shooter + stride) % n;
+            int id = Ids[_shooter];
+            if (!pool.Alive[id] || IsRunner(id)) continue;
+            if (target is Vector2 at && Garrisoned)
+            {
+                var (sp, nrm) = GarrisonBuilding.Slot(_windowSlots[Mathf.Min(_shooter, _windowSlots.Length - 1)]);
+                if (nrm.Dot(at - sp) <= 0f) continue;
+                return sp;
+            }
+            return new Vector2(pool.X[id], pool.Z[id]);
+        }
+        return target is Vector2 t ? FireOrigin(t) : _fireFrom;
+    }
+
+    /// <summary>Draw one bullet on its way; a miss flies on past where it was aimed.</summary>
+    static void Tracer(Vector2 from, Vector2 to, bool miss)
+    {
+        var T = Terrain.Instance;
+        if (miss)
+        {
+            var d = (to - from).Normalized();
+            to += d * (float)GD.RandRange(6.0, 30.0) + new Vector2(-d.Y, d.X) * (float)GD.RandRange(-2.5, 2.5);
+        }
+        Battle.I.AddTracer(new Vector3(from.X, T.HeightAt(from.X, from.Y) + 1.4f, from.Y), new Vector3(to.X, T.HeightAt(to.X, to.Y) + 1f, to.Y));
     }
 
     protected void UpdateSound(bool shooting, double now, int count) => UpdateSound(_stats.FireSound, shooting, now, count);
@@ -1293,7 +1333,7 @@ public partial class Unit : Node3D
         {
             GlobalPosition = new Vector3(Anchor.X, ground, Anchor.Y);
             Rotation = new Vector3(0, Heading - Mathf.Pi, 0);
-            if (_label != null) { _label.Text = $"{UnitName} [{AliveSoldiers}]"; _label.Visible = AliveSoldiers > 0; }
+            if (_label != null) { _label.Text = $"{UnitName} [{AliveSoldiers}]"; _label.Visible = AliveSoldiers > 0 && !QuietLabel; }
             if (_ring != null) _ring.Visible = Selected && AliveSoldiers > 0;
         }
         else if (Engine.IsEditorHint())

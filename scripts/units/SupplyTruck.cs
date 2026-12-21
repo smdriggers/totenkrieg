@@ -59,6 +59,8 @@ public partial class SupplyTruck : SupplyCarrier
     }
 
     public override void StopWork() { base.StopWork(); _dump = null; }
+    /// <summary>Putting its load on h where it stands, outside any loop.</summary>
+    public bool UnloadingOnto(SupplyHub h) => _dump == h;
 
     /// <summary>Stop here and put the whole load on the ground: onto the hub beside the truck if there is one, else as a new hub.
     /// Returns why not, or null.</summary>
