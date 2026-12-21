@@ -1,6 +1,6 @@
 # Totenkrieg — Design Document
 
-Dec 16, 2026 (updated Dec 19, 2026) · @SeanD · Project: The Game Studio · Status: Idea → Design Draft · Working title: Totenkrieg
+Dec 16, 2026 (updated Dec 20, 2026) · @SeanD · Project: The Game Studio · Status: Design Draft + playable greybox · Working title: Totenkrieg
 
 ## 1. Concept & Premise
 
@@ -30,6 +30,7 @@ Dec 16, 2026 (updated Dec 19, 2026) · @SeanD · Project: The Game Studio · Sta
   - Covers troop movement, airfield positioning and supply lines.
 - **Tactical layer:** real-time battles fought at the trench-section level.
 - A tactical battle covers one section: a 10 km × 10 km battlefield.
+- *Build:* only the tactical layer exists. A battle is won when every zombie is dead and no soldier is still infected, and lost when no soldier is alive or waiting to be saved.
 
 ## 5. Core Tactic: Bait Defenses
 
@@ -47,9 +48,116 @@ Dec 16, 2026 (updated Dec 19, 2026) · @SeanD · Project: The Game Studio · Sta
 
 ## 7. Mechanics Inventory
 
-Core systems the game is built from: sound, miasma, trenches, supply lines (trucks, runners), hospitals, artillery, zeppelin air support, biplanes, machine guns, flamethrowers, mud, weather, special zombies (“tanks”), and real tanks (human side).
+Core systems the game is built from: sound, miasma, trenches, barbed wire, supply, hospitals, artillery and mortars, zeppelin air support, biplanes, machine guns, flamethrowers, mud, weather, terrain, special zombies (“tanks”), and real tanks (human side).
 
-*Status:* every mechanic except special zombies (deferred), hospitals, biplanes and mud (named, not yet designed) has a first-pass design below; **Sound** is detailed in Section 8. Remaining gaps are in Open Questions.
+Each entry is the design. Where the playable build has it, a *Build* line says what is there now; numbers on those lines are provisional unless the text says the designer set them. Section 15 summarises what is built.
+
+### Supply
+
+- Everything a unit uses up (rounds, shells, flame fuel, wire, medical stores) is one thing: **supplies**. Kept deliberately coarse: one supply is 60 infantry rounds or 2 shells, not one bullet.
+- A unit that runs out stops firing but keeps its fire order, and starts again when resupplied.
+- **Trucks** haul from the depot on the safe edge to forward hubs, in loops the player sets, or unload where they stand.
+- **Forward supply hubs** are just piles of supplies wherever the trucks drop them off. The player marks, moves and removes them.
+  - A hub supplies every unit in its area, or only the units the player ties to it.
+- **Hub-to-hub transport (planned):** supplies also move between hubs, making the supply network more interconnected.
+- **Supply types (eventual goal):** differentiate supplies into separate kinds, in place of the single kind used now.
+- **Distribution teams** carry supplies from a hub to the units. Two appear with every new hub, at once, and leave with it.
+- **Runners:** a unit completely out of supplies sends a third of its men, up to 12, back to the nearest hub.
+- Trucks, teams and runners go round zombies. Zombies chase the ones they see, and hear truck engines.
+- *Build:* all of the above except hub-to-hub transport and supply types. Truck 1,000 supplies, distribution team 100, hub area 400 m. The depot never runs out. What else happens when supply lines are cut is still open.
+
+### Casualties and the wounded
+
+- A zombie attack wounds. A wounded soldier may be infected and turn into a zombie.
+- A man who goes down is dead outright, or lies where he fell, wounded or infected, until he dies, turns or is carried to a hospital.
+- Friendly fire causes casualties too. Dead gradually become more zombies.
+- *Build:* a soldier goes down after 3 wounds (militia 2). A first wound infects 35% of the time, and an infected man still on his feet turns after 12 s. Of those who go down, 40% are dead; half the rest are infected (turn after 1 minute) and half are not (die after 5 minutes). Uninfected dead do not rise.
+
+### Hospitals
+
+- Small front-line hospitals that work like supply hubs: stretcher parties go out to gather the men who are down.
+- The wounded are healed and returned to their units. The infected are put down, and never turn.
+- Hospitals require supplies.
+- *Build:* two ambulances, each of which deploys as a hospital with a tent and sends six stretcher parties to men within 400 m. Healing takes 4 minutes. An ambulance carries 200 supplies (healing a man costs 5, putting one down 1), refilled by trucks and hub teams; healing waits while it is empty.
+
+### Infantry companies
+
+- **Rifle:** the baseline. 200 men with Gewehr 98 rifles.
+- **Stormtroopers** (Sturmtruppen): the elite shock troops in chainmail and leather (see Section 3). MP18s, so they use supplies faster; much harder for zombies to hurt. There is no separate melee fighting by soldiers for now.
+- **Pioneers:** fight as riflemen, dig faster, lay barbed wire, strengthen trenches to the first upgrade tier and raise simple earth berms and ramparts.
+- **Militia:** old rifles, poor shots, less ammunition, easier to kill.
+- *Build:* 3 rifle companies and 1 each of the others (stormtroopers 120 men, pioneers 150, militia 200). Stormtroopers take a third of the damage and march faster. Pioneers dig in half the time and lay wire; trench upgrades and berms are not built.
+
+### Support units
+
+- **Mounted recon:** about 16 riders, much faster than infantry, very long sight, good-range rifle attacks.
+  - *Build:* sees 1,500 m, shoots to 600 m, only while halted.
+- **Snipers:** see and shoot farthest, quietly enough to thin the horde without drawing it, and can garrison. Once special zombies exist, snipers pick them first.
+  - *Build:* 2 teams of 2. Sight 1,800 m, range 1,200 m, heard about 300 m off (deliberately far quieter than a real rifle).
+- **Mortar teams:** lob bombs on an area.
+  - *Build:* 2 teams, each two mortars firing 6 bombs a minute apiece from 100 to 1,500 m; 15 s to set up after moving.
+- **Machine guns:** loud (a major sound source, see Section 8) and put out a lot of bullets to kill zombies.
+  - *Build:* MG08 teams, 450 rounds a minute, 1,200 m.
+- **Flamethrowers:** specialist teams. Fire kills outright, and burns corpses so the dead don’t rise as more zombies.
+  - *Build:* 2 teams of 2, 10 m narrow cone, one minute of flame before resupply.
+- More support types may be added.
+
+### Rifle and machine-gun fire
+
+- Realistic rates of fire and hit rates, high and based on period trials.
+- Every shot comes from a particular soldier and is visible as a tracer. Units count their kills.
+- *Build:* riflemen 10 aimed rounds a minute, hit chance 90% point blank, 43% at 200 m, 10% at 450 m (checked against the 1952 US Army ORO-T-160 trials).
+
+### Artillery
+
+- Realistic rate of fire and accuracy, to the same standard as rifle and machine-gun fire.
+- Two types: heavy and light indirect artillery.
+- Control (tentative): the player can select and aim individual guns, and can also create fire groups.
+- Shells don’t care whose side they land on: they hit your own men, the wounded, hospital patients and supplies on hubs.
+- Large artillery is modeled shot for shot in the sound system (Section 8).
+- *Build:* light field guns only (two batteries of four), aimed gun by gun or as a selection, at a point or an area, out to 5,500 m with range-dependent scatter. A shell knocks down every standing zombie in its blast (they crawl on) and digs a crater; it flattens buildings and trees. Guns do not hold fire near friendlies. Heavy artillery, saved fire groups and the realism pass on rate of fire are not built.
+
+### Orders and movement
+
+- Infantry companies can be given more complex behaviors than move / hold / fire:
+  - **Fire and advance:** a walking skirmish line, each man stopping to shoot on his own. Three staggered rows, 2 m/s. Advancing men never get closer than 50 yards to the zombies; the line halts and fires.
+  - **Fire and withdraw:** the same line falling back, facing the enemy.
+  - **Skirmish formation**
+- **Splitting:** the player can break part of a company off as a separate detachment, e.g. to garrison a building. Splitting is **by percentage** of the company, from a slider on the **unit card**. Detachments can rejoin.
+- Roads make everything on them faster, and units take the quickest way, by road when that saves time.
+- *Build:* all of the above. The skirmish line is the form fire and advance / withdraw takes; a separate skirmish formation order has not been made. Dragging lets several companies share one line. Ground that is crossed again and again wears to a visible track.
+
+### Trenches
+
+- Defensive positions that form lines across the map, placed by the player.
+- Infantry dig in; the more time they have, the further they can dig in.
+- Extra supplies can be used to board trenches, or even make them cement.
+- Being in a trench is a **position**, not a fire order. It is independent of hold fire / fire at will: a unit in a trench can be set to either, and occupying a trench does not change its fire order.
+- *Build:* the player drags a trench line or has a unit dig across its own front; digging takes 5 minutes to full depth. No boarding or cement yet, and no prepared trenches at the start.
+
+### Barbed wire
+
+- Laid by pioneers along a line the player drags. It slows zombies and costs supplies.
+- *Build:* 2 supplies a metre; zombies in the belt make 15% of their pace; soldiers and vehicles pass freely.
+
+### Buildings
+
+- Buildings are occupiable: infantry (including detachments split off a company) can garrison them and fire from the windows.
+- *Build:* infantry and MG teams, only when a building is clicked, and only if the whole unit fits. Walls negate half the zombies’ hits. Shelled-flat buildings throw the garrison out.
+
+### Engineers
+
+- Engineers build anything more than slightly advanced fortifications. They do not fight.
+- Things engineers can build:
+  - **Narrow gauge rail**
+- *Build:* not built.
+
+### Terrain and maps
+
+- Long, smooth, high hills rather than short bumpiness, with regions that differ, steep ground and defiles.
+- Slopes slow units, high ground sees and shoots better, and sound is shaped by the terrain.
+- Maps are greybox for now, with villages, chokepoints, ground variety and meaningful height.
+- *Build:* a new map from a seed each game: a river (some seeds have none) crossed only at bridges and fords, streams that can be waded slowly, woods, orchards, fields and hedges, villages, farmsteads and roads, ruins, and regions of flat lowland, gentle swells and hill country with ridges, knolls, plateaus and scarps.
 
 ### Miasma
 
@@ -57,25 +165,6 @@ Core systems the game is built from: sound, miasma, trenches, supply lines (truc
 - Drifts according to wind speed and direction.
 - Converts a portion of the troops it engulfs into normal zombies.
 - Effective gas mask doctrine reduces that portion.
-
-### Supply lines
-
-- Trucks and runners carry ammunition, generic supplies and artillery shells.
-- Ambulances carry the wounded.
-- Wounded are tracked as a number that starts at 0 and rises with continuing zombie attacks and friendly fire.
-- Wounded gradually become dead.
-- Dead gradually become more zombies.
-
-### Hospitals
-
-- Hospitals are part of the game, alongside the ambulances and wounded above. What they do is still to be designed.
-
-### Artillery
-
-- Realistic rate of fire and accuracy, to the same standard as rifle and machine-gun fire.
-- Two types: heavy and light indirect artillery.
-- Control (tentative): the player can select and aim individual guns, and can also create fire groups.
-- Large artillery is modeled shot for shot in the sound system (Section 8).
 
 ### Zeppelin air support
 
@@ -86,49 +175,10 @@ Core systems the game is built from: sound, miasma, trenches, supply lines (truc
 
 - Biplanes are part of the game. Their role is still to be designed.
 
-### Flamethrowers
-
-- Carried by specialist units (tentative).
-- Can burn corpses, so the dead don’t rise as more zombies (see Supply lines).
-
-### Sturmtruppen
-
-- The elite shock troops in chainmail and leather (see Section 3).
-
 ### Human tanks
 
 - Very high resistance to damage.
 - Armed with either machine guns or cannons.
-
-### Engineers
-
-- Engineers build anything more than slightly advanced fortifications. They do not fight.
-- Things engineers can build:
-  - **Narrow gauge rail**
-
-### Trenches
-
-- Defensive positions that form lines across the map.
-- Infantry dig in; the more time they have, the further they can dig in.
-- Extra supplies can be used to board trenches, or even make them cement.
-- Being in a trench is a **position**, not a fire order. It is independent of hold fire / fire at will: a unit in a trench can be set to either, and occupying a trench does not change its fire order.
-
-### Infantry companies: splitting
-
-- Companies are splittable: the player can break part of a company off as a separate detachment, e.g. to garrison a building.
-- Splitting is **by percentage** of the company.
-- UI: selecting a company pops up a **unit card**. The card has a **Split** button; pressing it opens a **slider** to choose the percentage to break off.
-
-### Infantry companies: behaviors
-
-- Infantry companies can be given more complex behaviors than move / hold / fire:
-  - **Skirmish formation**
-  - **Fire and advance**
-  - **Fire and withdraw**
-
-### Buildings
-
-- Buildings are occupiable: infantry (including detachments split off a company) can garrison them and fire from the windows.
 
 ### Mud
 
@@ -138,22 +188,21 @@ Core systems the game is built from: sound, miasma, trenches, supply lines (truc
 
 - Weather will be included eventually. Not part of the current milestone.
 
-### Machine guns
-
-- Loud (a major sound source, see Section 8) and put out a lot of bullets to kill zombies.
-
 ### Zombies (base)
 
-- Move at a gradual shuffle, about 3 mph (about 1.3 m/s).
-- Gait (added Dec 19, 2026): a lurching walk that veers either side of the way; bodies take up space; a horde closes on a wide front and arrives in waves.
-- Idle behavior: zombies are no longer "locked" in place until they hear something. With no sound pulling them, they **wander vaguely, with a slight bias toward the safe edge** of the map (see Section 13).
+- Move at a gradual shuffle. Originally about 3 mph (1.3 m/s); raised to 2.5 m/s at the designer’s request so the horde arrives in a playable time.
+- Gait: a lurching walk that veers either side of the way; bodies take up space; a horde closes on a wide front and arrives in waves.
+- With no sound pulling them, they **wander vaguely, with a slight bias toward the safe edge** of the map (see Section 13).
 - Combat: a zombie that reaches a soldier makes a melee attack that wounds that soldier. The wounded soldier may turn into a zombie.
+- **Crawlers:** a zombie killed the first time falls and crawls on before it dies for good.
+  - *Build:* half pace, three times as many hits to kill, harder to spot behind folds and banks. Only a dead crawler leaves a corpse.
 
 ### Vision and fog of war
 
 - Fog of war exists.
 - Vision is blocked by terrain, forest, buildings, ruins, miasma, fog, smoke and similar obstructions.
 - Zeppelins give line of sight (see Zeppelin air support).
+- *Build:* infantry see 600 m over open ground; terrain, forest, buildings, hedges and corpse piles block sight. Miasma, fog, smoke and zeppelins are not built.
 
 ## 8. Sound System (Core Mechanic)
 
@@ -164,6 +213,7 @@ Core systems the game is built from: sound, miasma, trenches, supply lines (truc
 - Sounds are modeled as **whole activities** with a duration and a volume — e.g., “MG firing” or “squad firing” — rather than as individual discrete shots.
 - **Exception:** large artillery is modeled shot-for-shot, specifically so each individual shell visibly ripples through the horde’s movement/recalculation.
 - Sound volumes are tied to real-world values for the actual sources.
+- *Build:* all of the above. Sources are rifle, MG, gun and mortar fire, shell and bomb bursts, flamethrowers, truck engines and marching men. Levels that depart from real values or are estimates say so in their data file. Terrain muffles sound and high ground carries it farther.
 
 ## 9. Scale, Density & Horde Simulation
 
@@ -177,20 +227,18 @@ Core systems the game is built from: sound, miasma, trenches, supply lines (truc
   - These are *even-distribution* baselines. Because the sound system concentrates zombies toward noise sources, the actual experienced horde density at a bait point will be far higher than these averages suggest.
 - At 5 m flow-field cell resolution, a 10 km map works out to a 2,000 × 2,000 cell grid.
 
-## 10. Technical Architecture — Options Under Consideration
+## 10. Technical Architecture
 
-*For whoever picks this up for implementation: the items below are candidate approaches discussed during design, not final technical decisions. Treat this as a starting menu to prototype and benchmark against, not as a locked spec.*
+*The items below began as candidate approaches. This records which the build uses; it is still open to change.*
 
-- **Engine:** Godot.
-- **Asset construction:** Blender.
-
-* A single combined flow field pointing toward the loudest sound, rather than one separate field per sound source/destination (cheaper to maintain).
-* Event-driven updates: recompute when a sound event starts, with a slower full recompute on a fixed timer as a baseline refresh.
-* Spatial grids for attack resolution and collision detection.
-* GPU compute as a path for large-scale simulation.
-* Zombie animation via vertex animation textures: animations authored in Blender, baked into textures, and played on the GPU across instanced zombies, instead of running a full skeleton per zombie.
-* Level-of-detail simulation: detailed per-unit simulation near active fighting, coarser group-level simulation for zombies far from the action.
-* Reference points (scale/approach references only — neither is documented methodology):
+- **Engine:** Godot 4.7.2 (.NET), game code in C#.
+- **Assets:** greybox shapes made in code. Blender remains the plan for real assets; none are made yet.
+- **In use:**
+  - A single combined flow field toward the loudest sound (25 m cells), rather than one field per source.
+  - Spatial grids for attack resolution and collision detection.
+  - Zombie logic on all CPU cores, instanced drawing and two levels of detail. Tested with 120,000 zombies on a laptop with integrated graphics; room for 150,000.
+- **Still options:** GPU compute for the simulation, vertex animation textures from Blender, and coarser group-level simulation far from the fighting.
+- Reference points (scale/approach references only — neither is documented methodology):
   - *A Million Orcs* claims 1M+ individually simulated units. No public technical writeup exists; what’s available is scattered across its Discord devlogs and social media (Instagram, TikTok, YouTube Shorts/Reels).
   - *They Are Billions* runs on a custom engine and simulates roughly 20,000 units.
 
@@ -212,13 +260,15 @@ Core systems the game is built from: sound, miasma, trenches, supply lines (truc
 
 ## 13. First Level
 
-- One section (10 km × 10 km). Keep the current size.
-- 10,000 zombies.
-- Player units: 6 squads of 200 riflemen each, 4 MG teams, and 2 light artillery batteries of four pieces each.
-- **Map detail:** a more detailed map with roads, villages, forests, fields and hedgerows. Template: *Steel Division* maps (reference screenshot supplied by the designer: a road network meeting at a central village, patchwork fields, scattered forests and tree lines).
-- **Deployment (for now):** troops start at the "safe" edge of the map and must be advanced inward. Zombies wander with a slight bias toward that same edge (see Zombies (base)).
-- Win: all zombies dead.
-- Loss: all soldiers dead.
+- One section (10 km × 10 km), a new generated map each game (see Terrain and maps).
+- **Horde:** 50,000 zombies at the start, spread unevenly east of the troops and thinning westward, plus about 1,000 a minute walking in along the east, north and south edges.
+- **Player units:**
+  - Infantry: 3 rifle companies (200 each), 1 stormtrooper (120), 1 pioneer (150), 1 militia (200).
+  - 4 MG teams, 2 light artillery batteries of four guns each, 2 mortar teams, 2 sniper teams, 2 flamethrower teams, 1 recon troop.
+  - 2 ambulances and 6 supply trucks. Distribution teams come with each hub the player makes.
+- **Deployment (for now):** troops start at the “safe” edge of the map and must be advanced inward.
+- Win: all zombies dead. Loss: all soldiers dead.
+- The original brief was 10,000 zombies against 6 rifle squads of 200, 4 MG teams and 2 light batteries, on a hand-built map with *Steel Division* maps as the template. That hand-built map is kept for automated checks.
 
 ## 14. Open Questions
 
@@ -226,31 +276,35 @@ The first three items are parked for now.
 
 - Special zombie (“tank”) roster: deferred, saved for later.
 - Miasma: where it comes from, and whether the player can clear it.
-- Supply lines: what happens when they are cut.
-- Hospitals: what they do, and how they relate to ambulances and the wounded.
+- Supply lines: what further happens when they are cut.
+- Hub-to-hub transport: how routes are set and who carries along them.
+- Supply types: which kinds there are.
 - Biplanes: what they are for, and how they differ from zeppelins.
 - Mud: where it appears and what it affects.
 
-## 15. Build Status (Dec 19, 2026)
+## 15. Build Status (Dec 20, 2026)
 
 **Built**
 
-- Sound-driven horde, trenches as a position, digging deeper over time, building garrisons, company splitting and rejoining, fire and advance, fire and withdraw.
-- Supply trucks, hubs, distribution teams and runners.
-- Fog of war, with vision blocked by terrain, forest, buildings, hedges and corpse piles.
-- A 10 km map with roads, villages, forests, fields and hedgerows, and a safe-edge start. More map detail is wanted.
+- Sound-driven horde at full scale, with wandering, gait, crowding and crawlers.
+- Rifle, stormtrooper, pioneer and militia companies; MG teams, light guns, mortars, snipers, flamethrowers and mounted recon.
+- Trenches, barbed wire, building garrisons, company splitting and rejoining, fire and advance / withdraw, roads and worn ground.
+- Supply: depot, trucks, forward hubs, distribution teams and runners.
+- Casualties, forward hospitals, and artillery friendly fire.
+- Fog of war, and generated maps with water, woods, settlements, roads and topography.
 
 **Partly built**
 
-- Casualties: infected soldiers turn into zombies. Wounded do not yet die over time, and uninfected dead do not rise.
-- Artillery: light guns only, without the realism pass or heavy artillery.
+- Artillery: light guns only, without the realism pass on rate of fire, fire groups or heavy artillery.
+- Pioneers: no trench upgrades or berms.
+- Dead becoming zombies: the infected turn, but uninfected dead do not rise.
+- Vision: nothing yet for miasma, fog or smoke.
 
 **Not built**
 
-- Strategic layer and campaign, miasma and gas masks, weather, mud, boarded or concrete trenches, ambulances, hospitals, friendly fire.
-- Flamethrowers, Sturmtruppen, human tanks, zeppelins, biplanes, special zombies, skirmish formation.
-
-**Where the build differs from this document**
-
-- First level horde: 50,000 zombies at the start and about 1,000 more a minute from the east, north and south edges in the build, 10,000 in Section 13.
-- Zombie speed: 2.5 m/s when pursuing (0.8 m/s wandering) in the build, about 1.3 m/s in Section 7.
+- Strategic layer and campaign.
+- Miasma and gas masks, weather, mud.
+- Boarded or concrete trenches, engineers, narrow gauge rail.
+- Hub-to-hub supply transport and differentiated supplies.
+- Human tanks, zeppelins, biplanes, special zombies.
+- Real art, animation and Blender assets.
