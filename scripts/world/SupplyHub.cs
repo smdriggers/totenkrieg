@@ -47,7 +47,7 @@ public partial class SupplyHub : Node3D
         _label = new Label3D
         {
             Name = "Marker", Text = HubName, Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, FixedSize = true, NoDepthTest = true,
-            PixelSize = 0.0011f, FontSize = 26, OutlineSize = 8, Position = new Vector3(0, 8f, 0), Modulate = new Color(1f, 0.85f, 0.5f)
+            PixelSize = 0.0011f, FontSize = 22, OutlineSize = 6, Position = new Vector3(0, 8f, 0), Modulate = new Color(1f, 0.85f, 0.5f)
         };
         AddChild(_label);
     }
@@ -57,7 +57,7 @@ public partial class SupplyHub : Node3D
         if (Engine.IsEditorHint() || Battle.I == null || _label == null) return;
         int show = Mathf.Min(MaxCrates, Mathf.CeilToInt(Stock / Mathf.Max(1f, Settings.PointsPerCrate)));
         for (int k = 0; k < _crates.Count; k++) _crates[k].Visible = k < show;
-        _label.Text = $"{HubName}  {(Stock < SupplyHub.Least ? "empty" : $"{Stock:N0}")}\n{Workers<SupplyTruck>()} truck(s)  {Workers<SupplyTeam>()} team(s)" + (Restricted ? "\n" + TiedText() : "");
+        _label.Text = $"{HubName}: {(Stock < SupplyHub.Least ? "empty" : $"{Stock:N0}")}" + (Restricted ? " (reserved)" : "");
     }
 
     // ---------------------------------------------------------------- stock
@@ -147,6 +147,24 @@ public partial class SupplyHub : Node3D
         b.AddChild(h);
         b.QueueTeams(h);
         return h;
+    }
+
+    /// <summary>Why this hub can't be moved to p (null: it can).</summary>
+    public string MoveProblem(Vector2 p)
+    {
+        foreach (var h in All()) if (h != this && (h.Pos - p).Length() <= Settings.MergeM) return $"{h.HubName} is already there";
+        return Problem(p);
+    }
+
+    /// <summary>Shift the pile and what is on it to p (check MoveProblem first). Its trucks and teams make for the new place.</summary>
+    public void MoveTo(Vector2 p)
+    {
+        GlobalPosition = new Vector3(p.X, Terrain.Instance.HeightAt(p.X, p.Y), p.Y);
+        foreach (var u in Battle.I.Units)
+        {
+            if (u is SupplyTruck t && t.UnloadingOnto(this)) t.StopWork();
+            else if (u is SupplyCarrier c && c.Hub == this) c.Assign(this);
+        }
     }
 
     /// <summary>Take the hub off the map, with whatever is on it. Trucks and teams assigned to it stop work.</summary>

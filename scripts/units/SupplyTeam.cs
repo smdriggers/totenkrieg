@@ -33,6 +33,8 @@ public partial class SupplyTeam : SupplyCarrier
     }
 
     protected override float PortraitCrewM => 1.2f;
+    // standing at its hub it would only pile more words on the hub's
+    protected override bool QuietLabel => Working && _job == Job.AtHub && !Selected;
 
     protected override void BuildWeapon()
     {
@@ -127,13 +129,14 @@ public partial class SupplyTeam : SupplyCarrier
     /// <summary>Done with a unit (or it is gone): on to the next with what is left, or back for more.</summary>
     void NextOrBack(double now)
     {
-        if (Cargo >= SupplyHub.Least && StoreLeft >= Stats.ReloadBelow && SetOut(now)) return;
+        // out in the field it hands out until the cart is empty, to whoever has room, however little they are short
+        if (Cargo >= SupplyHub.Least && SetOut(now, topUp: true)) return;
         GoToHub();
     }
 
-    bool SetOut(double now)
+    bool SetOut(double now, bool topUp = false)
     {
-        var u = Neediest(now);
+        var u = Neediest(now, topUp);
         if (u == null) return false;
         SetOutTo(u, now);
         return true;
@@ -147,15 +150,16 @@ public partial class SupplyTeam : SupplyCarrier
     bool InNeed(Unit u) => u != null && IsInstanceValid(u) && u.Active && u.AliveSoldiers > 0 && u.UsesSupplies && MaySupply(u) && u.MaxAmmo - u.Ammo >= 1f;
     bool InArea(Unit u) => u.DistanceToSoldiers(Hub.Pos) <= SupplyHub.Settings.ServiceRadiusM;
 
-    /// <summary>The unit in the hub's area with the smallest share of its ammunition, counting what other teams are already bringing it.</summary>
-    Unit Neediest(double now)
+    /// <summary>The unit in the hub's area with the smallest share of its ammunition, counting what other teams are already bringing it.
+    /// Setting out from the hub it only looks at units below DeliverBelow; topping up, at any with room for a whole supply.</summary>
+    Unit Neediest(double now, bool topUp)
     {
-        Unit best = null; float bl = Stats.DeliverBelow;
+        Unit best = null; float bl = topUp ? 1f : Stats.DeliverBelow;
         foreach (var u in Battle.I.Units)
         {
             if (!InNeed(u) || (u == _skip && now < _skipUntil)) continue;
             float left = u.StoreLeft;
-            if (left >= bl) continue;
+            if (left >= bl || (topUp && u.MaxAmmo - u.Ammo < u.Stats.RoundsPerSupply)) continue;
             foreach (var o in Battle.I.Units)
                 if (o != this && o is SupplyTeam t && t.AliveSoldiers > 0 && t.Delivering == u) left += t.Cargo / Mathf.Max(0.001f, u.MaxAmmo / Mathf.Max(0.001f, u.Stats.RoundsPerSupply));
             if (left < bl && InArea(u)) { bl = left; best = u; }

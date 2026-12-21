@@ -83,7 +83,7 @@ public partial class Terrain : Node3D
     /// <summary>A generated map's ground before the water has cut into it: falling the way the water runs, with hills.</summary>
     float Natural(float x, float z) =>
         _plateau - _tilt * (x * River.Fall.X + z * River.Fall.Y) + _hills.GetNoise2D(x, z) * _hillAmp * Topography.HillScale(x, z)
-        + _detail.GetNoise2D(x, z) * _detailAmp + Topography.Raise(x, z);
+        + _detail.GetNoise2D(x, z) * _detailAmp + Topography.Raise(x, z) + Topography.Swell(x, z);
 
     float Raw(float x, float z)
     {

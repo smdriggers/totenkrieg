@@ -64,7 +64,7 @@ public partial class ArtilleryGun : Unit
             {
                 var zp = horde.PosOf(z);
                 float d2 = (zp - Anchor).LengthSquared();
-                if (d2 < s.MinRangeM * s.MinRangeM || d2 >= best || !vis.IsVisible(zp.X, zp.Y)) continue;
+                if (d2 < s.MinRangeM * s.MinRangeM || d2 >= best || !horde.Seen(z, vis)) continue;
                 best = d2; willPos = zp; haveWill = true;
             }
         }
@@ -101,8 +101,10 @@ public partial class ArtilleryGun : Unit
             var pos = new Vector3(p.X, T.HeightAt(p.X, p.Y) + 0.5f, p.Y);
             if (s.BurstSound != null) sound.Pulse(pos, s.BurstSound);
             horde.InRadius(p, s.BlastRadiusM, _blast);
-            foreach (var z in _blast) if (rng.Randf() < s.BlastKillChance) horde.Damage(z, 9999f);
+            // a shell takes the legs from under anything standing; one already crawling may be finished off
+            foreach (var z in _blast) if (!horde.IsCrawler(z) || rng.Randf() < s.BlastKillChance) Shoot(z, 9999f);
             Battle.I.Flash(pos, s.BlastRadiusM);
+            Battle.I.ShellOwnSide(p, s);       // before anything it flattens: a house still shelters those in it
             if (s.BlastWrecks) Battle.I.Devastate(p, s.BlastRadiusM);
             else Relief.AddCrater(p.X, p.Y, LittleCraterM, LittleCraterDeepM);
         }

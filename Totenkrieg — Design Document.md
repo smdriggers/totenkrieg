@@ -100,6 +100,12 @@ Core systems the game is built from: sound, miasma, trenches, supply lines (truc
 - Very high resistance to damage.
 - Armed with either machine guns or cannons.
 
+### Engineers
+
+- Engineers build anything more than slightly advanced fortifications. They do not fight.
+- Things engineers can build:
+  - **Narrow gauge rail**
+
 ### Trenches
 
 - Defensive positions that form lines across the map.

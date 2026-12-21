@@ -194,7 +194,7 @@ public partial class Unit
         foreach (var i in _near)
         {
             var z = horde.PosOf(i);
-            if ((z - pos).Dot(fwd) > 0f && vis.IsVisible(z.X, z.Y)) return true;
+            if ((z - pos).Dot(fwd) > 0f && horde.Seen(i, vis)) return true;
         }
         return false;
     }
@@ -209,8 +209,7 @@ public partial class Unit
         bool shooting = false, firing = Fire != FireOrder.HoldFire;
         _bAimT -= dt;
         if (_bAimT <= 0f) { _bAimT = 0.5f; FindTargets(); }
-        var T = Terrain.Instance; var rng = Battle.I.Rng;
-        int tracers = 0;
+        var rng = Battle.I.Rng;
         for (int k = 0; k < Ids.Length; k++)
         {
             int id = Ids[k];
@@ -225,12 +224,9 @@ public partial class Unit
                     for (int b = Burst; b > 0 && Ammo >= 1f && PickTarget(m, from, out int z, out var aim); b--)
                     {
                         m.Fired = true; shooting = true; RoundsFired++; Ammo -= 1f;
-                        if (tracers < 2 && rng.Randf() < 0.15f)
-                        {
-                            tracers++;
-                            Battle.I.AddTracer(new Vector3(from.X, T.HeightAt(from.X, from.Y) + 1.4f, from.Y), new Vector3(aim.X, T.HeightAt(aim.X, aim.Y) + 1f, aim.Y));
-                        }
-                        if (z >= 0 && rng.Randf() < _stats.HitChanceAt((aim - from).Length()) * Topography.PlungeScale(from, aim)) horde.Damage(z, _stats.Damage);
+                        bool hit = z >= 0 && rng.Randf() < _stats.HitChanceAt((aim - from).Length()) * Topography.PlungeScale(from, aim);
+                        Tracer(from, aim, z >= 0 && !hit);
+                        if (hit) Shoot(z, _stats.Damage);
                     }
                 }
                 if (m.Stop <= 0f) m.Walk = WalkS * rng.RandfRange(0.7f, 1.3f);
@@ -278,7 +274,7 @@ public partial class Unit
             {
                 if (s.Targets.Count >= MaxClearTargets) break;
                 var p = horde.PosOf(i);
-                if (vis.IsVisible(p.X, p.Y) && vis.ShotClear(at.X, at.Y, p.X, p.Y, out _)) s.Targets.Add(i);
+                if (horde.Seen(i, vis) && vis.ShotClear(at.X, at.Y, p.X, p.Y, out _)) s.Targets.Add(i);
             }
         }
         Targets.Clear();

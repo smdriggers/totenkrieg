@@ -2,8 +2,8 @@ using System.Collections.Generic;
 using Godot;
 
 /// <summary>
-/// The shape of the land and what it does. A generated map has regions of flat lowland and of broken hill country, and landforms
-/// of several kinds on them. On every map slopes slow whoever climbs them, ground too steep for wheels stops vehicles off the
+/// The shape of the land and what it does. A generated map has regions of flat lowland, of gently swelling ground and of broken
+/// hill country, and landforms of several kinds on them. On every map slopes slow whoever climbs them, ground too steep for wheels stops vehicles off the
 /// roads, and ground that stands above its surroundings sees farther, shoots farther and is heard farther.
 /// </summary>
 public static class Topography
@@ -20,14 +20,18 @@ public static class Topography
     }
 
     public static readonly List<Form> Forms = new();
-    static FastNoiseLite _regions;
+    static FastNoiseLite _regions, _swellWhere, _swells;
 
-    public static void Reset() { Forms.Clear(); _regions = null; }
+    public static void Reset() { Forms.Clear(); _regions = _swellWhere = _swells = null; }
 
     // ---------------------------------------------------------------- regions
 
-    public static void SetRegions(int seed) =>
+    public static void SetRegions(int seed)
+    {
         _regions = new FastNoiseLite { NoiseType = FastNoiseLite.NoiseTypeEnum.SimplexSmooth, Seed = seed + 91, Frequency = 1f / 3500f, FractalOctaves = 2 };
+        _swellWhere = new FastNoiseLite { NoiseType = FastNoiseLite.NoiseTypeEnum.SimplexSmooth, Seed = seed + 143, Frequency = 1f / 2500f, FractalOctaves = 1 };
+        _swells = new FastNoiseLite { NoiseType = FastNoiseLite.NoiseTypeEnum.SimplexSmooth, Seed = seed + 197, Frequency = 1f / SwellWaveM, FractalOctaves = 1 };
+    }
 
     /// <summary>0 in flat lowland, 1 in broken hill country.</summary>
     public static float Roughness(float x, float z)
@@ -41,6 +45,21 @@ public static class Topography
 
     /// <summary>PLACEHOLDER: what the rolling hills' height is multiplied by here.</summary>
     public static float HillScale(float x, float z) => Mathf.Lerp(0.25f, 1.6f, Roughness(x, z));
+
+    // ---------------------------------------------------------------- swells
+
+    const float SwellWaveM = 650f, SwellM = 10f;     // PLACEHOLDERS: how far apart the swells are, and how high (at most) either way
+
+    /// <summary>0 where the ground isn't lowland, or is the half of it left flat; 1 where it swells.</summary>
+    public static float Swelling(float x, float z) => _swellWhere == null ? 0f :
+        (1f - Mathf.SmoothStep(0.25f, 0.55f, Roughness(x, z))) * Mathf.SmoothStep(-0.08f, 0.08f, _swellWhere.GetNoise2D(x, z));
+
+    /// <summary>How far the swells lift (or drop) the ground here.</summary>
+    public static float Swell(float x, float z)
+    {
+        float w = Swelling(x, z);
+        return w > 0f ? _swells.GetNoise2D(x, z) * SwellM * w : 0f;
+    }
 
     // ---------------------------------------------------------------- landforms
 

@@ -18,6 +18,7 @@ public class Vision
     public float GroundEyeM = 12f;         // eye height used only to decide which ground is lit (zombies still use EyeHeightM)
     public float EyeHeightM = 1.7f;        // soldier eye height
     public float TargetHeightM = 1.0f;     // how high up a zombie must be seen to count as visible
+    public float CrawlerHeightM = 0.3f;    // the same for one crawling
     public float ForestHeightM = 12f;      // trees block sight at this height
     public float HedgeHeightM = 1.8f;
     public float CloseSeeM = 30f;          // zombies this close to a soldier are always seen, even in a dip
@@ -186,12 +187,14 @@ public class Vision
             }
     }
 
-    public bool IsVisible(float x, float z)
+    /// <summary>Whether a zombie at (x,z) can be seen; low: a crawler, which more easily lies out of sight.</summary>
+    public bool IsVisible(float x, float z, bool low = false)
     {
         if (!Enabled) return true;
         int i = (int)((x + _half) / Cell), j = (int)((z + _half) / Cell);
         if (i < 0 || j < 0 || i >= _n || j >= _n) return false;
-        return (Visible[j * _n + i] & 1) != 0;     // bit 1: a zombie standing there could be seen (bit 2 alone: only the bare ground)
+        // bit 1: a zombie standing there could be seen, bit 4: one crawling there too (bit 2 alone: only the bare ground)
+        return (Visible[j * _n + i] & (low ? 4 : 1)) != 0;
     }
 
     /// <summary>True if a forest/building (>= 2 m) lies between two nearby points. Hedges (1.8 m) don't stop a zombie seeing.</summary>
@@ -323,10 +326,10 @@ public class Vision
                 int ci = vi + di, cj = vj + dj;
                 if (ci < 0 || cj < 0 || ci >= _n || cj >= _n) continue;
                 float dd = Mathf.Sqrt(di * di + dj * dj) * Cell;
-                byte cv = dd <= CloseSeeM ? (byte)3 : (dd <= CloseGroundM ? (byte)2 : (byte)0);
+                byte cv = dd <= CloseSeeM ? (byte)7 : (dd <= CloseGroundM ? (byte)2 : (byte)0);
                 if (cv > vis[cj * _n + ci]) vis[cj * _n + ci] = cv;
             }
-        vis[vc] = 3;
+        vis[vc] = 7;
         for (int r = 0; r < rays; r++)
         {
             float a = r * Mathf.Tau / rays, dx = Mathf.Cos(a), dz = Mathf.Sin(a);
@@ -345,7 +348,7 @@ public class Vision
                 // the ground is lit wherever its surface can be seen (so dips look right); a zombie needs its body (TargetHeightM) in view too
                 // (bit 2, the lit ground, is judged from an elevated eye so hollows read as seen, as they would from a rise or a hat brim)
                 float aGr = (g - eyeG) / d;
-                byte vv = aT >= maxA ? (byte)3 : (aGr >= maxG ? (byte)2 : (byte)0);
+                byte vv = (g + CrawlerHeightM - eye) / d >= maxA ? (byte)7 : aT >= maxA ? (byte)3 : (aGr >= maxG ? (byte)2 : (byte)0);
                 if (vv > vis[c]) vis[c] = vv;
                 float aTopG = (top - eyeG) / d;
                 if (aTopG > maxG) maxG = aTopG;

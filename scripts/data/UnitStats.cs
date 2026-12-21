@@ -66,7 +66,7 @@ public partial class UnitStats : Resource
     /// <summary>PLACEHOLDER: at short range the scatter never falls below this share of ScatterM.</summary>
     [Export] public float ScatterNearShare { get; set; } = 0.4f;
     [Export] public float BlastRadiusM { get; set; } = 12f;
-    /// <summary>Chance each zombie inside the blast radius is killed.</summary>
+    /// <summary>Chance a crawler inside the blast radius is finished off. Standing zombies there are always knocked down.</summary>
     [Export] public float BlastKillChance { get; set; } = 0.85f;
     [Export] public SoundProfile BurstSound { get; set; }
     /// <summary>Whether a burst digs a full crater and knocks down what stands in it; otherwise it only leaves a little hole.</summary>
@@ -95,8 +95,6 @@ public partial class UnitStats : Resource
     [Export] public float UnloadRatePerS { get; set; } = 50f;
     /// <summary>PLACEHOLDER: a hub's distribution teams go to units with less than this share of their ammunition left.</summary>
     [Export] public float DeliverBelow { get; set; } = 0.8f;
-    /// <summary>PLACEHOLDER: after a delivery, a team with less than this share of its load left goes back to the hub instead of on to the next unit.</summary>
-    [Export] public float ReloadBelow { get; set; } = 0.2f;
 
     [ExportGroup("Survivability (melee wounds)")]
     /// <summary>PLACEHOLDER: zombie hits needed to put a soldier down.</summary>

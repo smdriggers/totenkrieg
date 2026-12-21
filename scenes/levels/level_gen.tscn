@@ -227,14 +227,14 @@ transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, -476
 script = ExtResource("co_ambulance_s")
 Stats = ExtResource("co_ambulance_r")
 UnitName = "Ambulance 1"
-SoldierCount = 8
+SoldierCount = 14
 
 [node name="Ambulance_2" type="Node3D" parent="Units"]
 transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, -4760, 0, 160)
 script = ExtResource("co_ambulance_s")
 Stats = ExtResource("co_ambulance_r")
 UnitName = "Ambulance 2"
-SoldierCount = 8
+SoldierCount = 14
 
 [node name="MG_1" type="Node3D" parent="Units" unique_id=1430578062]
 transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, -4670, 0, -190)
