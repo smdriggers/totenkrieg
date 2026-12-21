@@ -80,7 +80,7 @@ public partial class Flamethrower : Unit
                     foreach (var i in _near)
                     {
                         var to = horde.PosOf(i) - Anchor; float l = to.Length();
-                        if ((l < 1.5f || to.Dot(_aim) >= cos * l) && horde.Damage(i, 9999f)) Burned++;
+                        if ((l < 1.5f || to.Dot(_aim) >= cos * l) && horde.Burn(i)) Burned++;
                     }
                     for (float d = 2f; d <= ReachM; d += 2f) { var p = Anchor + _aim * d; Relief.Burn(p.X, p.Y, Mathf.Max(1.5f, d * Mathf.Tan(HalfAngle))); }
                 }

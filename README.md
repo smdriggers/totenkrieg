@@ -98,6 +98,8 @@ Ctrl+A and box selection leave out trucks and teams that are working for a hub (
 
 **Marching.** Men on foot are heard while they walk: a 200-man squad about 200 m off over open ground, a handful little further than zombies can see (60 m). Woods and villages cut both short. `data/sound_footsteps.tres`, PLACEHOLDER.
 
+**Crawlers.** A zombie killed the first time falls and crawls on at half its pace, and takes three times as many hits to kill. Only a dead crawler leaves a corpse, so that is when the mounds grow. A shell that would kill a standing zombie only knocks it down too, but fire kills outright: a flamethrower leaves no crawlers. `CrawlerHitsMul` and `CrawlerSpeedMul` in `ZombieStats`.
+
 **How zombies move.** They lurch, veering up to 35 degrees either side of their way and quickening and slowing as they go. They take up room: none stand closer than 0.7 m, so crowds spread, clog gaps and press round walls, and only so many can get at one soldier. Far from a noise each slants off the direct way, so a crowd closes on a wide front, and those that started near each other press on and hang back together, so it arrives in waves. Numbers: "gait and crowding" in `ZombieStats`, all PLACEHOLDER.
 
 **Fog of war:** units see up to their vision range (600 m placeholder) unless terrain relief, forest (12 m), buildings or hedges (1.8 m) block the line. Zombies you can't see are hidden and units won't shoot them; unseen ground is darkened. Sight is swept from several viewpoints per unit on a worker thread.

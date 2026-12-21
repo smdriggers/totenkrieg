@@ -18,6 +18,8 @@ public partial class Horde : Node3D
 
     float[] X, Z, Hp, Atk, Jx, Jz, Spd, Lx, Lz;   // Lx,Lz: last sound heard (the spot to keep shambling to)
     bool[] HasLast;
+    bool[] Crawler;         // shot down once: crawls on, and the next death is the last
+    float[] CDx, CDz;       // which way a crawler's head points (it is drawn lying that way)
     float[] Surge;          // where in the surge cycle it is: shared by those that started near each other
     float[] PX, PZ;     // where it was before its last step: a wanderer is drawn gliding from there, not hopping every eighth step
     float[] StuckT, DetourT, DetX, DetZ, Gx, Gz, FieldT;
@@ -54,6 +56,7 @@ public partial class Horde : Node3D
         PX = new float[Capacity]; PZ = new float[Capacity];
         Surge = new float[Capacity];
         Lx = new float[Capacity]; Lz = new float[Capacity]; HasLast = new bool[Capacity];
+        Crawler = new bool[Capacity]; CDx = new float[Capacity]; CDz = new float[Capacity];
         Tgt = new int[Capacity]; SeekT = new float[Capacity];
         Gx = new float[Capacity]; Gz = new float[Capacity]; FieldT = new float[Capacity];
         WanderT = new float[Capacity]; WdX = new float[Capacity]; WdZ = new float[Capacity];
@@ -83,6 +86,7 @@ public partial class Horde : Node3D
             i = _high++;
         }
         WanderT[i] = Rng.Randf() * Stats.WanderLegMaxS; WdX[i] = 0f; WdZ[i] = 0f;
+        Crawler[i] = false;
         HasLast[i] = false; Wake[i] = 0f; Heard[i] = false; SteerT[i] = Rng.Randf() * 0.5f; SCos[i] = 1f; SSin[i] = 0f; GF[i] = 1f; Tgt[i] = -1; SeekT[i] = Rng.Randf() * 0.5f; StuckT[i] = 0f; DetourT[i] = 0f; FieldT[i] = 0f;
         X[i] = x; Z[i] = z; PX[i] = x; PZ[i] = z; Surge[i] = Patch(x, z) * Mathf.Tau; Hp[i] = Stats.HitPoints; Atk[i] = Rng.Randf() * Stats.AttackIntervalS; Mode[i] = 1;
         float a = Rng.Randf() * Mathf.Tau, r = Mathf.Sqrt(Rng.Randf()) * Stats.TargetJitterM;
@@ -144,15 +148,41 @@ public partial class Horde : Node3D
     public bool IsAlive(int i) => i >= 0 && i < _high && Mode[i] != 0;
     public Vector2 PosOf(int i) => new(X[i], Z[i]);
 
-    /// <summary>Apply damage; returns true if the zombie died.</summary>
+    public bool IsCrawler(int i) => IsAlive(i) && Crawler[i];
+
+    /// <summary>Apply damage; returns true if the zombie died for good. The first time it would die it falls and becomes a
+    /// crawler instead (what is left over of the blow is lost).</summary>
     public bool Damage(int i, float dmg)
     {
         if (Mode[i] == 0) return false;
         Hp[i] -= dmg;
         if (Hp[i] > 0f) return false;
+        if (!Crawler[i]) { Fall(i); return false; }
+        Die(i);
+        return true;
+    }
+
+    /// <summary>Fire kills outright, standing or crawling: no crawler is left of a burned zombie. True if there was one to burn.</summary>
+    public bool Burn(int i)
+    {
+        if (Mode[i] == 0) return false;
+        Die(i);
+        return true;
+    }
+
+    void Die(int i)
+    {
         Mode[i] = 0; Alive--; _free.Push(i);
         Relief.AddPile(X[i], Z[i]);
-        return true;
+    }
+
+    void Fall(int i)
+    {
+        Crawler[i] = true;
+        Hp[i] = Stats.HitPoints * Stats.CrawlerHitsMul;
+        Spd[i] *= Stats.CrawlerSpeedMul;
+        float a = Rng.Randf() * Mathf.Tau;      // it goes down any old way, and turns as it crawls off
+        CDx[i] = Mathf.Cos(a); CDz[i] = Mathf.Sin(a);
     }
 
     // ------------------------------------------------------------------ simulation
@@ -310,6 +340,7 @@ public partial class Horde : Node3D
         if (s >= 0)
         {
             Mode[i] = 3; blk.Fighting++;
+            Turn(i, _soldiers.X[s] - x, _soldiers.Z[s] - z);
             Atk[i] -= dt;
             if (Atk[i] <= 0f) { Atk[i] = Stats.AttackIntervalS; blk.Bites.Add(s); }
             return;
@@ -432,11 +463,19 @@ public partial class Horde : Node3D
 
     static readonly Color Idle = new(0.42f, 0.50f, 0.38f), Moves = new(0.66f, 0.36f, 0.28f), Atks = new(0.85f, 0.12f, 0.10f);
 
+    void Turn(int i, float dx, float dz)
+    {
+        float l = dx * dx + dz * dz;
+        if (!Crawler[i] || l < 1e-8f) return;
+        l = 1f / Mathf.Sqrt(l); CDx[i] = dx * l; CDz[i] = dz * l;
+    }
+
     /// <summary>Walk toward a goal with wall sliding. If blocked, sidestep along the wall for a while (random side) to get out of pockets between buildings.</summary>
     void Advance(int i, float dirx, float dirz, float stepLen, float dt, ref Rand rng, bool useField = false)
     {
         float x = X[i], z = Z[i], ox = x, oz = z;
         Steer(i, dirx, dirz, dt, ref rng);
+        Turn(i, dirx, dirz);
         stepLen *= GF[i] * River.Pace(x, z) * Wire.Pace(x, z);
         // stuck behind a building: follow the obstacle-aware flow field toward the goal for a while
         if (useField && FieldT[i] > 0f)
@@ -598,6 +637,7 @@ public partial class Horde : Node3D
     public float MeanX() { double s = 0; int n = 0; for (int i = 0; i < _high; i++) if (Mode[i] != 0) { s += X[i]; n++; } return n > 0 ? (float)(s / n) : 0f; }
 
     const int RBlock = 2048;
+    const float CrawlerFarWidth = 1.3f, CrawlerFarHeight = 0.6f;
     float[][] _nearS = System.Array.Empty<float[]>(), _farS = System.Array.Empty<float[]>();
     int[] _nearN = System.Array.Empty<int>(), _farN = System.Array.Empty<int>(), _visN = System.Array.Empty<int>();
 
@@ -641,11 +681,21 @@ public partial class Horde : Node3D
                 float dx = x - cam.X, dz = z - cam.Z, dy = y - cam.Y;
                 float d2 = dx * dx + dy * dy + dz * dz;
                 var c = m == 1 ? Idle : (m == 2 ? Moves : Atks);
-                if (d2 < n2) MmLayer.Put(ns, nn++, x, y + 0.85f, z, 1f, 1f, 1f, c);
+                bool low = Crawler[i];
+                if (d2 < n2)
+                {
+                    if (low)
+                    {
+                        float g = Mathf.Max(1f, Mathf.Sqrt(d2) / 90f);       // a thin shape lying down is lost sooner: it swells as the camera draws off
+                        MmLayer.PutLying(ns, nn++, x, y + 0.25f * g, z, CDx[i], CDz[i], 0.9f * g, 0.8f * g, c.Darkened(0.3f));
+                    }
+                    else MmLayer.Put(ns, nn++, x, y + 0.85f, z, 1f, 1f, 1f, c);
+                }
                 else
                 {
-                    float s = Mathf.Clamp(Mathf.Sqrt(d2) / 130f, 1f, 14f);
-                    MmLayer.Put(fs, nf++, x, y + 0.85f * s, z, s, s, s, c);
+                    // far off a crawler is the same spike, lower but broader and no darker, so it shows from as high as the rest
+                    float s = Mathf.Clamp(Mathf.Sqrt(d2) / 130f, 1f, 14f), w = low ? s * CrawlerFarWidth : s, h = low ? s * CrawlerFarHeight : s;
+                    MmLayer.Put(fs, nf++, x, y + 0.85f * h, z, w, h, w, c);
                 }
             }
             _nearN[b] = nn; _farN[b] = nf; _visN[b] = nv;
@@ -659,7 +709,9 @@ public partial class Horde : Node3D
             for (int k = took; k < _nearN[b]; k++)
             {
                 int o = k * MmLayer.FloatsPerInstance; var f = _nearS[b];
-                _far.AddRaw(f[o + 3], f[o + 7], f[o + 11], new Color(f[o + 12], f[o + 13], f[o + 14], f[o + 15]));
+                var c = new Color(f[o + 12], f[o + 13], f[o + 14], f[o + 15]);
+                if (f[o + 5] == 0f) _far.Add(f[o + 3], f[o + 7], f[o + 11], CrawlerFarWidth, CrawlerFarHeight, CrawlerFarWidth, 0f, c);     // lying down
+                else _far.AddRaw(f[o + 3], f[o + 7], f[o + 11], c);
             }
             _far.AddBlock(_farS[b], _farN[b]);
         }
