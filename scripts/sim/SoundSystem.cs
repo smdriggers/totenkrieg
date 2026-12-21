@@ -143,7 +143,7 @@ public partial class SoundSystem : Node3D
         for (int k = 0; k < areas.Length; k++) areas[k] = OcclusionArea.All[k].Capture();
         _mapJobs.Add(new MapJob
         {
-            S = s, Ver = ver, X = s.Pos.X, Z = s.Pos.Z, Lvl = s.LevelDb, Areas = areas,
+            S = s, Ver = ver, X = s.Pos.X, Z = s.Pos.Z, Lvl = s.LevelDb + Topography.SourceDb(s.Pos.X, s.Pos.Z), Areas = areas,
             Floor = Settings.FloorDb, Speed = Settings.SpeedMps, Extra = Settings.ExtraDbPerKm,
             L = _pool.Count > 0 ? _pool.Pop() : null, A = _pool.Count > 0 ? _pool.Pop() : null,
         });
@@ -173,6 +173,7 @@ public partial class SoundSystem : Node3D
         int n = _n; float cell = _cell, half = _half;
         float px = j.X, pz = j.Z, floor = j.Floor, mx = 0f;
         var L = j.L; var A = j.A;
+        var lie = new TerrainShadow(px, pz, Mathf.Min(MathF.Pow(10f, (j.Lvl - floor) / 20f), 2f * half));
         var shadows = new Shadow[j.Areas.Length];
         for (int k = 0; k < shadows.Length; k++) shadows[k] = new Shadow(j.Areas[k], px, pz);
         for (int row = 0; row < n; row++)
@@ -194,6 +195,8 @@ public partial class SoundSystem : Node3D
                 for (int col = c0; col <= c1; col++)
                     if (OcclusionArea.Hits(j.Areas[k], px, pz, -half + (col + 0.5f) * cell, z)) L[b + col] += j.Areas[k].Db;
             }
+            for (int col = 0; col < n; col++)
+                if (L[b + col] >= floor) L[b + col] -= lie.Db(-half + (col + 0.5f) * cell - px, dz);
             for (int c = b; c < b + n; c++)
             {
                 if (!(L[c] >= floor)) L[c] = -999f;
@@ -201,6 +204,42 @@ public partial class SoundSystem : Node3D
             }
         }
         return mx;
+    }
+
+    /// <summary>What the lie of the land takes off a source's sound: the deeper a place lies under the line from the source over the
+    /// highest ground between, the more. Worked out along rays from the source and looked up by bearing and distance.</summary>
+    readonly struct TerrainShadow
+    {
+        const int Rays = 360;
+        const float StepM = 50f, EarM = 2f, DbPerM = 0.4f, MostDb = 12f;     // PLACEHOLDER
+        readonly float[] _db; readonly int _steps;
+
+        public TerrainShadow(float px, float pz, float reach)
+        {
+            _steps = (int)(reach / StepM) + 2; _db = new float[Rays * _steps];
+            var t = Terrain.Instance;
+            if (t == null) return;
+            float from = t.BaseHeightAt(px, pz) + EarM;
+            for (int a = 0; a < Rays; a++)
+            {
+                float dx = MathF.Cos(a * Mathf.Tau / Rays), dz = MathF.Sin(a * Mathf.Tau / Rays), rise = float.NegativeInfinity;
+                for (int k = 1; k < _steps; k++)
+                {
+                    float r = k * StepM, h = t.BaseHeightAt(px + dx * r, pz + dz * r);
+                    float under = from + rise * r - (h + EarM);
+                    _db[a * _steps + k] = under > 0f ? Mathf.Min(under * DbPerM, MostDb) : 0f;
+                    rise = MathF.Max(rise, (h - from) / r);
+                }
+            }
+        }
+
+        public float Db(float dx, float dz)
+        {
+            int a = (int)MathF.Round(MathF.Atan2(dz, dx) * Rays / Mathf.Tau);
+            if (a < 0) a += Rays;
+            int k = (int)MathF.Round(MathF.Sqrt(dx * dx + dz * dz) / StepM);
+            return _db[(a % Rays) * _steps + Math.Min(k, _steps - 1)];
+        }
     }
 
     /// <summary>Which cells of a map row could lie behind an occlusion area as seen from the source: a cheap, generous bound, so the exact

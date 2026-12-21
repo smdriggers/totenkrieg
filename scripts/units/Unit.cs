@@ -961,7 +961,7 @@ public partial class Unit : Node3D
                         float ddx = w.X - x, ddz = w.Y - z, dl = Mathf.Sqrt(ddx * ddx + ddz * ddz);
                         if (dl > 0.01f)
                         {
-                            float step = Mathf.Min(run * River.Pace(x, z, NeedsBridge), dl), x0 = x, z0 = z;
+                            float step = Mathf.Min(run * River.Pace(x, z, NeedsBridge), dl), x0 = x, z0 = z;     // no slope: he has a gap to make up
                             Walls.Move(ref x, ref z, ddx / dl * step, ddz / dl * step);
                             // wedged in a corner where two walls meet: step off whichever way is open, nearest his way first
                             if ((x - x0) * (x - x0) + (z - z0) * (z - z0) < 0.01f * step * step)
@@ -1055,10 +1055,12 @@ public partial class Unit : Node3D
         if (AvoidsZombies)
         {
             var at = Anchor;
+            _avoid.Wheels = NeedsBridge;
             var did = _avoid.Steer(ref at, _route, _routeI, stepLen, AvoidLookM, false, now, out dir);
             if (did == ZombieAvoider.Result.Avoided) { Anchor = at; return false; }
             if (did == ZombieAvoider.Result.Replan) { _route = null; return FollowRoute(goal, usual, now, out dir); }
         }
+        if (_route.Count > _routeI) stepLen *= Topography.Pace(Anchor, _route[_routeI] - Anchor, NeedsBridge);
         bool there = Advance(stepLen, out dir);
         NoteTrail();
         _column = !there && OnFoot && FrontageM > ColumnWiderM && _legRoad[_routeI];
@@ -1113,6 +1115,8 @@ public partial class Unit : Node3D
     int _facing;                    // garrison: soldiers at windows facing the current target
     public int RoundsFired;         // rounds fired so far, each costing one of Ammo (tests / debugging)
     Vector2 _fireFrom;              // the middle of the men who are firing
+    /// <summary>How far it can shoot from where it stands: farther from high ground, less from a hollow.</summary>
+    public float ReachM => _stats.RangeM * Topography.RangeScale(Anchor);
     /// <summary>Somewhere it can shoot from: standing on open ground, in its trench, at the windows of its building, or moving by
     /// halves with one of them covering. Units don't fire on the march or while still getting into position.</summary>
     protected bool Settled => Order is OrderKind.Idle or OrderKind.Bound || (Order == OrderKind.Occupy && InTrench) || Garrisoned;
@@ -1147,11 +1151,11 @@ public partial class Unit : Node3D
                 if (Fire == FireOrder.AtPoint)
                 {
                     horde.GatherNear(FirePos, Mathf.Max(_stats.FireAreaRadiusM, OrderRadius), 64, Targets);
-                    Targets.RemoveAll(i => (horde.PosOf(i) - _fireFrom).Length() > _stats.RangeM);
+                    Targets.RemoveAll(i => (horde.PosOf(i) - _fireFrom).Length() > ReachM);
                 }
                 else
                 {
-                    horde.GatherNear(_fireFrom, _stats.RangeM, 64, Targets);
+                    horde.GatherNear(_fireFrom, ReachM, 64, Targets);
                 }
                 // line of sight: units only engage zombies somebody can see (fog of war)
                 // direct fire: relief, ramparts, piles, trees and buildings between us and the target stop the bullet.
@@ -1180,7 +1184,7 @@ public partial class Unit : Node3D
             }
             // "Fire" at a point shoots at that area whether or not anything is in it (suppressive / bait fire).
             // "Hold position" only fires when a zombie is in range.
-            bool areaFire = Fire == FireOrder.AtPoint && (FirePos - _fireFrom).Length() <= _stats.RangeM;
+            bool areaFire = Fire == FireOrder.AtPoint && (FirePos - _fireFrom).Length() <= ReachM;
             if (Targets.Count > 0 || areaFire)
             {
                 int shooters = _stats.RatePerSoldier ? (Garrisoned ? _facing : alive - RunnersOut) : 1;
@@ -1224,7 +1228,7 @@ public partial class Unit : Node3D
                     if (z >= 0)
                     {
                         float dist = (aim - from).Length();
-                        if (rng.Randf() < _stats.HitChanceAt(dist)) horde.Damage(z, _stats.Damage);
+                        if (rng.Randf() < _stats.HitChanceAt(dist) * Topography.PlungeScale(from, aim)) horde.Damage(z, _stats.Damage);
                     }
                 }
             }

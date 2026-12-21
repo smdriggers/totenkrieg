@@ -49,7 +49,7 @@ public partial class MapGen
         for (int attempt = 0; attempt < 500 && _villages.Count < Villages; attempt++)
         {
             var p = new Vector2(rng.RandfRange(-3800f, 4500f), rng.RandfRange(-4400f, 4400f));
-            if (!StartArea(p) && !Wet(p, 150f) && _villages.TrueForAll(v => (v - p).Length() > 1700f)) _villages.Add(p);
+            if (!StartArea(p) && !Wet(p, 150f) && Topography.Steepness(p.X, p.Y) < 0.12f && _villages.TrueForAll(v => (v - p).Length() > 1700f)) _villages.Add(p);
         }
 
         // ---- roads: join every village, the troops' end of the map and three ways off it, shortest links first
@@ -219,7 +219,7 @@ public partial class MapGen
     {
         var s = size ?? new Vector3(rng.RandfRange(8f, 13f), rng.RandfRange(4.5f, 6.5f), rng.RandfRange(7.5f, 10.5f));
         float clear = Mathf.Max(s.X, s.Z) * 0.5f;
-        if (Mathf.Abs(p.X) > 4900f || Mathf.Abs(p.Y) > 4900f || StartArea(p) || Wet(p, clear + 6f) || RoadDistance(p) < clear + 4f) return false;
+        if (Mathf.Abs(p.X) > 4900f || Mathf.Abs(p.Y) > 4900f || StartArea(p) || Wet(p, clear + 6f) || Topography.Steepness(p.X, p.Y) > 0.2f || RoadDistance(p) < clear + 4f) return false;
         if (!_houses.TrueForAll(h => (h - p).LengthSquared() > (clear + 9f) * (clear + 9f))) return false;
         _houses.Add(p);
         var walls = new[] { new Color(0.70f, 0.64f, 0.52f), new Color(0.62f, 0.58f, 0.50f), new Color(0.72f, 0.66f, 0.56f) };

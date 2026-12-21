@@ -17,6 +17,8 @@ public class Stream
     float Bend(float up) => Swing * Mathf.Sin(up / Wave + Phase) * Mathf.Min(up / 300f, 1f);
     public Vector2 Centre(float up) => Mouth + Dir * up + Perp * Bend(up);
     public float LevelAt(float up) => River.Sample(Level, up / Step);
+    /// <summary>How much longer a distance measured straight across is than the true one, where the meander runs aslant.</summary>
+    public float Slant(float up) { float d = (Bend(up + 5f) - Bend(up - 5f)) / 10f; return Mathf.Sqrt(1f + d * d); }
 
     /// <summary>How far a place is to one side of the stream, and how far up it; false if it is beyond either end.</summary>
     public bool Near(float x, float z, out float off, out float up)
@@ -50,26 +52,7 @@ public static class River
     static Vector2 _dir, _perp;
     static float _off, _a1, _a2, _l1, _l2, _p1, _p2;
 
-    public static void Reset() { Generated = false; Active = false; Crossings.Clear(); Streams.Clear(); Ridges.Clear(); _level = null; Fall = Vector2.Right; Woods.Reset(); }
-
-    // ---- ridges: long rises that hide what is behind them. Water cuts through them like through any other ground.
-    public struct Ridge { public Vector2 Centre, Along; public float HalfLength, HalfWidth, Height; }
-    public static readonly List<Ridge> Ridges = new();
-
-    /// <summary>How far the ridges raise the ground here.</summary>
-    public static float RidgeHeight(float x, float z)
-    {
-        float h = 0f;
-        foreach (var r in Ridges)
-        {
-            var d = new Vector2(x, z) - r.Centre;
-            float u = Mathf.Abs(d.Dot(r.Along)), v = d.Dot(r.Along.Orthogonal()) / r.HalfWidth;
-            if (u > r.HalfLength || Mathf.Abs(v) > 3f) continue;
-            float end = Mathf.SmoothStep(0f, 1f, Mathf.Clamp((r.HalfLength - u) / (r.HalfLength * 0.4f), 0f, 1f));
-            h = Mathf.Max(h, r.Height * end * Mathf.Exp(-v * v));
-        }
-        return h;
-    }
+    public static void Reset() { Generated = false; Active = false; Crossings.Clear(); Streams.Clear(); _level = null; Fall = Vector2.Right; Woods.Reset(); Topography.Reset(); }
 
     // ---- the lie of the water
     public static readonly List<Stream> Streams = new();
@@ -78,6 +61,7 @@ public static class River
     public const float WadePace = 0.45f, WheelWadePace = 0.3f;      // PLACEHOLDER: share of its speed somebody wading keeps
     const float Depth = 0.6f;                   // the bed below the water, as far as the ground mesh shows it
     const float LevelStep = 20f, LevelFrom = -8000f;
+    const float MostFall = 0.01f;               // the most a water level drops per metre: the 20 m ground mesh can't follow more
     static float[] _level;                      // the river's water level along its course
 
     public static Vector2 Direction => _dir;
@@ -109,6 +93,12 @@ public static class River
                 prev = Mathf.Min(prev - 0.0008f * LevelStep, At(Centre(LevelFrom + i * LevelStep)) - 3f);
                 _level[i] = prev;
             }
+            // and never steeply: where the land drops away it cuts back up its course instead
+            for (int k = _level.Length - 2; k >= 0; k--)
+            {
+                int i = Flow > 0f ? k : _level.Length - 1 - k, below = Flow > 0f ? i + 1 : i - 1;
+                _level[i] = Mathf.Min(_level[i], _level[below] + MostFall * LevelStep);
+            }
         }
         foreach (var s in Streams)
         {
@@ -119,11 +109,12 @@ public static class River
                 prev = Mathf.Min(prev - 0.002f * Stream.Step, At(s.Centre(i * Stream.Step)) - 2.5f);
                 s.Level[i] = prev;
             }
+            for (int i = 1; i < s.Level.Length; i++) s.Level[i] = Mathf.Min(s.Level[i], s.Level[i - 1] + MostFall * Stream.Step);
             if (!Active) continue;
             // it meets the river at the river's level
             float mouth = LevelAt(Along(s.Mouth.X, s.Mouth.Y));
             for (int i = 0; i < s.Level.Length; i++)
-                s.Level[i] = Mathf.Clamp(s.Level[i], mouth + 0.002f * i * Stream.Step, mouth + 0.02f * i * Stream.Step);
+                s.Level[i] = Mathf.Clamp(s.Level[i], mouth + 0.002f * i * Stream.Step, mouth + MostFall * i * Stream.Step);
         }
     }
 
@@ -141,10 +132,10 @@ public static class River
             cut = Mathf.Min(cut, Mathf.Lerp(ground, h, fade));
         }
         // the flat floor reaches well past the water: the ground mesh is only 20 m fine
-        if (Active) Valley(Off(x, z), LevelAt(Along(x, z)), HalfWidth + 28f, 200f, 5f, 1f);
+        if (Active) Valley(Off(x, z), LevelAt(Along(x, z)), HalfWidth + 28f, 250f, 8f, 1f);
         foreach (var s in Streams)
             if (s.Near(x, z, out float off, out float up))
-                Valley(off, s.LevelAt(up), Stream.HalfWidth + 28f, 60f, 4f, Mathf.Clamp((s.Length - up) / 300f, 0f, 1f));
+                Valley(off / s.Slant(up), s.LevelAt(up), Stream.HalfWidth + 28f, 150f, 7f, Mathf.Clamp((s.Length - up) / 300f, 0f, 1f));
         return bed < float.MaxValue ? bed : cut;
     }
 

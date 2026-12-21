@@ -82,7 +82,8 @@ public partial class Terrain : Node3D
 
     /// <summary>A generated map's ground before the water has cut into it: falling the way the water runs, with hills.</summary>
     float Natural(float x, float z) =>
-        _plateau - _tilt * (x * River.Fall.X + z * River.Fall.Y) + _hills.GetNoise2D(x, z) * _hillAmp + _detail.GetNoise2D(x, z) * _detailAmp + River.RidgeHeight(x, z);
+        _plateau - _tilt * (x * River.Fall.X + z * River.Fall.Y) + _hills.GetNoise2D(x, z) * _hillAmp * Topography.HillScale(x, z)
+        + _detail.GetNoise2D(x, z) * _detailAmp + Topography.Raise(x, z);
 
     float Raw(float x, float z)
     {
@@ -122,7 +123,7 @@ public partial class Terrain : Node3D
 
     void BuildHeights()
     {
-        _hills = new FastNoiseLite { NoiseType = FastNoiseLite.NoiseTypeEnum.SimplexSmooth, Seed = _seed, Frequency = 1f / _hillWave, FractalOctaves = 3 };
+        _hills = new FastNoiseLite { NoiseType = FastNoiseLite.NoiseTypeEnum.SimplexSmooth, Seed = _seed, Frequency = 1f / _hillWave, FractalOctaves = River.Generated ? 2 : 3 };       // a generated map's hills are smooth
         _detail = new FastNoiseLite { NoiseType = FastNoiseLite.NoiseTypeEnum.SimplexSmooth, Seed = _seed + 11, Frequency = 1f / _detailWave, FractalOctaves = 2 };
         _patch = new FastNoiseLite { NoiseType = FastNoiseLite.NoiseTypeEnum.Simplex, Seed = _seed + 31, Frequency = 1f / 260f };
         _dry = new FastNoiseLite { NoiseType = FastNoiseLite.NoiseTypeEnum.SimplexSmooth, Seed = _seed + 57, Frequency = 1f / 700f, FractalOctaves = 2 };
@@ -259,7 +260,7 @@ public partial class Terrain : Node3D
     static readonly Color Grass = new(0.30f, 0.42f, 0.17f), Grass2 = new(0.36f, 0.46f, 0.19f), Steep = new(0.33f, 0.30f, 0.20f), Water = new(0.20f, 0.38f, 0.55f);
     static readonly Color Mud = new(0.24f, 0.18f, 0.12f), Spoil = new(0.38f, 0.29f, 0.19f), Scorch = new(0.17f, 0.14f, 0.11f), Flesh = new(0.44f, 0.40f, 0.36f);
 
-    static readonly Color HighGround = new(0.72f, 0.60f, 0.40f);     // so that a ridge can be picked out from above
+    static readonly Color HighGround = new(0.72f, 0.60f, 0.40f);     // so that a landform can be picked out from above
     static readonly Color[] Crops = { new(0.55f, 0.55f, 0.24f), new(0.62f, 0.55f, 0.28f), new(0.40f, 0.50f, 0.20f), new(0.46f, 0.36f, 0.22f), new(0.50f, 0.52f, 0.30f), new(0.27f, 0.45f, 0.20f) };
 
     /// <summary>Unhedged fields on a generated map's open ground: a patchwork of strips, painted on the ground itself.</summary>
@@ -280,7 +281,7 @@ public partial class Terrain : Node3D
         var c = Grass.Lerp(Grass2, p);
         c = c.Lerp(DryGrass, Mathf.SmoothStep(0.5f, 0.85f, _dry.GetNoise2D(x, z) * 0.5f + 0.5f) * 0.75f);
         c = c.Lerp(Steep, Mathf.Clamp((0.88f - nrm.Y) * 6f, 0f, 1f));
-        if (River.Generated) c = OpenFields(x, z, c).Lerp(HighGround, Mathf.Clamp(River.RidgeHeight(x, z) / 50f, 0f, 1f) * 0.85f);
+        if (River.Generated) c = OpenFields(x, z, c).Lerp(HighGround, Mathf.Clamp(Topography.Raise(x, z) / 70f, 0f, 1f) * 0.85f);
         float dstream = River.Generated ? 1e9f : Mathf.Abs(x - StreamCenterX(z));     // a generated river has its own mesh
         if (dstream < 6f) c = Water;
         else if (dstream < 12f) c = c.Lerp(Water, 0.4f);
