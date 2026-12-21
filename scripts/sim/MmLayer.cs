@@ -66,6 +66,17 @@ public class MmLayer
         buf[o + 12] = c.R; buf[o + 13] = c.G; buf[o + 14] = c.B; buf[o + 15] = c.A;
     }
 
+    /// <summary>Like Put, for an upright mesh laid flat on the ground with its top toward (dx,dz), a unit vector: len scales
+    /// its height, thick its width.</summary>
+    public static void PutLying(float[] buf, int n, float ox, float oy, float oz, float dx, float dz, float len, float thick, Color c)
+    {
+        int o = n * Stride;
+        buf[o + 0] = dz * thick; buf[o + 1] = dx * len; buf[o + 2] = 0; buf[o + 3] = ox;
+        buf[o + 4] = 0; buf[o + 5] = 0; buf[o + 6] = -thick; buf[o + 7] = oy;
+        buf[o + 8] = -dx * thick; buf[o + 9] = dz * len; buf[o + 10] = 0; buf[o + 11] = oz;
+        buf[o + 12] = c.R; buf[o + 13] = c.G; buf[o + 14] = c.B; buf[o + 15] = c.A;
+    }
+
     /// <summary>Append count instances already laid out in src (as written by Put). Returns how many fitted.</summary>
     public int AddBlock(float[] src, int count)
     {

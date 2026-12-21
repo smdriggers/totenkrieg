@@ -9,6 +9,10 @@ public partial class ZombieStats : Resource
     [Export] public float SpeedVariation { get; set; } = 0.12f;
     /// <summary>PLACEHOLDER</summary>
     [Export] public float HitPoints { get; set; } = 3f;
+    /// <summary>A zombie "killed" the first time falls and crawls on: it has this many times the hit points...</summary>
+    [Export] public float CrawlerHitsMul { get; set; } = 3f;
+    /// <summary>...and goes this fraction of the pace it walked at. Only a killed crawler leaves a corpse.</summary>
+    [Export] public float CrawlerSpeedMul { get; set; } = 0.5f;
     [Export] public float MeleeRangeM { get; set; } = 1.1f;
     [Export] public float AttackIntervalS { get; set; } = 1.5f;
     /// <summary>PLACEHOLDER: chance an attack wounds (before trench protection).</summary>

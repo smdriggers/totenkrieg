@@ -15,6 +15,7 @@ public partial class Battle
             case 0:
                 Horde.SnagTestClear();
                 foreach (var o in Units) o.CeaseFire();
+                if (!_fMg) _tMg.PlaceAt(_tMg.Anchor + new Vector2(0f, 1500f), 0f);     // out of the way of the crowd that may overrun the squad
                 // the gun is tried alone: idle units would be overrun, and their dead would rise and spoil the count
                 if (_fMg) foreach (var o in Units) if (o != u) foreach (var id in o.Ids) Fell(id);
                 Check(u.MaxAmmo == u.Stats.MaxAmmo * guns && u.Ammo == u.MaxAmmo, $"{u.UnitName} full: {u.Stats.MaxAmmo:F0} rounds a {(_fMg ? "gun" : "man")} ({u.StoreText})");
@@ -32,7 +33,7 @@ public partial class Battle
                     Check(n > 0 && Mathf.Abs(hit - want) < 0.05f, $"{_fDists[_fStep]:F0} m: {hit:P0} of {n} rounds hit (expected {want:P0})");
                     if (_fStep == 1) Check(Mathf.Abs(n / mins / guns / u.Stats.ShotsPerMinute - 1.0) < 0.05, $"{n / mins / guns:F1} rounds a minute per {(_fMg ? "gun" : "man")}");
                 }
-                Horde.Damage(_fZ, 1e9f); _fZ = -1;
+                Horde.Damage(_fZ, 1e9f); Horde.Damage(_fZ, 1e9f); _fZ = -1;     // down, then dead
                 if (++_fStep == _fDists.Length) { _fRounds = u.RoundsFired; _tStage = 2; }
                 break;
             }
