@@ -104,6 +104,23 @@ public partial class Battle
         }
         Check(tried, "a scarp's face was found to try");
 
+        {
+            // about half of the lowland swells, gently
+            int low = 0, swelling = 0; float steepest = 0f, highest = 0f; var crest = Vector2.Zero;
+            for (float z = -4900f; z <= 4900f; z += 50f)
+                for (float x = -4900f; x <= 4900f; x += 50f)
+                {
+                    if (Topography.Roughness(x, z) > 0.25f) continue;
+                    low++;
+                    if (Topography.Swelling(x, z) < 0.5f) continue;
+                    swelling++;
+                    float rise = Mathf.Abs(Topography.Swell(x, z) - Topography.Swell(x + 20f, z)) / 20f;
+                    steepest = Mathf.Max(steepest, rise);
+                    if (Topography.Swell(x, z) > highest) { highest = Topography.Swell(x, z); crest = new Vector2(x, z); }
+                }
+            float share = swelling / (float)Mathf.Max(1, low);
+            Check(share > 0.3f && share < 0.7f && highest > 3f && steepest < 0.12f, $"{share:P0} of the lowland swells (up to {highest:F1} m, grade at most {steepest:P0}; one crest at {crest.X:F0},{crest.Y:F0})");
+        }
         var high = Topography.Forms.Find(f => f.Kind == Topography.Kind.Knoll);
         float v = Topography.Vantage(high.Centre.X, high.Centre.Y);
         Check(v > 0.3f && Topography.RangeScale(high.Centre) > 1f && Topography.SightScale(high.Centre.X, high.Centre.Y) > 1f, $"a hilltop sees and shoots farther (vantage {v:F2})");
