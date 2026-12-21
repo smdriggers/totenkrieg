@@ -169,7 +169,7 @@ public partial class Unit
             if (Withdrawing) m.Held = false;
             else if (check) m.Held = ZombieAhead(pos, fwd);
             if (m.Stop <= 0f && !m.Held && m.At < _bMean + LeadM)
-                m.At = Mathf.Min(_bLen, m.At + _stats.SkirmishSpeedMps * River.Pace(pos.X, pos.Y, NeedsBridge) * dt);
+                m.At = Mathf.Min(_bLen, m.At + _stats.SkirmishSpeedMps * River.Pace(pos.X, pos.Y, NeedsBridge) * Topography.Pace(pos, _bPath[^1] - pos, NeedsBridge) * dt);
             sum += m.At; n++;
             if (m.At < _bLen) arrived = false;
         }
@@ -182,7 +182,7 @@ public partial class Unit
         if (Fire == FireOrder.AtPoint)
         {
             var to = FirePos - Anchor;
-            if (to.Length() > _stats.RangeM || to.Dot(fwd) <= 0f) { Fire = FireOrder.AtWill; _targetCool = 0f; }
+            if (to.Length() > ReachM || to.Dot(fwd) <= 0f) { Fire = FireOrder.AtWill; _targetCool = 0f; }
         }
     }
 
@@ -200,7 +200,7 @@ public partial class Unit
     }
 
     /// <summary>How far out the men pick targets for themselves: nearer on the move than standing.</summary>
-    float SkirmishRange => Bounding ? Mathf.Min(_stats.SkirmishFireM, _stats.RangeM) : _stats.RangeM;
+    float SkirmishRange => Bounding ? Mathf.Min(_stats.SkirmishFireM, ReachM) : ReachM;
 
     /// <summary>Every man of the line shoots for himself, from where he stands.</summary>
     void TickSkirmishFire(float dt, double now, int alive)
@@ -230,7 +230,7 @@ public partial class Unit
                             tracers++;
                             Battle.I.AddTracer(new Vector3(from.X, T.HeightAt(from.X, from.Y) + 1.4f, from.Y), new Vector3(aim.X, T.HeightAt(aim.X, aim.Y) + 1f, aim.Y));
                         }
-                        if (z >= 0 && rng.Randf() < _stats.HitChanceAt((aim - from).Length())) horde.Damage(z, _stats.Damage);
+                        if (z >= 0 && rng.Randf() < _stats.HitChanceAt((aim - from).Length()) * Topography.PlungeScale(from, aim)) horde.Damage(z, _stats.Damage);
                     }
                 }
                 if (m.Stop <= 0f) m.Walk = WalkS * rng.RandfRange(0.7f, 1.3f);
@@ -268,7 +268,7 @@ public partial class Unit
             if (Fire == FireOrder.AtPoint)
             {
                 horde.GatherNear(FirePos, Mathf.Max(_stats.FireAreaRadiusM, OrderRadius), 64, Targets);
-                Targets.RemoveAll(i => (horde.PosOf(i) - at).Length() > _stats.RangeM);
+                Targets.RemoveAll(i => (horde.PosOf(i) - at).Length() > ReachM);
             }
             else horde.GatherNear(at, SkirmishRange, 64, Targets);
             _scan.Clear();
@@ -289,7 +289,7 @@ public partial class Unit
     {
         var horde = Battle.I.Horde;
         zombie = -1; aim = FirePos;
-        float best = float.MaxValue, reach = Fire == FireOrder.AtPoint ? _stats.RangeM : SkirmishRange;
+        float best = float.MaxValue, reach = Fire == FireOrder.AtPoint ? ReachM : SkirmishRange;
         if (m.Sector < _sectors.Count)
             foreach (var i in _sectors[m.Sector].Targets)
             {
@@ -302,7 +302,7 @@ public partial class Unit
             aim = horde.PosOf(zombie);
             return Battle.I.Vision.ShotClear(from.X, from.Y, aim.X, aim.Y, out _);
         }
-        if (Fire != FireOrder.AtPoint || (FirePos - from).Length() > _stats.RangeM) return false;
+        if (Fire != FireOrder.AtPoint || (FirePos - from).Length() > ReachM) return false;
         if (OrderRadius > 0f)
         {
             var rng = Battle.I.Rng;

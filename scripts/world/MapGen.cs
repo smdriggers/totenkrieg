@@ -2,7 +2,7 @@ using Godot;
 
 /// <summary>
 /// Makes the map from a seed as the level loads. Must be the level's first child, so that it has done its work before the
-/// terrain is built. So far: river and streams, woods, orchards, fields. A new seed every game; --seed=N repeats one.
+/// terrain is built. River and streams, landforms, villages, roads, woods, orchards, fields. A new seed every game; --seed=N repeats one.
 /// </summary>
 [GlobalClass]
 public partial class MapGen : Node3D
@@ -25,10 +25,14 @@ public partial class MapGen : Node3D
         River.Fall = Vector2.FromAngle(rng.Randf() * Mathf.Tau);
         if (rng.Randf() >= NoRiverChance) MakeRiver(rng);
         MakeStreams(rng);
-        MakeRidges(new RandomNumberGenerator { Seed = (ulong)seed + 13000 });
+        Topography.SetRegions(seed);
+        MakeLandforms(new RandomNumberGenerator { Seed = (ulong)seed + 13000 });
         var terrain = GetParent().GetNode<Terrain>("Terrain");
         terrain.NoiseSeed = seed;
-        terrain.HillAmplitudeM = 35f;
+        // long smooth hills, with little small bumpiness on them
+        terrain.HillAmplitudeM = 60f;
+        terrain.HillWavelengthM = 3600f;
+        terrain.DetailAmplitudeM = 1f;
         GD.Print($"[Map] seed {seed}: " + $"{River.Streams.Count} streams, water runs towards ({River.Fall.X:F1},{River.Fall.Y:F1}), " + (River.Active ? $"river, crossings " + string.Join(", ", River.Crossings.ConvertAll(c => { var p = River.Centre(c.Along); return $"{(c.Bridge ? "bridge" : "ford")} at ({p.X:F0},{p.Y:F0})"; })) : "no river"));
     }
 
@@ -218,43 +222,68 @@ public partial class MapGen : Node3D
         GD.Print($"[Map] {_woods} woods over {Woods.WoodedKm2():F2} km2, {_orchards} orchards ({_trees} trees), {_fields} fields");
     }
 
-    /// <summary>PLACEHOLDER: ridges on a map, mostly lying across the way east.</summary>
-    [Export] public int RidgeCount { get; set; } = 4;
+    /// <summary>PLACEHOLDER: how many landforms of each kind a map has.</summary>
+    [Export] public int RidgeCount { get; set; } = 3;
+    [Export] public int KnollCount { get; set; } = 4;
+    [Export] public int PlateauCount { get; set; } = 2;
+    [Export] public int ScarpCount { get; set; } = 2;
 
-    void MakeRidges(RandomNumberGenerator rng)
+    void MakeLandforms(RandomNumberGenerator rng)
     {
-        for (int attempt = 0; attempt < 3000 && River.Ridges.Count < RidgeCount; attempt++)
+        // the big ones first, while there is room
+        foreach (var (kind, count) in new[] { (Topography.Kind.Scarp, ScarpCount), (Topography.Kind.Plateau, PlateauCount), (Topography.Kind.Ridge, RidgeCount), (Topography.Kind.Knoll, KnollCount) })
         {
-            // half of them lie along the river, as the sides of its wider valley; long ones first, shorter if there's no room
-            var lie = River.Active && rng.Randf() < 0.5f ? River.Direction : Vector2.Down;
-            float longest = attempt < 1000 ? 1700f : 1100f;
-            var r = new River.Ridge
+            int made = 0;
+            for (int attempt = 0; attempt < 3000 && made < count; attempt++)
             {
-                Centre = new Vector2(rng.RandfRange(-2800f, 3600f), rng.RandfRange(-3800f, 3800f)),
-                Along = lie.Rotated(rng.RandfRange(-0.4f, 0.4f)),
-                HalfLength = rng.RandfRange(longest * 0.45f, longest), HalfWidth = rng.RandfRange(140f, 260f), Height = rng.RandfRange(45f, 75f),
-            };
-            if (ClearOfWater(r) && River.Ridges.TrueForAll(o => (o.Centre - r.Centre).Length() > 1400f)) River.Ridges.Add(r);
+                // ridges and scarps lie along the river (the sides of its wider valley) or across the way east
+                var lie = River.Active && rng.Randf() < 0.5f ? River.Direction : Vector2.Down;
+                // scarps face either way
+                if (kind == Topography.Kind.Scarp && rng.Randf() < 0.5f) lie = -lie;
+                float small = attempt < 1500 ? 1f : 0.7f;       // smaller ones if there's no room
+                var f = new Topography.Form
+                {
+                    Kind = kind,
+                    Centre = new Vector2(rng.RandfRange(-2800f, 3900f), rng.RandfRange(-4000f, 4000f)),
+                    Along = lie.Rotated(rng.RandfRange(-0.5f, 0.5f)),
+                    Ramp = Vector2.FromAngle(rng.Randf() * Mathf.Tau),
+                    Phase = rng.RandfRange(-3f, 3f),
+                };
+                switch (kind)
+                {
+                    case Topography.Kind.Ridge:
+                        f.HalfLength = rng.RandfRange(900f, 2000f) * small; f.HalfWidth = rng.RandfRange(300f, 500f) * small;
+                        f.Height = rng.RandfRange(50f, 110f); f.Bend = rng.RandfRange(0f, 160f); break;
+                    case Topography.Kind.Knoll:
+                        f.HalfLength = f.HalfWidth = rng.RandfRange(350f, 650f) * small; f.Height = rng.RandfRange(40f, 80f); break;
+                    case Topography.Kind.Plateau:
+                        f.HalfLength = rng.RandfRange(450f, 900f) * small; f.HalfWidth = rng.RandfRange(300f, 550f) * small;
+                        f.Height = rng.RandfRange(40f, 60f); break;
+                    default:
+                        f.HalfLength = rng.RandfRange(700f, 1600f) * small; f.HalfWidth = 280f;
+                        f.Height = rng.RandfRange(24f, 38f); f.Bend = rng.RandfRange(10f, 40f); break;
+                }
+                // most of them in the hill country
+                if (rng.Randf() > 0.25f + 0.75f * Topography.Roughness(f.Centre.X, f.Centre.Y)) continue;
+                float reach = Mathf.Max(f.HalfLength, f.HalfWidth);
+                if (!ClearOfWater(f) || !Topography.Forms.TrueForAll(o => (o.Centre - f.Centre).Length() > (Mathf.Max(o.HalfLength, o.HalfWidth) + reach) * 0.7f + 150f)) continue;
+                Topography.Forms.Add(f); made++;
+            }
         }
     }
 
-    /// <summary>A ridge stands between watercourses, never across one.</summary>
-    static bool ClearOfWater(in River.Ridge r)
+    /// <summary>A landform stands between watercourses, never across one.</summary>
+    static bool ClearOfWater(in Topography.Form f)
     {
-        for (float u = -r.HalfLength; u <= r.HalfLength; u += 50f)
-        {
-            var p = r.Centre + r.Along * u;
-            if (River.Active && Mathf.Abs(River.Off(p.X, p.Y)) < River.HalfWidth + r.HalfWidth * 2f) return false;
-            foreach (var s in River.Streams)
-                if (s.Near(p.X, p.Y, out float off, out _) && Mathf.Abs(off) < r.HalfWidth * 1.6f) return false;
-        }
-        // and no watercourse comes in under one of its flanks from the side
+        Vector2 centre = f.Centre, along = f.Along, side = along.Orthogonal();
+        float length = f.HalfLength + 40f, width = f.HalfWidth * 1.6f + 60f;
+        bool Near(Vector2 p) => Mathf.Abs((p - centre).Dot(along)) < length && Mathf.Abs((p - centre).Dot(side)) < width;
+        if (River.Active)
+            for (float u = -8000f; u <= 8000f; u += 50f)
+                if (Near(River.Centre(u))) return false;
         foreach (var s in River.Streams)
             for (float up = 0f; up <= s.Length; up += 50f)
-            {
-                var d = s.Centre(up) - r.Centre;
-                if (Mathf.Abs(d.Dot(r.Along)) < r.HalfLength && Mathf.Abs(d.Dot(r.Along.Orthogonal())) < r.HalfWidth * 1.6f) return false;
-            }
+                if (Near(s.Centre(up))) return false;
         return true;
     }
 
@@ -264,7 +293,8 @@ public partial class MapGen : Node3D
         Scenery(new RandomNumberGenerator { Seed = (ulong)CurrentSeed + 5000 });
         if (River.Active) NavGrid.BlockWhere(River.Deep);
         RoadNet.On(0f, 0f);       // built now, on the main thread
-        GD.Print($"[Map] {_villages.Count} villages, {_farms} farmsteads,  {_houses.Count} buildings ({_ruins} in ruins), {River.Ridges.Count} ridges, {RoadNet.Nodes} road points");
+        NavGrid.MarkSteep((x, z) => Topography.Steepness(x, z) > Topography.WheelLimit && !RoadNet.On(x, z));
+        GD.Print($"[Map] {_villages.Count} villages, {_farms} farmsteads,  {_houses.Count} buildings ({_ruins} in ruins), {Topography.Forms.Count} landforms, {RoadNet.Nodes} road points");
         // greybox: a blue ribbon, pale over the fords, with a wooden deck at each bridge
         var st = new SurfaceTool();
         st.Begin(Mesh.PrimitiveType.Triangles);

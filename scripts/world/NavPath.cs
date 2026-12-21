@@ -11,11 +11,11 @@ public static class NavPath
     const int MaxExpand = 120000;      // cells; a whole 10 km map is 4 M, a village detour a few thousand
 
     /// <summary>True if the straight line a-b crosses no blocked NavGrid cell.</summary>
-    public static bool Clear(Vector2 a, Vector2 b)
+    public static bool Clear(Vector2 a, Vector2 b, bool noSteep = false)
     {
         float len = (b - a).Length();
         int n = Mathf.CeilToInt(len / (NavGrid.Cell * 0.25f));
-        for (int i = 1; i <= n; i++) { var p = a.Lerp(b, i / (float)n); if (NavGrid.Blocked(p.X, p.Y)) return false; }
+        for (int i = 1; i <= n; i++) { var p = a.Lerp(b, i / (float)n); if (NavGrid.Blocked(p.X, p.Y) || (noSteep && NavGrid.Steep(p.X, p.Y))) return false; }
         return true;
     }
 
@@ -40,21 +40,60 @@ public static class NavPath
             return way;
         }
         var by = RoadNet.Route(from, to, roadSpeed);
-        if (by == null) return Find(from, to);
-        var path = new List<Vector2>();
-        foreach (var (p, road) in by)
+        // wheels never leave a road for steep ground; somebody on foot climbs it unless going round is quicker
+        List<Vector2> Along(bool noSteep)
         {
-            if (road) path.Add(p); else path.AddRange(Find(path.Count > 0 ? path[^1] : from, p));
+            if (by == null) return Find(from, to, noSteep: noSteep);
+            var path = new List<Vector2>();
+            foreach (var (p, road) in by)
+            {
+                if (road) path.Add(p); else path.AddRange(Find(path.Count > 0 ? path[^1] : from, p, noSteep: noSteep));
+            }
+            return path;
         }
-        return path;
+        if (bridgeOnly) return Along(true);
+        var over = Along(false);
+        if (!CrossesSteep(from, over)) return over;
+        var round = Along(true);
+        return Time(from, round, roadSpeed) < Time(from, over, roadSpeed) ? round : over;
+    }
+
+    const float SampleM = 10f;
+
+    static bool CrossesSteep(Vector2 from, List<Vector2> route)
+    {
+        foreach (var w in route)
+        {
+            int n = Mathf.CeilToInt((w - from).Length() / NavGrid.Cell);
+            for (int i = 0; i <= n; i++) { var p = from.Lerp(w, n == 0 ? 0f : i / (float)n); if (NavGrid.Steep(p.X, p.Y)) return true; }
+            from = w;
+        }
+        return false;
+    }
+
+    /// <summary>How long walking a route takes, in metres of open level ground.</summary>
+    static float Time(Vector2 from, List<Vector2> route, float roadSpeed)
+    {
+        float sum = 0f;
+        foreach (var w in route)
+        {
+            var d = w - from; float len = d.Length(); int n = Mathf.Max(1, Mathf.CeilToInt(len / SampleM));
+            for (int i = 0; i < n; i++)
+            {
+                var p = from.Lerp(w, i / (float)n);
+                sum += len / n / (Topography.Pace(p, d, false) * (RoadNet.On(p) ? Mathf.Max(roadSpeed, 1f) : 1f));
+            }
+            from = w;
+        }
+        return sum;
     }
 
     /// <summary>Waypoints from 'from' to 'to' (the last one is 'to' itself). Straight line if nothing is in the way.</summary>
-    public static List<Vector2> Find(Vector2 from, Vector2 to, int maxExpand = MaxExpand)
+    public static List<Vector2> Find(Vector2 from, Vector2 to, int maxExpand = MaxExpand, bool noSteep = false)
     {
         to = SafeGoal(to);
         var path = new List<Vector2>();
-        if (Clear(from, to)) { path.Add(to); return path; }
+        if (Clear(from, to, noSteep)) { path.Add(to); return path; }
         int si = NavGrid.ToCell(from.X), sj = NavGrid.ToCell(from.Y);
         int gi = NavGrid.ToCell(to.X), gj = NavGrid.ToCell(to.Y);
         // start or goal on a blocked cell (right by a wall): use the nearest clear cell
@@ -83,8 +122,8 @@ public static class NavPath
                 {
                     if (di == 0 && dj == 0) continue;
                     int ni = ci + di, nj = cj + dj;
-                    if (NavGrid.BlockedCell(ni, nj)) continue;
-                    if (di != 0 && dj != 0 && (NavGrid.BlockedCell(ci + di, cj) || NavGrid.BlockedCell(ci, cj + dj))) continue;
+                    if (NavGrid.BlockedCell(ni, nj, noSteep)) continue;
+                    if (di != 0 && dj != 0 && (NavGrid.BlockedCell(ci + di, cj, noSteep) || NavGrid.BlockedCell(ci, cj + dj, noSteep))) continue;
                     int nc = nj * n + ni;
                     float ng = gc + (di != 0 && dj != 0 ? 1.4142f : 1f);
                     if (g.TryGetValue(nc, out float og) && og <= ng) continue;
@@ -106,7 +145,7 @@ public static class NavPath
         while (k < cells.Count)
         {
             int far = k;
-            for (int m = cells.Count - 1; m > k; m--) if (Clear(p, cells[m])) { far = m; break; }
+            for (int m = cells.Count - 1; m > k; m--) if (Clear(p, cells[m], noSteep)) { far = m; break; }
             p = cells[far]; path.Add(p); k = far + 1;
         }
         // last leg to the goal itself, which may lie on a padded cell by a wall; or, if the goal is cut off on the coarse grid

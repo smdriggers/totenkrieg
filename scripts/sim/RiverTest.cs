@@ -43,22 +43,7 @@ public partial class Battle
         Check(houses > 100 && wet == 0 && RoadNet.Nodes > 100, $"villages and farms stand on dry ground, with roads ({houses} buildings, {wet} in water, {RoadNet.Nodes} road points)");
         var bridgeAt = River.Centre(River.Crossings.Find(c => c.Bridge).Along);
         Check(RoadNet.On(bridgeAt), "a road runs over the bridge");
-        int high = 0;
-        foreach (var r in River.Ridges)
-        {
-            var side = r.Along.Orthogonal() * r.HalfWidth * 2.5f;
-            Vector2 a = r.Centre - side, b = r.Centre + side;
-            if (Terrain.BaseHeightAt(r.Centre.X, r.Centre.Y) - (Terrain.BaseHeightAt(a.X, a.Y) + Terrain.BaseHeightAt(b.X, b.Y)) * 0.5f > 15f) high++;
-        }
-        Check(high >= River.Ridges.Count - 1 && high >= 2, $"ridges stand above the ground either side ({high} of {River.Ridges.Count})");
-        int across = 0;
-        foreach (var r in River.Ridges)
-            for (float u = -r.HalfLength; u <= r.HalfLength; u += 25f)
-            {
-                var p = r.Centre + r.Along * u;
-                if (River.Deep(p.X, p.Y) || River.Wading(p.X, p.Y)) across++;
-            }
-        Check(across == 0, $"no ridge crosses the river or a stream ({across} places)");
+        LandChecks();
         int wood = 0, slow = 0;
         foreach (var a in OcclusionArea.All)
             if (a is Forest f && !f.Orchard) { wood++; var p = f.GlobalPosition; if (Woods.Cleared(p.X, p.Z) || River.Pace(p.X, p.Z) < 1f) slow++; }
@@ -67,6 +52,61 @@ public partial class Battle
         if (st == null) return;
         var mid = st.Centre(st.Length * 0.4f);
         Check(River.Wading(mid.X, mid.Y) && !NavGrid.Blocked(mid.X, mid.Y), $"a stream can be waded, at {River.Pace(mid.X, mid.Y):F2} of the usual pace");
+    }
+
+    void LandChecks()
+    {
+        var kinds = new int[4];
+        int across = 0;
+        foreach (var f in Topography.Forms)
+        {
+            kinds[(int)f.Kind]++;
+            for (float u = -f.HalfLength; u <= f.HalfLength; u += 25f)
+            {
+                var p = f.Centre + f.Along * u;
+                if (River.Deep(p.X, p.Y) || River.Wading(p.X, p.Y)) across++;
+            }
+        }
+        Check(kinds[0] >= 2 && kinds[1] >= 3 && kinds[2] >= 1 && kinds[3] >= 1, $"there are ridges, knolls, plateaus and scarps ({kinds[0]}, {kinds[1]}, {kinds[2]}, {kinds[3]})");
+        Check(across == 0, $"no landform crosses the river or a stream ({across} places)");
+        float least = float.MaxValue, most = 0f;
+        for (float x = -3000f; x <= 4000f; x += 1000f)
+            for (float z = -4000f; z <= 4000f; z += 1000f)
+            {
+                float lo = float.MaxValue, hi = float.MinValue;
+                for (float a = -400f; a <= 400f; a += 100f)
+                    for (float b = -400f; b <= 400f; b += 100f) { float h = Terrain.BaseHeightAt(x + a, z + b); lo = Mathf.Min(lo, h); hi = Mathf.Max(hi, h); }
+                least = Mathf.Min(least, hi - lo); most = Mathf.Max(most, hi - lo);
+            }
+        Check(most > least * 3f, $"some country is flat and some broken ({least:F0} to {most:F0} m from low to high in 800 m)");
+
+        int steep = 0, onRoad = 0;
+        for (int j = 0; j < NavGrid.N; j += 2)
+            for (int i = 0; i < NavGrid.N; i += 2)
+                if (NavGrid.SteepCell(i, j)) { steep++; if (RoadNet.On(NavGrid.CenterOf(i), NavGrid.CenterOf(j))) onRoad++; }
+        Check(steep > 100 && onRoad == 0, $"there is ground too steep for vehicles, but no road is shut ({steep} samples, {onRoad} on roads)");
+
+        // a truck's way up a scarp goes round its face
+        bool tried = false;
+        foreach (var f in Topography.Forms)
+        {
+            if (tried || f.Kind != Topography.Kind.Scarp) continue;
+            var side = f.Along.Orthogonal();
+            float s = -f.HalfWidth * 0.6f + f.Bend * Mathf.Sin(f.Phase);     // where the face is at the middle
+            Vector2 foot = f.Centre + side * (s - 120f), top = f.Centre + side * (s + 150f);
+            if (NavPath.Clear(foot, top, true) || NavPath.SafeGoal(top) != top) continue;
+            tried = true;
+            float Length(System.Collections.Generic.List<Vector2> way) { float sum = 0f; var at = foot; foreach (var w in way) { sum += (w - at).Length(); at = w; } return sum; }
+            bool Climbs(System.Collections.Generic.List<Vector2> way) { var at = foot; foreach (var w in way) { if (!NavPath.Clear(at, w, true)) return true; at = w; } return false; }
+            var round = NavPath.Find(foot, top, noSteep: true);
+            Check(!Climbs(round) && (round[^1] - top).Length() < 1f && Length(round) > 280f, $"a vehicle goes round a scarp ({Length(round):F0} m for 270 m straight)");
+            Check(Topography.Pace(f.Centre + side * s, side, false) < 0.6f && Topography.Pace(f.Centre + side * s, -side, false) == 1f, "climbing it slows men, coming down doesn't");
+        }
+        Check(tried, "a scarp's face was found to try");
+
+        var high = Topography.Forms.Find(f => f.Kind == Topography.Kind.Knoll);
+        float v = Topography.Vantage(high.Centre.X, high.Centre.Y);
+        Check(v > 0.3f && Topography.RangeScale(high.Centre) > 1f && Topography.SightScale(high.Centre.X, high.Centre.Y) > 1f, $"a hilltop sees and shoots farther (vantage {v:F2})");
     }
 
     void AutoRiver()

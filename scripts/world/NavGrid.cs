@@ -7,12 +7,14 @@ public static class NavGrid
     static int _n;
     static float _half;
     static byte[] _b;
+    static bool[] _steep;       // too steep for wheels; null on a map where that was never worked out
 
     public static void Reset(float mapSize = 10000f)
     {
         _n = Mathf.CeilToInt(mapSize / Cell);
         _half = mapSize * 0.5f;
         _b = new byte[_n * _n];
+        _steep = null;
     }
 
     static void Ensure() { if (_b == null) Reset(); }
@@ -41,6 +43,19 @@ public static class NavGrid
             for (int i = 0; i < _n; i++)
                 if (blocked(CenterOf(i), CenterOf(j))) _b[j * _n + i] = 1;
     }
+
+    /// <summary>Note the cells that wheels can't cross.</summary>
+    public static void MarkSteep(System.Func<float, float, bool> steep)
+    {
+        Ensure();
+        _steep = new bool[_n * _n];
+        System.Threading.Tasks.Parallel.For(0, _n, j => { for (int i = 0; i < _n; i++) _steep[j * _n + i] = steep(CenterOf(i), CenterOf(j)); });
+    }
+
+    public static bool SteepCell(int i, int j) => _steep != null && i >= 0 && j >= 0 && i < _n && j < _n && _steep[j * _n + i];
+    public static bool Steep(float x, float z) => SteepCell(ToCell(x), ToCell(z));
+    /// <summary>Blocked, or (for somebody on wheels, or who would rather go round) too steep.</summary>
+    public static bool BlockedCell(int i, int j, bool noSteep) => BlockedCell(i, j) || (noSteep && SteepCell(i, j));
 
     public static string Dump(float x, float z, int rc)
     {

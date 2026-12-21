@@ -10,6 +10,8 @@ using Godot;
 /// </summary>
 public class ZombieAvoider
 {
+    /// <summary>Its owner is on wheels: no way round may go over ground too steep for them.</summary>
+    public bool Wheels;
     /// <summary>Tests: switch all avoiding off, to compare.</summary>
     public static bool Off;
 
@@ -141,8 +143,8 @@ public class ZombieAvoider
                 for (int di = -1; di <= 1; di++)
                 {
                     int ni = ci + di, nj = cj + dj;
-                    if ((di == 0 && dj == 0) || ni < 0 || nj < 0 || ni >= w || nj >= w || NavGrid.BlockedCell(ox + ni, oz + nj)) continue;
-                    if (di != 0 && dj != 0 && (NavGrid.BlockedCell(ox + ni, oz + cj) || NavGrid.BlockedCell(ox + ci, oz + nj))) continue;
+                    if ((di == 0 && dj == 0) || ni < 0 || nj < 0 || ni >= w || nj >= w || NavGrid.BlockedCell(ox + ni, oz + nj, Wheels)) continue;
+                    if (di != 0 && dj != 0 && (NavGrid.BlockedCell(ox + ni, oz + cj, Wheels) || NavGrid.BlockedCell(ox + ci, oz + nj, Wheels))) continue;
                     int n = nj * w + ni;
                     float nc = cc + (di != 0 && dj != 0 ? 1.4142f * C : C) * Weight(n);
                     if (nc >= _cost[n]) continue;
@@ -239,7 +241,7 @@ public class ZombieAvoider
     }
 
     /// <summary>The way found to cell c, straightened where that brings it no nearer to the zombies.</summary>
-    static List<Vector2> WayTo(int c, int start, int w, System.Func<int, Vector2> at, Vector2 p)
+    List<Vector2> WayTo(int c, int start, int w, System.Func<int, Vector2> at, Vector2 p)
     {
         var cells = new List<int>();
         for (; c != start; c = _from[c]) cells.Add(c);
@@ -265,7 +267,7 @@ public class ZombieAvoider
             for (int q = 1; q <= n; q++)
             {
                 var v = a.Lerp(b, q / (float)n);
-                if (NavGrid.Blocked(v.X, v.Y)) return false;
+                if (NavGrid.Blocked(v.X, v.Y) || (Wheels && NavGrid.Steep(v.X, v.Y))) return false;
                 int i = NavGrid.ToCell(v.X) - NavGrid.ToCell(o.X) + w / 2, j = NavGrid.ToCell(v.Y) - NavGrid.ToCell(o.Y) + w / 2;
                 if (i < 0 || j < 0 || i >= w || j >= w || _dist[j * w + i] < Mathf.Min(least, SupplyHub.Settings.ZombieMarginM) - 2.5f) return false;
             }

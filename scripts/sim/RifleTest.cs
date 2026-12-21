@@ -29,7 +29,7 @@ public partial class Battle
                 if (SimTime < _hT0 + 60) break;
                 {
                     int n = u.RoundsFired - _fRounds; double mins = (SimTime - _hT0) / 60.0;
-                    float hit = (1e6f - Horde.TestHp(_fZ)) / u.Stats.Damage / Mathf.Max(n, 1), want = u.Stats.HitChanceAt(_fDists[_fStep]);
+                    float hit = (1e6f - Horde.TestHp(_fZ)) / u.Stats.Damage / Mathf.Max(n, 1), want = Mathf.Min(1f, u.Stats.HitChanceAt(_fDists[_fStep]) * Topography.PlungeScale(u.Anchor, at));     // this ground isn't level
                     Check(n > 0 && Mathf.Abs(hit - want) < 0.05f, $"{_fDists[_fStep]:F0} m: {hit:P0} of {n} rounds hit (expected {want:P0})");
                     if (_fStep == 1) Check(Mathf.Abs(n / mins / guns / u.Stats.ShotsPerMinute - 1.0) < 0.05, $"{n / mins / guns:F1} rounds a minute per {(_fMg ? "gun" : "man")}");
                 }
