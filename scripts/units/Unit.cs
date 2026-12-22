@@ -312,6 +312,7 @@ public partial class Unit : Node3D
 
     public virtual void OrderMove(Vector2 p)
     {
+        Wake();
         LeaveTrench(); LeaveBuilding(); CloseUp();
         _hasFinal = false; Rejoining = false;
         Order = OrderKind.Move; OrderPos = p; _route = null; _avoid.Reset();
@@ -338,6 +339,7 @@ public partial class Unit : Node3D
     /// <summary>Fire at a point (radius > 0: an area). Doesn't change the unit's position.</summary>
     public virtual void OrderFireAt(Vector2 p, float radius = 0f)
     {
+        Wake();
         HaltIfMarching();
         Fire = FireOrder.AtPoint; FirePos = p; OrderRadius = radius;
         if (!InPosition && !Spread)        // a skirmish line keeps its front: the men just shoot that way
@@ -352,6 +354,7 @@ public partial class Unit : Node3D
     /// <summary>Fire at will at anything visible in range. Doesn't change the unit's position.</summary>
     public virtual void OrderFireAtWill()
     {
+        Wake();
         HaltIfMarching();
         Fire = FireOrder.AtWill; _targetCool = 0f;
     }
@@ -362,6 +365,7 @@ public partial class Unit : Node3D
     public virtual void OrderOccupy(Trench t, float dAlong = -1f)
     {
         if (t == null) return;
+        Wake();
         LeaveBuilding(); CloseUp();
         Digging = false; Rejoining = false;
         OccupyTrench = t; Order = OrderKind.Occupy; _route = null; InTrench = false; _side = 0f;
@@ -469,6 +473,7 @@ public partial class Unit : Node3D
     public virtual bool OrderGarrison(Building b)
     {
         if (!CanGarrison(b)) return false;
+        Wake();
         LeaveTrench();
         if (GarrisonBuilding != b) LeaveBuilding();
         CloseUp();
@@ -551,6 +556,7 @@ public partial class Unit : Node3D
         d._stats = _stats; d._count = n; d._ranks = _ranks; d._spacing = _spacing; d.FormationRanks = FormationRanks;
         d.DetailLodM = DetailLodM; d.CapsuleLodM = CapsuleLodM;
         d.Fire = Fire; d.FirePos = FirePos; d.OrderRadius = OrderRadius;
+        d.Fatigue = Fatigue; d.Resting = Resting;
         d.Ammo = Ammo * n / AliveSoldiers; Ammo -= d.Ammo;      // everyone takes his own rounds along
 
         // who goes: the men nearest the detachment's place, so the two parts don't cross
@@ -734,6 +740,7 @@ public partial class Unit : Node3D
                   .Concat(Ids.Where(i => !pool.Alive[i])).Concat(d.Ids.Where(i => !pool.Alive[i])).ToArray();
         foreach (var id in d.Ids) pool.Transfer(id, this);
         d.HandOverRunners(this);
+        Fatigue = (Fatigue * live.Length + d.Fatigue * joining.Length) / Mathf.Max(1, live.Length + joining.Length);
         _count += d._count; AliveSoldiers = live.Length + joining.Length;
         Kills += d.Kills;
         Ammo = Mathf.Min(Ammo + d.Ammo, MaxAmmo);
@@ -805,16 +812,17 @@ public partial class Unit : Node3D
         TickSteps(dt, alive);
         Ammo = Mathf.Min(Ammo, MaxAmmo);
         TickRunners(dt, now);
-        TickWire(dt, alive);
+        TickFatigue(dt, now);
+        if (!Waking && !Asleep) TickWire(dt, alive);
         _pace = 1f;
         if (Order is OrderKind.Idle or OrderKind.Bound || InTrench || InBuilding) EndMarch();
 
-        // order movement of the anchor
-        switch (Order)
+        // order movement of the anchor (men just roused aren't going anywhere yet)
+        if (!Waking) switch (Order)
         {
             case OrderKind.Move:
                 {
-                    float stepLen = _stats.MoveSpeedMps * Cohesion() * dt;
+                    float stepLen = _stats.MoveSpeedMps * Cohesion() * PaceScale * dt;
                     // along a route round any buildings in the way (NavPath), not straight into their walls
                     if (FollowRoute(OrderPos, stepLen, now, out var dir))
                     {
@@ -833,7 +841,7 @@ public partial class Unit : Node3D
                 {
                     var d = OrderPos - Anchor;
                     float dist = d.Length();
-                    float stepLen = _stats.MoveSpeedMps * dt;
+                    float stepLen = _stats.MoveSpeedMps * PaceScale * dt;
                     if (dist > 4f)
                     {
                         // a long way by road: march in formation, then file into the trench once off the road
@@ -863,11 +871,11 @@ public partial class Unit : Node3D
                             if (!RoadAhead && UpdateSide(OccupyTrench, false)) { ComputeTrenchSlots(OccupyTrench); AssignTrenchSlots(OccupyTrench); }
                         }
                     }
-                    if (Digging && OccupyTrench != null && IsInstanceValid(OccupyTrench))
+                    if (Digging && !Asleep && OccupyTrench != null && IsInstanceValid(OccupyTrench))
                     {
                         // each unit digs its own stretch, so a long trench deepens faster the more units work on it
                         float share = Mathf.Min(1f, alive / t_Soldiers(OccupyTrench));
-                        _digAcc += dt / _stats.DigTimeS * share;
+                        _digAcc += dt / _stats.DigTimeS * share * PaceScale;
                         if (_digAcc >= 0.04f || OccupyTrench.Depth + _digAcc >= 1f)
                         {
                             OccupyTrench.Depth = Mathf.Min(1f, OccupyTrench.Depth + _digAcc); _digAcc = 0f;
@@ -883,7 +891,7 @@ public partial class Unit : Node3D
                     if (!InBuilding)
                     {
                         var d = _door - Anchor;
-                        float dist = d.Length(), stepLen = _stats.MoveSpeedMps * dt;
+                        float dist = d.Length(), stepLen = _stats.MoveSpeedMps * PaceScale * dt;
                         if (dist > 1f)
                         {
                             FollowRoute(_door, stepLen, now, out var dir);
@@ -1124,7 +1132,7 @@ public partial class Unit : Node3D
     /// <summary>Somewhere it can shoot from: standing on open ground, in its trench, at the windows of its building, or moving by
     /// halves with one of them covering. Units don't fire on the march or while still getting into position.</summary>
     protected bool Settled => Order is OrderKind.Idle or OrderKind.Bound || (Order == OrderKind.Occupy && InTrench) || Garrisoned;
-    protected bool CanFireNow => Fire != FireOrder.HoldFire && Settled;
+    protected bool CanFireNow => Fire != FireOrder.HoldFire && Settled && !Resting && !Waking;
 
     /// <summary>Garrison: how many soldiers are at windows on the walls facing p (only they can fire at it).</summary>
     int WindowsFacing(Vector2 p)
@@ -1224,7 +1232,7 @@ public partial class Unit : Node3D
                     RoundsFired++; Ammo -= 1f;
                     // at a window it is the man on a wall that faces the target; a single gun fires from where it stands
                     if (!own) from = Garrisoned && _stats.RatePerSoldier ? NextShooter(aim) : FireOrigin(aim);
-                    bool hit = z >= 0 && rng.Randf() < _stats.HitChanceAt((aim - from).Length()) * Topography.PlungeScale(from, aim);
+                    bool hit = z >= 0 && rng.Randf() < _stats.HitChanceAt((aim - from).Length()) * AimScale * Topography.PlungeScale(from, aim);
                     var tip = aim;
                     if (z < 0 && _areaStop >= 0f) { var dd = aim - from; tip = from + dd.Normalized() * _areaStop; }
                     Tracer(from, tip, z >= 0 && !hit);
@@ -1333,7 +1341,7 @@ public partial class Unit : Node3D
         {
             GlobalPosition = new Vector3(Anchor.X, ground, Anchor.Y);
             Rotation = new Vector3(0, Heading - Mathf.Pi, 0);
-            if (_label != null) { _label.Text = $"{UnitName} [{AliveSoldiers}]"; _label.Visible = AliveSoldiers > 0 && !QuietLabel; }
+            if (_label != null) { _label.Text = $"{UnitName} [{AliveSoldiers}]{(Resting ? " zz" : "")}"; _label.Visible = AliveSoldiers > 0 && !QuietLabel; }
             if (_ring != null) _ring.Visible = Selected && AliveSoldiers > 0;
         }
         else if (Engine.IsEditorHint())

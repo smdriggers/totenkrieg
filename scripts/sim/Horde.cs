@@ -321,7 +321,7 @@ public partial class Horde : Node3D
     {
         if (Mode[i] == 0) return;
         float meleeR = Stats.MeleeRangeM, arrive2 = Stats.ArrivalRadiusM * Stats.ArrivalRadiusM;
-        float sightR = Stats.SightRangeM, loseR2 = sightR * Stats.LoseSightFactor * sightR * Stats.LoseSightFactor;
+        float sightR = Stats.SightRangeM * DayNight.ZombieSightScale, loseR2 = sightR * Stats.LoseSightFactor * sightR * Stats.LoseSightFactor;
         float dt = dt0;
         // idle/wandering zombies are updated one step in eight, with eight times the time step (there are tens of thousands of them)
         if (Mode[i] == 1 && Wake[i] <= 0f) { if (((i + _tick) & 7) != 0) return; dt = dt0 * 8f; }

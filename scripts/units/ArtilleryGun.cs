@@ -54,7 +54,7 @@ public partial class ArtilleryGun : Unit
         // fire at will: aim at the closest visible zombie between min and max range
         Vector2 willPos = default; bool haveWill = false;
         _setUp = Order == OrderKind.Move ? SetUpTimeS : _setUp - dt;
-        bool firing = Order != OrderKind.Move && _setUp <= 0f && Ammo >= 1f;     // guns don't fire on the move, or without shells
+        bool firing = Order != OrderKind.Move && _setUp <= 0f && Ammo >= 1f && !Resting && !Waking;     // guns don't fire on the move, or without shells
         if (firing && Fire == FireOrder.AtWill && alive > 0 && _reload <= 0f)
         {
             var vis = Battle.I.Vision;
@@ -76,7 +76,7 @@ public partial class ArtilleryGun : Unit
             float dist = (aimPos - Anchor).Length();
             if (dist >= s.MinRangeM && dist <= s.MaxRangeM && _reload <= 0f)
             {
-                _reload = s.ReloadS;
+                _reload = s.ReloadS / AimScale;        // tired crews serve the gun more slowly
                 float a = rng.Randf() * Mathf.Tau, r = Mathf.Sqrt(rng.Randf()) * s.ScatterM * Mathf.Clamp(dist / s.MaxRangeM, s.ScatterNearShare, 1f);
                 var impact = aimPos + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * r;
                 if (orderRadius > 0f)

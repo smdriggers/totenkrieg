@@ -2,7 +2,7 @@ using Godot;
 
 /// <summary>
 /// A supply truck. Assigned to a forward hub it runs a loop on its own: load at the depot, drive to the hub, unload everything onto the
-/// pile, drive back. Without one it hands its cargo to units nearby while stopped, and loads when stopped at the depot. Its crew ride in the cab.
+/// pile, drive back. On a route between two hubs it loads from the first pile instead of the depot. Without either it hands its cargo to units nearby while stopped, and loads when stopped at the depot. Its crew ride in the cab.
 /// </summary>
 [Tool, GlobalClass]
 public partial class SupplyTruck : SupplyCarrier
@@ -48,17 +48,24 @@ public partial class SupplyTruck : SupplyCarrier
 
     // ---------------------------------------------------------------- orders
 
+    /// <summary>The hub it loads from on a hub-to-hub route (null: it loads at the depot).</summary>
+    public SupplyHub Source { get; private set; }
+
     /// <summary>Run supplies from the depot to hub h until told otherwise. What is on board goes first, unless it stands at the depot and can fill up.</summary>
-    public override void Assign(SupplyHub h)
+    public override void Assign(SupplyHub h) => AssignRoute(null, h);
+
+    /// <summary>Run supplies from hub from (null: the depot) to hub to, over and over.</summary>
+    public void AssignRoute(SupplyHub from, SupplyHub to)
     {
-        base.Assign(h);
+        base.Assign(to);
+        Source = from == to ? null : from;
         Trips = 0;
-        if (AtDepot() != null && Space > 0f) { Halt(); _leg = Leg.AtDepot; }
+        if (Source == null && AtDepot() != null && Space > 0f) { Halt(); _leg = Leg.AtDepot; }
         else if (Cargo >= SupplyHub.Least) GoToHub();
-        else GoToDepot();
+        else GoToLoad();
     }
 
-    public override void StopWork() { base.StopWork(); _dump = null; }
+    public override void StopWork() { base.StopWork(); Source = null; _dump = null; }
     /// <summary>Putting its load on h where it stands, outside any loop.</summary>
     public bool UnloadingOnto(SupplyHub h) => _dump == h;
 
@@ -81,8 +88,9 @@ public partial class SupplyTruck : SupplyCarrier
 
     void GoToHub() { _leg = Leg.ToHub; DriveTo(ParkingSpot(Hub.Pos, HubParkM)); }
 
-    void GoToDepot()
+    void GoToLoad()
     {
+        if (Source != null) { _leg = Leg.ToDepot; DriveTo(ParkingSpot(Source.Pos, HubParkM)); return; }
         var d = SupplyDepot.Nearest(Hub.Pos);
         if (d == null) { GiveUp("no depot to load at"); return; }
         _leg = Leg.ToDepot; DriveTo(ParkingSpot(d.Pos, Mathf.Min(DepotParkM, d.RadiusM * 0.5f)));
@@ -93,9 +101,10 @@ public partial class SupplyTruck : SupplyCarrier
     public override string WorkText()
     {
         if (!Working) return base.WorkText();
-        return $"supply loop to {Hub.HubName}: " + _leg switch
+        string from = Source == null ? "the depot" : Source.HubName;
+        return $"supply loop {(Source == null ? "" : $"from {from} ")}to {Hub.HubName}: " + _leg switch
         {
-            Leg.ToDepot => "going back to load", Leg.AtDepot => "loading at the depot", Leg.ToHub => "taking supplies up", _ => "unloading"
+            Leg.ToDepot => "going back to load", Leg.AtDepot => Source != null && Source.Stock < SupplyHub.Least ? $"waiting for supplies at {from}" : $"loading at {from}", Leg.ToHub => "taking supplies up", _ => "unloading"
         };
     }
 
@@ -125,17 +134,24 @@ public partial class SupplyTruck : SupplyCarrier
         switch (_leg)
         {
             case Leg.ToDepot:
-                if (AtDepot() != null) _leg = Leg.AtDepot; else GiveUp("can't get to the depot");
+                bool there = Source == null ? AtDepot() != null : (Source.Pos - Anchor).Length() <= SupplyHub.Settings.HubReachM;
+                if (there) _leg = Leg.AtDepot; else GiveUp($"can't get to {(Source == null ? "the depot" : Source.HubName)}");
                 break;
             case Leg.AtDepot:
-                LoadAtDepot(dt);
-                if (Space <= 0f) GoToHub();
+                if (Source == null) LoadAtDepot(dt);
+                else
+                {
+                    float got = Source.Take(Mathf.Min(Space, Stats.UnloadRatePerS * dt));
+                    Cargo += got; Loading = got / dt;
+                }
+                // full, or the source pile is bare and there is something to take up
+                if (Space <= 0f || (Source != null && Source.Stock < SupplyHub.Least && Cargo >= SupplyHub.Least)) GoToHub();
                 break;
             case Leg.ToHub:
                 if (AtHub) _leg = Leg.AtHub; else GiveUp($"can't get to {Hub.HubName}");
                 break;
             case Leg.AtHub:
-                if (UnloadOnto(Hub, dt)) { Trips++; GoToDepot(); }
+                if (UnloadOnto(Hub, dt)) { Trips++; GoToLoad(); }
                 break;
         }
     }

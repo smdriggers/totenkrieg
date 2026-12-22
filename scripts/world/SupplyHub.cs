@@ -163,6 +163,7 @@ public partial class SupplyHub : Node3D
         foreach (var u in Battle.I.Units)
         {
             if (u is SupplyTruck t && t.UnloadingOnto(this)) t.StopWork();
+            else if (u is SupplyTruck r && (r.Hub == this || r.Source == this)) r.AssignRoute(r.Source, r.Hub);
             else if (u is SupplyCarrier c && c.Hub == this) c.Assign(this);
         }
     }
@@ -171,7 +172,7 @@ public partial class SupplyHub : Node3D
     public void Remove()
     {
         Battle.I.DismissTeams(this);
-        foreach (var u in Battle.I.Units) if (u is SupplyCarrier c && c.Hub == this) c.StopWork();
+        foreach (var u in Battle.I.Units) if (u is SupplyCarrier c && (c.Hub == this || (c is SupplyTruck t && t.Source == this))) c.StopWork();
         QueueFree();
     }
 }
