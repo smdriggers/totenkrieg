@@ -72,6 +72,7 @@ public partial class Battle : Node3D
         RoadNet.Reset();
         Wear.Reset();
         River.Reset();
+        DayNight.Enabled = true; DayNight.StartHour = DayNight.BattleStartHour; Unit.Tiring = true;
     }
 
     public override void _ExitTree() { Wear.Clear(); Vision?.Dispose(); PerfLog.Stop(); }
@@ -118,6 +119,7 @@ public partial class Battle : Node3D
         {
             if (a == "--autotest") _auto = true;
             if (a.StartsWith("--mode=")) _autoMode = a.Substring(7);
+            if (a.StartsWith("--hour=")) DayNight.StartHour = float.Parse(a.Substring(7), System.Globalization.CultureInfo.InvariantCulture);
             if (a.StartsWith("--zombies=")) _loadZombies = int.Parse(a.Substring(10));
             if (a.StartsWith("--scale=")) TimeScale = float.Parse(a.Substring(8));
             if (a.StartsWith("--limit=")) _autoLimit = double.Parse(a.Substring(8));
@@ -129,6 +131,8 @@ public partial class Battle : Node3D
             if (a.StartsWith("--perflog=")) PerfLog.Start(a.Substring(10), GetViewport());
             if (a == "--nofog") Vision.SetEnabled(false);
         }
+        if (_auto && _autoMode != "command") { DayNight.Enabled = false; Unit.Tiring = false; }
+        InitDayLight();
         GD.Print($"[Battle] ready: {Horde.Alive} zombies, {Soldiers.AliveCount} soldiers, {Units.Count} units, field cell {Sound.Settings?.FieldCellM}");
     }
 
@@ -199,6 +203,7 @@ public partial class Battle : Node3D
             CheckOutcome();
         }
         Wear.Push(delta);
+        ShowDayLight();
         var rs = Stopwatch.StartNew();
         var cam = GetViewport().GetCamera3D();
         Vector3 cp = cam != null ? cam.GlobalPosition : Vector3.Zero;
@@ -1017,14 +1022,14 @@ public partial class Battle : Node3D
     void AutoTest(float real)
     {
         _autoRealT += real;
-        bool scripted = _autoMode is "trenchfire" or "garrison" or "split" or "merge" or "card" or "walkpast" or "supply" or "hubs" or "runners" or "snag" or "bounds" or "rifles" or "avoid" or "roads" or "load" or "movement" or "river" or "companies" or "medics" or "hubteams" or "combat";
+        bool scripted = _autoMode is "trenchfire" or "garrison" or "split" or "merge" or "card" or "walkpast" or "supply" or "hubs" or "runners" or "snag" or "bounds" or "rifles" or "avoid" or "roads" or "load" or "movement" or "river" or "companies" or "medics" or "hubteams" or "combat" or "command";
         if (_autoRealT > 1f && scripted)
         {
             // the older checks place their own teams: hubs bring none there
             if (_autoMode is not ("hubteams" or "combat")) SupplyHub.Settings.TeamsPerHub = 0;
             _tSquad ??= Units.Find(u => u is RifleSquad);
             _tMg ??= Units.Find(u => u is MgTeam);
-            if (_autoMode == "trenchfire") AutoTrenchFire(); else if (_autoMode == "garrison") AutoGarrison(); else if (_autoMode == "split") AutoSplit(); else if (_autoMode == "merge") AutoMerge(); else if (_autoMode == "walkpast") AutoWalkPast(); else if (_autoMode == "supply") AutoSupply(); else if (_autoMode == "hubs") AutoHubs(); else if (_autoMode == "runners") AutoRunners(); else if (_autoMode == "snag") AutoSnag(); else if (_autoMode == "bounds") AutoBounds(); else if (_autoMode == "rifles") AutoRifles(); else if (_autoMode == "avoid") AutoAvoid(); else if (_autoMode == "roads") AutoRoads(); else if (_autoMode == "load") AutoLoad(); else if (_autoMode == "movement") AutoMovement(); else if (_autoMode == "river") AutoRiver(); else if (_autoMode == "companies") AutoCompanies(); else if (_autoMode == "medics") AutoMedics(); else if (_autoMode == "hubteams") AutoHubTeams(); else if (_autoMode == "combat") AutoCombat(); else AutoCard();
+            if (_autoMode == "trenchfire") AutoTrenchFire(); else if (_autoMode == "garrison") AutoGarrison(); else if (_autoMode == "split") AutoSplit(); else if (_autoMode == "merge") AutoMerge(); else if (_autoMode == "walkpast") AutoWalkPast(); else if (_autoMode == "supply") AutoSupply(); else if (_autoMode == "hubs") AutoHubs(); else if (_autoMode == "runners") AutoRunners(); else if (_autoMode == "snag") AutoSnag(); else if (_autoMode == "bounds") AutoBounds(); else if (_autoMode == "rifles") AutoRifles(); else if (_autoMode == "avoid") AutoAvoid(); else if (_autoMode == "roads") AutoRoads(); else if (_autoMode == "load") AutoLoad(); else if (_autoMode == "movement") AutoMovement(); else if (_autoMode == "river") AutoRiver(); else if (_autoMode == "companies") AutoCompanies(); else if (_autoMode == "medics") AutoMedics(); else if (_autoMode == "hubteams") AutoHubTeams(); else if (_autoMode == "combat") AutoCombat(); else if (_autoMode == "command") AutoCommand(); else AutoCard();
         }
         if (_autoPhase == 0 && _autoRealT > 1f && !scripted)
         {

@@ -50,6 +50,7 @@ public partial class Unit
     public void OrderBound(Vector2 p, bool withdraw, float width = 0f, float heading = 0f)
     {
         if (!CanBound) return;
+        Wake();
         _skWidth = width;
         bool held = InPosition;         // in a trench or building the heading says nothing about where the enemy is
         LeaveTrench(); LeaveBuilding();
@@ -169,7 +170,7 @@ public partial class Unit
             if (Withdrawing) m.Held = false;
             else if (check) m.Held = ZombieAhead(pos, fwd);
             if (m.Stop <= 0f && !m.Held && m.At < _bMean + LeadM)
-                m.At = Mathf.Min(_bLen, m.At + _stats.SkirmishSpeedMps * River.Pace(pos.X, pos.Y, NeedsBridge) * Topography.Pace(pos, _bPath[^1] - pos, NeedsBridge) * dt);
+                m.At = Mathf.Min(_bLen, m.At + _stats.SkirmishSpeedMps * PaceScale * River.Pace(pos.X, pos.Y, NeedsBridge) * Topography.Pace(pos, _bPath[^1] - pos, NeedsBridge) * dt);
             sum += m.At; n++;
             if (m.At < _bLen) arrived = false;
         }
@@ -224,7 +225,7 @@ public partial class Unit
                     for (int b = Burst; b > 0 && Ammo >= 1f && PickTarget(m, from, out int z, out var aim); b--)
                     {
                         m.Fired = true; shooting = true; RoundsFired++; Ammo -= 1f;
-                        bool hit = z >= 0 && rng.Randf() < _stats.HitChanceAt((aim - from).Length()) * Topography.PlungeScale(from, aim);
+                        bool hit = z >= 0 && rng.Randf() < _stats.HitChanceAt((aim - from).Length()) * AimScale * Topography.PlungeScale(from, aim);
                         Tracer(from, aim, z >= 0 && !hit);
                         if (hit) Shoot(z, _stats.Damage);
                     }

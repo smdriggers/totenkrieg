@@ -267,7 +267,7 @@ public class Vision
             for (int k = 0; k < want; k++)
             {
                 int id = alive[Mathf.Min(alive.Count - 1, (int)((k + 0.5f) / want * alive.Count))];
-                viewers.Add(new Viewer { X = pool.X[id], Z = pool.Z[id], Range = u.Stats.VisionRangeM * Topography.SightScale(pool.X[id], pool.Z[id]) });
+                viewers.Add(new Viewer { X = pool.X[id], Z = pool.Z[id], Range = u.SightAt(pool.X[id], pool.Z[id]) });
             }
         }
         return viewers.ToArray();
